@@ -1,13 +1,13 @@
 {
- "version": "3.0.97",
- "notes": "Тестовые видео на Mac: исправлено сохранение папки test-video (значок — PNG, запасные пути для старых macOS). Если видео не получились — в архиве test-video/ERRORS.txt с причиной и сообщение после сохранения.",
+ "version": "3.1.1",
+ "notes": "Тестовые видео: Pac-Man по кабинетам; все генерации строго по кабинетам и бесшовной петлёй; тетрис собирается до конца. Частота кадров ТЗ: 25/50 или 30/60. «Техническая информация» — отдельный PDF и CSV: выходы 4K, серверы Resolume Arena / disguise d3, поток контента. Исправления для Mac.",
  "mac": {
   "url": "https://slavahoh1976-ops.github.io/-tz/download/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "4ff4251fe9b6dae9dcef5b14c9fb3fc67f9d2d5c15dd96be63a8d0f829863fda"
+  "sha256": "587052fc3e361236e73ee15c5ddf17c0b53d91c945c15cc688f1554c91a5ce3c"
  },
  "windows": {
   "url": "https://slavahoh1976-ops.github.io/-tz/download/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "2fa06a27423c9f71eeca0196768e1e11cffca20582bc2cf3d08fe29f69772a05"
+  "sha256": "6fae48719c13e8f6ab88dcd5ac045b0cbab4fc3d3c3825e0d11ca3ab08ef9d3f"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"

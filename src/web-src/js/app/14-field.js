@@ -89,10 +89,12 @@ function loadFieldState(d, raw) {
     }
     project.tz.sum = { on: q.on === true, ctrl: typeof q.ctrl === "string" ? q.ctrl : "MCTRL4K", types: ty };
   }
+  // 3.0.98: частота кадров ТЗ — пара 25 / 50 (по умолчанию) или 30 / 60
+  project.tz.fpsSet = tz.fpsSet === 30 ? 30 : 25;
   // 3.0.88: тестовые видео к ТЗ
   {
     const q = tz.tv && typeof tz.tv === "object" ? tz.tv : {};
-    project.tz.tv = { on: q.on === true, dur: [5, 10, 15, 20, 25, 30].indexOf(q.dur) >= 0 ? q.dur : 5, fps: q.fps === 50 ? 50 : 25, gen: typeof q.gen === "string" ? q.gen : "logocab" };
+    project.tz.tv = { on: q.on === true, dur: [5, 10, 15, 20, 25, 30].indexOf(q.dur) >= 0 ? q.dur : 5, fps: [25, 50, 30, 60].indexOf(q.fps) >= 0 ? q.fps : 25, gen: typeof q.gen === "string" ? q.gen : "logocab" };
   }
   // 2.0.114: порядок листов ТЗ и выбранный тип ТЗ — раньше при открытии сбрасывались
   if (Array.isArray(tz.order)) project.tz.order = tz.order.filter((k) => typeof k === "string" && /^[fmco]:/.test(k));
