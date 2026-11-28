@@ -275,7 +275,7 @@ async function exportTZ(label) {
       try {
         files.push(...await tvForTZ(pngs, folder, label));
       } catch (e) {
-        status("Тестовые видео не сделаны: " + (e && e.message || e) + ". ТЗ собирается без них.", true);
+        tvForTZ.lastErr = "тестовые видео не сделаны: " + (e && e.message || e) + ".";
       }
       busy("Упаковка ZIP…");
       await tick();
@@ -293,6 +293,13 @@ async function exportTZ(label) {
     if (zok !== false) {
       tzMarkSaved("".concat(project_, " ТЗ_").concat(tag).concat(verSfx()));
       recentAdd("ТЗ " + tzName(label) + (project.tz.projZip !== false ? " (проект в архиве)" : ""));
+    }
+    // 3.0.97: если тестовые видео не все получились — сказать об этом последним сообщением, окном
+    if (typeof tvForTZ === "function" && tvForTZ.lastErr) {
+      status("ТЗ сохранено, но " + tvForTZ.lastErr + " Подробности — test-video/ERRORS.txt в архиве.", true);
+      try {
+        ask("Тестовые видео", "ТЗ сохранено, но " + tvForTZ.lastErr + " Подробности — в архиве: папка test-video, файл ERRORS.txt.", "", "OK", false);
+      } catch (e2) {}
     }
   } catch (e) {
     busy("");

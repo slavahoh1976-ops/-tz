@@ -1,13 +1,13 @@
 {
- "version": "3.0.96",
- "notes": "Тестовые видео в архив ТЗ (Resolume DXV, D3 HAP, MP4): генерации по кабинетам маски — значки VIDEO LAND и «СРОЧНОЕ ТЗ» в кабинетах, змейка Nokia, тетрис, домино и другие, 5–30 с. Исправлено зависание MP4. Большая база контроллеров NovaStar, вес и мощность кабинетов из паспортов, сводка по экранам. Быстрая панель и больше действий по правой кнопке в мэппинге, маске и поле. Resolume Arena: композиция + Advanced Output.",
+ "version": "3.0.97",
+ "notes": "Тестовые видео на Mac: исправлено сохранение папки test-video (значок — PNG, запасные пути для старых macOS). Если видео не получились — в архиве test-video/ERRORS.txt с причиной и сообщение после сохранения.",
  "mac": {
   "url": "https://slavahoh1976-ops.github.io/-tz/download/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "0e86c41532e3f9421d38c8f01c67b1adc6eba746250a45702dd30b2b80d9c910"
+  "sha256": "4ff4251fe9b6dae9dcef5b14c9fb3fc67f9d2d5c15dd96be63a8d0f829863fda"
  },
  "windows": {
   "url": "https://slavahoh1976-ops.github.io/-tz/download/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "9998541ea00aeb429eeb25a24531d4feec444be8c7a0334bb7ebd71502ec92bf"
+  "sha256": "2fa06a27423c9f71eeca0196768e1e11cffca20582bc2cf3d08fe29f69772a05"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"

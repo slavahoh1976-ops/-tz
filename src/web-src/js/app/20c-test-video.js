@@ -303,6 +303,8 @@ const tvStr = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0) & 255);
 // opt: { qt (MOV), fourcc, w, h, fps, frames: [Uint8Array], keys (Set номеров ключевых, MP4), avcC, name }
 function tvMuxer(opt) {
   const { w, h, fps, frames } = opt, N = frames.length, qt = !!opt.qt;
+  // 3.0.97: opt.span — сколько кадров по времени должен длиться ролик (запись потеряла кадры → каждый чуть длиннее, длительность точная)
+  const TS = opt.span && opt.span !== N ? fps * 100 : fps, DL = opt.span && opt.span !== N ? Math.max(1, Math.round(100 * opt.span / N)) : 1, DUR = N * DL;
   const ftyp = qt ? tvBox("ftyp", [tvStr("qt  "), tvBE([4, 0x200]), tvStr("qt  ")]) : tvBox("ftyp", [tvStr("isom"), tvBE([4, 0x200]), tvStr("isomiso2avc1mp41")]);
   let total = 0;
   for (const f of frames) total += f.length;
@@ -315,9 +317,9 @@ function tvMuxer(opt) {
   }
   const co64 = acc > 0xFFFFFFFF;
   const matrix = tvBE([4, 0x10000], [4, 0], [4, 0], [4, 0], [4, 0x10000], [4, 0], [4, 0], [4, 0], [4, 0x40000000]);
-  const mvhd = tvBox("mvhd", [tvBE([4, 0], [4, 0], [4, 0], [4, fps], [4, N], [4, 0x10000], [2, 0x100], [2, 0], [4, 0], [4, 0]), matrix, tvBE([4, 0], [4, 0], [4, 0], [4, 0], [4, 0], [4, 0], [4, 2])]);
-  const tkhd = tvBox("tkhd", [tvBE([4, 3], [4, 0], [4, 0], [4, 1], [4, 0], [4, N], [4, 0], [4, 0], [2, 0], [2, 0], [2, 0], [2, 0]), matrix, tvBE([4, w * 65536], [4, h * 65536])]);
-  const mdhd = tvBox("mdhd", [tvBE([4, 0], [4, 0], [4, 0], [4, fps], [4, N], [2, qt ? 0 : 0x55C4], [2, 0])]);
+  const mvhd = tvBox("mvhd", [tvBE([4, 0], [4, 0], [4, 0], [4, TS], [4, DUR], [4, 0x10000], [2, 0x100], [2, 0], [4, 0], [4, 0]), matrix, tvBE([4, 0], [4, 0], [4, 0], [4, 0], [4, 0], [4, 0], [4, 2])]);
+  const tkhd = tvBox("tkhd", [tvBE([4, 3], [4, 0], [4, 0], [4, 1], [4, 0], [4, DUR], [4, 0], [4, 0], [2, 0], [2, 0], [2, 0], [2, 0]), matrix, tvBE([4, w * 65536], [4, h * 65536])]);
+  const mdhd = tvBox("mdhd", [tvBE([4, 0], [4, 0], [4, 0], [4, TS], [4, DUR], [2, qt ? 0 : 0x55C4], [2, 0])]);
   const hdlr = (sub, name) => tvBox("hdlr", [tvBE([4, 0]), tvStr(qt ? "mhlr" : "\0\0\0\0"), tvStr(sub), tvBE([4, 0], [4, 0], [4, 0]), qt ? Uint8Array.from([name.length, ...tvStr(name)]) : Uint8Array.from([...tvStr(name), 0])]);
   const vmhd = tvBox("vmhd", [tvBE([4, 1], [2, 0], [2, 0], [2, 0], [2, 0])]);
   const dinf = tvBox("dinf", [tvBox("dref", [tvBE([4, 0], [4, 1]), tvBox(qt ? "alis" : "url ", [tvBE([4, 1])])])]);
@@ -326,7 +328,7 @@ function tvMuxer(opt) {
   cn.set(tvStr(cname), 1);
   const entry = tvBox(opt.fourcc, [tvBE([4, 0], [2, 0], [2, 1], [2, 0], [2, 0], [4, 0], [4, 0], [4, qt ? 0x200 : 0], [2, w], [2, h], [4, 0x480000], [4, 0x480000], [4, 0], [2, 1]), cn, tvBE([2, 24], [2, 0xFFFF])].concat(opt.avcC ? [tvBox("avcC", [opt.avcC])] : []));
   const stsd = tvBox("stsd", [tvBE([4, 0], [4, 1]), entry]);
-  const stts = tvBox("stts", [tvBE([4, 0], [4, 1], [4, N], [4, 1])]);
+  const stts = tvBox("stts", [tvBE([4, 0], [4, 1], [4, N], [4, DL])]);
   const stsc = tvBox("stsc", [tvBE([4, 0], [4, 1], [4, 1], [4, 1], [4, 1])]);
   const szs = new Uint8Array(N * 4), sdv = new DataView(szs.buffer);
   frames.forEach((f, i) => sdv.setUint32(i * 4, f.length));
@@ -381,26 +383,42 @@ function tvCodec(label) {
 }
 // ---- логотип: картинки SVG (один раз), вариант по пропорциям маски
 const tvLogoCache = {};
+// значки — готовые PNG внутри приложения: "i" — VIDEO LAND, "tz" — «СРОЧНОЕ ТЗ»
 function tvLogoImg(k) {
   if (tvLogoCache[k]) return tvLogoCache[k];
   return tvLogoCache[k] = new Promise((res, rej) => {
     const im = new Image();
     im.onload = () => res(im);
-    im.onerror = () => rej(new Error("логотип не загрузился"));
-    im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(TV_LOGOS[k]);
-  });
-}
-// значок программы «СРОЧНОЕ ТЗ» (PNG внутри приложения)
-function tvAppLogoImg() {
-  if (tvLogoCache.tz) return tvLogoCache.tz;
-  return tvLogoCache.tz = new Promise((res, rej) => {
-    const im = new Image();
-    im.onload = () => res(im);
     im.onerror = () => rej(new Error("значок не загрузился"));
-    im.src = TV_APP_LOGO;
+    im.src = k === "tz" ? TV_APP_LOGO : TV_LOGO_PNG;
   });
 }
-const tvLogoKey = (w, h) => w / h >= 2.4 ? "h" : w / h >= 1.2 ? "v" : "i";
+const tvAppLogoImg = () => tvLogoImg("tz");
+// 3.0.97: картинка маски → то, что можно рисовать. createImageBitmap(Blob) есть не во всех WebKit (Mac) — тогда через <img>
+async function tvBitmap(png) {
+  const blob = new Blob([png], { type: "image/png" });
+  if (typeof createImageBitmap === "function") {
+    try {
+      return await createImageBitmap(blob);
+    } catch (e) {}
+  }
+  const url = URL.createObjectURL(blob);
+  try {
+    const im = await new Promise((res, rej) => {
+      const x = new Image();
+      x.onload = () => res(x);
+      x.onerror = () => rej(new Error("картинка маски не открылась"));
+      x.src = url;
+    });
+    const cv = document.createElement("canvas");
+    cv.width = im.naturalWidth || im.width;
+    cv.height = im.naturalHeight || im.height;
+    cv.getContext("2d").drawImage(im, 0, 0);
+    return cv;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 // ---- кадр: фон — маска, поверх — движение; u = 0…1 по ролику (ролик замкнут: последний кадр переходит в первый)
 // 3.0.89: без подписи и таймкода; движение медленнее и плавнее; больше генераций
 const TV_RGB = [["#ff2d6f", "#ffb3c8"], ["#14e07a", "#b6ffd8"], ["#2a6cff", "#a9d8ff"]];
@@ -1379,7 +1397,7 @@ function tvRemuxMp4(buf, W, H, fps, N) {
     }
   });
   if (!keys.has(0)) return null;
-  return tvMuxer({ fourcc: "avc1", w: W, h: H, fps, frames, keys, avcC, name: "AVC Coding" });
+  return tvMuxer({ fourcc: "avc1", w: W, h: H, fps, frames, keys, avcC, name: "AVC Coding", span: N });
 }
 // запасной путь: MediaRecorder пишет canvas в реальном времени (Edge / Chrome / Safari умеют MP4 H.264)
 async function tvH264Rec(w, h, W, H, fps, N, paint, prog) {
@@ -1389,7 +1407,10 @@ async function tvH264Rec(w, h, W, H, fps, N, paint, prog) {
   const cv = document.createElement("canvas");
   cv.width = W;
   cv.height = H;
-  const c = cv.getContext("2d"), stream = cv.captureStream(0), track = stream.getVideoTracks()[0], chunks = [];
+  // requestFrame есть не везде (старый WebKit) — тогда поток с обычной частотой кадров
+  const c = cv.getContext("2d"), stream0 = cv.captureStream(0), t0k = stream0.getVideoTracks()[0], manual = !!(t0k && t0k.requestFrame);
+  if (!manual) stream0.getTracks().forEach((t) => t.stop());
+  const stream = manual ? stream0 : cv.captureStream(fps), track = manual ? t0k : null, chunks = [];
   const rec = new MediaRecorder(stream, { mimeType: mt, videoBitsPerSecond: Math.round(Math.min(80e6, Math.max(4e6, W * H * fps * 0.12))) });
   rec.ondataavailable = (e) => {
     if (e.data && e.data.size) chunks.push(e.data);
@@ -1480,7 +1501,7 @@ async function tvDxtVideo(cd, w, h, fps, N, paint, prog) {
 async function tvMakeOne(png, w, h, name, label, onFrame, cabs) {
   const cfg = tvCfg(), cd = tvCodec(label);
   if (!cd) throw new Error("для этого типа ТЗ тестовые видео не делаются");
-  const N = cfg.dur * cfg.fps, bg = png ? await createImageBitmap(new Blob([png], { type: "image/png" })) : null;
+  const N = cfg.dur * cfg.fps, bg = png ? await tvBitmap(png) : null;
   let logo = null;
   if (cfg.gen === "logocab" || cfg.gen === "logocabtz") {
     try {
@@ -1505,15 +1526,28 @@ async function tvMakeOne(png, w, h, name, label, onFrame, cabs) {
 }
 // ---- все видео для архива ТЗ: [{name, data}] в папке test-video
 async function tvForTZ(pngs, folder, label) {
-  const out = [], list = pngs.filter((p) => !p.noFile && p.png);
+  // 3.0.97: каждая маска отдельно — ошибка одной не отменяет остальные; причины — в test-video/ERRORS.txt
+  const out = [], errs = [], list = pngs.filter((p) => !p.noFile && p.png);
   let total = 0;
   for (let n = 0; n < list.length; n++) {
     const p = list[n], base = p.file.slice(folder.length).replace(/\.png$/i, "");
-    const r = await tvMakeOne(p.png, p.w, p.h, base, label, (k, N) => busy("Тестовое видео ".concat(n + 1, " из ").concat(list.length, " (").concat(p.w, "×").concat(p.h, "): кадр ").concat(k, " из ").concat(N, "…")), tvGeoCabs(p.geo));
-    total += r.data.length;
-    if (total > 3.6e9) throw new Error("тестовые видео выходят больше 3,6 ГБ — архив не соберётся; уменьшите длительность или кадры/с");
-    out.push({ name: "".concat(folder, "test-video/").concat(base, "_test.").concat(r.ext), data: r.data });
+    try {
+      const r = await tvMakeOne(p.png, p.w, p.h, base, label, (k, N) => busy("Тестовое видео ".concat(n + 1, " из ").concat(list.length, " (").concat(p.w, "×").concat(p.h, "): кадр ").concat(k, " из ").concat(N, "…")), tvGeoCabs(p.geo));
+      if (!r.data || !r.data.length) throw new Error("кодировщик вернул пустой файл");
+      total += r.data.length;
+      if (total > 3.6e9) throw new Error("тестовые видео выходят больше 3,6 ГБ — архив не соберётся; уменьшите длительность или кадры/с");
+      out.push({ name: "".concat(folder, "test-video/").concat(base, "_test.").concat(r.ext), data: r.data });
+    } catch (e) {
+      errs.push(base + ": " + (e && e.message || e));
+      if (/3,6 ГБ/.test(String(e && e.message))) break;
+    }
   }
+  if (errs.length) {
+    const env = ["VideoEncoder", "MediaRecorder", "createImageBitmap", "OffscreenCanvas"].map((k) => k + ": " + (typeof window[k] !== "undefined" ? "есть" : "нет")).join(", ");
+    const txt = "Test video errors / Ошибки тестовых видео (" + (typeof APP_VERSION !== "undefined" ? APP_VERSION : "") + ")\n\n" + errs.join("\n") + "\n\n" + env + "\n" + navigator.userAgent + "\n";
+    out.push({ name: folder + "test-video/ERRORS.txt", data: new TextEncoder().encode(txt) });
+    tvForTZ.lastErr = "тестовые видео сделаны не все (" + (list.length - errs.length) + " из " + list.length + "). Причина — " + errs[0] + ".";
+  } else tvForTZ.lastErr = "";
   return out;
 }
 if (typeof module !== "undefined" && module.exports) module.exports = { tvDxt1, tvDxvFrame, tvSnappy, tvHapFrame, tvMuxer, tvPaint };
