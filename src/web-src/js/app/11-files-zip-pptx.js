@@ -104,7 +104,7 @@ async function zip(entries) {
   const dt = /* @__PURE__ */ new Date(), dosTime = dt.getHours() << 11 | dt.getMinutes() << 5 | dt.getSeconds() >> 1, dosDate = dt.getFullYear() - 1980 << 9 | dt.getMonth() + 1 << 5 | dt.getDate();
   for (const e of entries) {
     const name = enc.encode(e.name), crc = crc32(e.data);
-    const store = /\.(png|zip)$/i.test(e.name);
+    const store = /\.(png|zip|mov|mp4)$/i.test(e.name);
     const body = store ? e.data : await deflateRaw(e.data), method = store ? 0 : 8;
     const lh = new DataView(new ArrayBuffer(30));
     lh.setUint32(0, 67324752, true);
@@ -873,6 +873,20 @@ async function buildPptx(tplB64, masks, overview, label) {
       types = types.replace("</Types>", '<Override PartName="/ppt/slides/'.concat(sname, '" ContentType="').concat(CT_SLIDE, '"/></Types>'));
     }
   });
+  // 3.0.80: сводка по экранам — последним слайдом (таблицы PowerPoint)
+  if (label && !/^Vol/.test(label) && typeof sumOn === "function" && sumCfg().on === true) {
+    let no = 3;
+    while (used.has("ppt/slides/slide".concat(no, ".xml"))) no++;
+    const sname = "slide".concat(no, ".xml");
+    used.add("ppt/slides/" + sname);
+    const sx = slideTpl.replace("</p:spTree>", sumPptxShapes(sumData()).join("") + "</p:spTree>").replace(/(<p14:creationId\b[^>]*val=")\d+(")/, (_, a, b) => a + (1e8 + Math.floor(Math.random() * 2e9)) + b);
+    put("ppt/slides/" + sname, enc.encode(sx));
+    put("ppt/slides/_rels/" + sname + ".rels", enc.encode(relsHead + relsOpen + keepClone.join("") + "</Relationships>"));
+    const r = "rId" + nextPresRel++;
+    presRels = presRels.replace("</Relationships>", '<Relationship Id="'.concat(r, '" Type="').concat(REL_SLIDE, '" Target="slides/').concat(sname, '"/></Relationships>'));
+    pres = pres.replace("</p:sldIdLst>", '<p:sldId id="'.concat(nextSlideId++, '" r:id="').concat(r, '"/></p:sldIdLst>'));
+    types = types.replace("</Types>", '<Override PartName="/ppt/slides/'.concat(sname, '" ContentType="').concat(CT_SLIDE, '"/></Types>'));
+  }
   // 3.0.54: общие файлы оформления (шапка SVG+JPG, иконки, шрифт Comfortaa) — один раз в программе, в шаблонах только разметка
   if (typeof PPTX_DECO !== "undefined" && /vl_head\.svg/.test(txt("ppt/slideLayouts/_rels/slideLayout1.xml.rels"))) for (const n of Object.keys(PPTX_DECO)) put(n, b64ToBytes(PPTX_DECO[n]));
   map.set("ppt/presentation.xml", enc.encode(pres));
@@ -1298,6 +1312,12 @@ async function buildPdf(label, masks, overview_) {
     }
     page(xo, content + nc);
   }
+  // 3.0.80: сводка по экранам — последним листом, вектором
+  if (VEC && typeof sumOn === "function" && sumCfg().on === true) {
+    const xo = [["BG", bg2]], [sx, sy, sw2, sh2] = toPdf([BOX.x, BOX.y, BOX.w, BOX.h]), D = sumData();
+    const vc = await vecText(xo, "S0", (c) => sumPaint(c, sw2, sh2, D), sx, sy, sw2, sh2);
+    if (vc) page(xo, full + vc);
+  }
   objs[catalog - 1] = str("<< /Type /Catalog /Pages ".concat(pagesId, " 0 R >>"));
   objs[pagesId - 1] = str("<< /Type /Pages /Kids [".concat(pages.map((p) => p + " 0 R").join(" "), "] /Count ").concat(pages.length, " >>"));
   const parts = [str("%PDF-1.4\n%âãÏÓ\n")];
@@ -1397,7 +1417,7 @@ function busy(msg) {
   $("busyText").textContent = msg;
   $("busy").hidden = !msg;
 }
-const MIME = { png: "image/png", zip: "application/zip", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", json: "application/json", ledmask: "application/xml" };
+const MIME = { mov: "video/quicktime", mp4: "video/mp4", png: "image/png", zip: "application/zip", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", json: "application/json", ledmask: "application/xml" };
 async function saveStandalone(filename, data) {
   const ext = filename.split(".").pop().toLowerCase();
   const blob = data instanceof Blob ? data : new Blob([data], { type: MIME[ext] || "application/octet-stream" });

@@ -67,6 +67,7 @@ function syncRingUI() {
   set("rgBw", g.bw || 1);
   set("rgBh", g.bh || 1);
   $("rgLock").checked = g.lock !== false;
+  $("rgKeepPos").checked = !!R.keepPos;
   set("rgA0", +(+g.a0 || 0).toFixed(2));
   set("rgArc", +(+g.arc || 360).toFixed(2));
   set("rgOx", Math.round(+g.ox || 0));
@@ -101,6 +102,8 @@ function ringChanged(phys) {
 // 2.0.177: только режим «Кольцо». Позиции кольца хранятся в пикселях маски; при смене разрешения кабинета
 // (тот же физический размер) переводим их в новые пиксели, чтобы кабинеты остались на тех же местах, менялось лишь разрешение
 function ringRescale(c, o, n) {
+  // 3.0.74: галочка «При смене кабинета не двигать кабинеты» — позиции (сценография) остаются как есть
+  if (c.R.keepPos) return;
   const fx = (n.cw / n.mw) / (o.cw / o.mw), fy = (n.ch / n.mh) / (o.ch / o.mh);
   if (!isFinite(fx) || !isFinite(fy) || (Math.abs(fx - 1) < 1e-9 && Math.abs(fy - 1) < 1e-9)) return;
   const q = (v) => Math.round(v * 100) / 100, R = c.R, g = c.g, ri = R.rings.indexOf(g);
@@ -123,6 +126,12 @@ function ringRescale(c, o, n) {
   }
 }
 // --- кабинет ---
+$("rgKeepPos").addEventListener("change", () => {
+  const c = ringCtx();
+  if (!c) return;
+  c.R.keepPos = $("rgKeepPos").checked;
+  ringChanged(false);
+});
 $("rgType").addEventListener("change", (e) => {
   const c = ringCtx(), t = TYPES[+e.target.value];
   if (!c || e.target.value === "" || !t) return;
@@ -131,7 +140,8 @@ $("rgType").addEventListener("change", (e) => {
   ringRescale(c, ringCab(c.R, c.g), cab);
   // 2.0.163: тип кабинета — у каждого кольца свой, цвет берём из каталога, как в LED-масках
   Object.assign(c.g, cab, { color: typeColor(t[0], t[1], t[2]) || c.g.color });
-  Object.assign(c.R, cab);
+  // 3.0.81: «не двигать кабинеты и не менять физический размер» — общий масштаб кольца (мм на пиксель) не трогаем
+  if (!c.R.keepPos) Object.assign(c.R, cab);
   ringChanged(true);
 });
 const ringCabNum = (id, k, float) => $(id).addEventListener("input", () => {
@@ -143,8 +153,11 @@ const ringCabNum = (id, k, float) => $(id).addEventListener("input", () => {
     ringRescale(c, o, { ...o, [k]: val });
   }
   c.g[k] = val;
-  c.R[k] = val;
-  if (k === "cw" || k === "ch") c.g.type = c.R.type = "";
+  if (!c.R.keepPos) c.R[k] = val;
+  if (k === "cw" || k === "ch") {
+    c.g.type = "";
+    if (!c.R.keepPos) c.R.type = "";
+  }
   ringChanged(true);
 });
 ringCabNum("rgCw", "cw", false);

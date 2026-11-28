@@ -49,7 +49,7 @@ function ctxBuild(items, isSub) {
     }
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "ctx-it" + (it.danger ? " danger" : "") + (it.sub ? " has-sub" : "") + (it.checked ? " checked" : "");
+    b.className = "ctx-it" + (it.danger ? " danger" : "") + (it.sub ? " has-sub" : "") + (it.checked ? " checked" : "") + (it.tog ? " tog" : "");
     b.textContent = it.label;
     if (it.disabled) b.disabled = true;
     else if (it.sub) {
@@ -80,6 +80,21 @@ window.addEventListener("resize", closeCtx);
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeCtx();
 });
+// 3.0.86: пункты меню из кнопок и галочек панелей — та же логика, та же отмена (Ctrl+Z)
+// cB — кнопка (disabled берётся с кнопки, если не задан явно), cT — галочка-переключатель (✓, когда включена)
+function cB(label, id, o) {
+  const b = $(id);
+  if (!b) return null;
+  const it = { label, disabled: b.disabled, fn: () => { const x = $(id); if (x && !x.disabled) x.click(); } };
+  return o ? Object.assign(it, o) : it;
+}
+function cT(label, id, o) {
+  const b = $(id);
+  if (!b) return null;
+  const it = { label, tog: true, checked: !!b.checked, disabled: b.disabled, fn: () => { const x = $(id); if (x && !x.disabled) x.click(); } };
+  return o ? Object.assign(it, o) : it;
+}
+const cSub = (label, sub) => (sub = sub.filter(Boolean)).length ? { label, sub } : null;
 pv.addEventListener("contextmenu", (e) => {
   if (ui.page === "out") {
     e.preventDefault();
@@ -87,6 +102,9 @@ pv.addEventListener("contextmenu", (e) => {
   } else if (ui.page === "mask") {
     e.preventDefault();
     ctxMask(e);
+  } else if (ui.page === "field") {
+    e.preventDefault();
+    ctxField(e);
   }
 });
 // ---- ПКМ в мэппинге: слайсы
@@ -94,7 +112,7 @@ function ctxOut(e) {
   const o = OC();
   if (!o) return;
   const [x, y, , , P] = outPt(e), v = P && o.view === "both" ? P.v : o.view;
-  const s = outHit(o, x, y, v) || curSlice();
+  const s = outHit(o, x, y, v);
   if (s && outSelIds(o).size > 1 && outSelIds(o).has(s.id)) return ctxSlices(e, o);
   const items = [];
   if (s) {
@@ -105,22 +123,49 @@ function ctxOut(e) {
     refreshOutPanel();
     requestDraw();
     items.push(
+      { label: "Слайс: " + (s.name || ""), disabled: true },
+      { sep: true },
       { label: "Копировать", fn: () => { ui.clipSlice = JSON.parse(JSON.stringify(s)); status("Слайс скопирован", true); } },
-      { label: "Дублировать", fn: () => $("oSlDup").click() },
+      { label: "Вставить", disabled: !ui.clipSlice, fn: () => ctxPasteSlice(o) },
+      cB("Дублировать", "oSlDup", { disabled: false }),
       { label: s.on ? "Выключить" : "Включить", fn: () => { s.on = !s.on; outChanged(false); } },
       { sep: true },
-      { label: "Повернуть 90°", fn: () => { s.rot = ((s.rot || 0) + 90) % 360; outChanged(true); } },
-      { label: "Отразить ↔", fn: () => { s.fh = !s.fh; outChanged(true); } },
-      { label: "Отразить ↕", fn: () => { s.fv = !s.fv; outChanged(true); } },
-      { sep: true },
+      { label: "Поворот и отражение", sub: [
+        { label: "Повернуть 90°", fn: () => { s.rot = ((s.rot || 0) + 90) % 360; outChanged(true); } },
+        { label: "Повернуть −90°", fn: () => { s.rot = ((s.rot || 0) + 270) % 360; outChanged(true); } },
+        { label: "Повернуть 180°", fn: () => { s.rot = ((s.rot || 0) + 180) % 360; outChanged(true); } },
+        { sep: true },
+        { label: "Отразить ↔", fn: () => { s.fh = !s.fh; outChanged(true); } },
+        { label: "Отразить ↕", fn: () => { s.fv = !s.fv; outChanged(true); } },
+        cB("Сбросить точный угол", "oSlRA0", { disabled: false })
+      ] },
+      cB("Размер 1:1 (как на входе)", "oSl11", { disabled: false }),
       { label: "Отправить на выход", sub: outSendMenu(o, [s]) },
-      { label: "Разбить по кабинетам", fn: () => outSplit(o) },
       { label: "Положить на свободное место", fn: () => { outPackSel(o, [s]); outChanged(true); } },
-      { sep: true }
+      { label: "Разбить по кабинетам", fn: () => outSplit(o) },
+      cB("Разгруппировать", "oUngroup", { disabled: !s.grp }),
+      cB("Переименовать…", "oSlRename", { disabled: false }),
+      { sep: true },
+      cB("Удалить", "oSlDel", { danger: true, disabled: false })
+    );
+  } else {
+    items.push(
+      cB("+ Слайс", "oAddSlice"),
+      { label: "Вставить слайс", disabled: !ui.clipSlice, fn: () => ctxPasteSlice(o) },
+      { label: "Выделить все слайсы", disabled: !o.slices.length, fn: () => { outSelSet(o, o.slices.map((q) => q.id), o.slices[0].id); refreshOutPanel(); requestDraw(); } },
+      { sep: true },
+      cSub("Разметка", [cB("✦ Умная разметка", "oMapSmart"), { sep: true }, cB("По кабинетам", "oMapCab"), cB("По рядам", "oMapRows"), cB("По столбцам", "oMapCols"), cB("По блокам", "oMapGroup"), cB("По экранам", "oMapScreen")]),
+      cB("Разложить по выходам", "oPack"),
+      cB("+ Выход", "oScrAdd"),
+      { sep: true },
+      cB("PNG текущего выхода", "oPNG"),
+      cB("Все выходы (ZIP)", "oPNGAll"),
+      cB("Resolume — Advanced Output (.xml)", "oResolume"),
+      cB("Resolume — композиция + Advanced Output (.zip)", "oResolumeComp"),
+      { sep: true },
+      cB("Удалить все слайсы", "oSlClear", { danger: true, disabled: !o.slices.length })
     );
   }
-  items.push({ label: "Вставить слайс", disabled: !ui.clipSlice, fn: () => ctxPasteSlice(o) });
-  if (s) items.push({ sep: true }, { label: "Удалить", danger: true, fn: () => $("oSlDel").click() });
   showCtx(e.clientX, e.clientY, items);
 }
 // меню для нескольких выбранных слайсов
@@ -131,10 +176,13 @@ function ctxSlices(e, o) {
     { sep: true },
     { label: "Объединить в один", fn: () => outMerge(o) },
     { label: "Разбить по кабинетам", fn: () => outSplit(o) },
+    cB("Сгруппировать", "oGroup", { disabled: false }),
+    cB("Разгруппировать", "oUngroup", { disabled: false }),
     { label: "Переименовать по шаблону…", fn: () => outRenameTpl(o) },
     { label: "Положить на свободные места", fn: () => { outPackSel(o, L); outChanged(true); } },
     { label: allOn ? "Выключить" : "Включить", fn: () => outSelOn(o, !allOn) },
     { label: "Отправить на выход", sub: outSendMenu(o, L) },
+    cB("Снять выделение", "oSlMultiNone", { disabled: false }),
     { sep: true },
     { label: "Удалить (" + L.length + ")", danger: true, fn: () => outSelDelete(o) }
   ]);
@@ -147,39 +195,116 @@ function ctxPasteSlice(o) {
   outChanged(true);
   status("Слайс вставлен", true);
 }
-// ---- ПКМ на холсте масок: текст или кабинеты
+// общий «хвост» меню маски: добавить / вставить / сохранить
+function ctxMaskCommon() {
+  return [
+    { sep: true },
+    cSub("Добавить", [cB("Текст", "btnAddText", { disabled: false }), cB("Фигуру (каше)", "shapeAdd", { disabled: false })]),
+    ui.textClip ? { label: "Вставить текст", fn: () => pasteTexts(ui.textClip.list, ui.textClip.uid === S().uid) } : null,
+    ui.shapeClip ? { label: "Вставить фигуру", fn: () => shapePaste(ui.shapeClip) } : null,
+    { sep: true },
+    cB("Сохранить PNG маски", "btnPNG", { disabled: false }),
+    { label: "Дублировать экран", fn: () => copyScreen() }
+  ];
+}
+// ---- ПКМ на холсте масок: текст, фигура, кольцо или кабинеты
 function ctxMask(e) {
   const [x, y] = local(e), st = S();
   if (!L || !st) return;
   const th = textHoverAt(x, y, e);
   if (th && th.k[0] === "l") return ctxText(e, +th.k.slice(1));
-  // 3.0.2: ПКМ по фигуре каше — копировать / вставить / дублировать / удалить
+  if (th && th.k === "t") return ctxTitle(e);
+  // 3.0.2: ПКМ по фигуре каше
   const si = shapeAt(st, x, y);
   if (si >= 0 && !(st.kind === "led" || !st.kind) || si >= 0 && si === ui.selShape) return ctxShape(e, si);
   if (si >= 0 && (st.kind === "led" || !st.kind) && !ui.selected.size) return ctxShape(e, si);
-  // кабинеты (только LED)
-  if (st.kind && st.kind !== "led") return;
+  if (st.kind === "ring") return ctxRing(e, x, y);
+  if (st.kind && st.kind !== "led") return showCtx(e.clientX, e.clientY, ctxMaskCommon().slice(1));
+  // кабинеты (LED): ПКМ по невыделенному — выделяем его одного
   const cell = pointToCell(x, y);
-  if (cell && !ui.selected.has(key(...cell)) && !ui.selected.size) ui.selected.add(key(...cell));
-  else if (cell && !ui.selected.size) ui.selected.add(key(...cell));
-  const sel = [...ui.selected];
-  const items = [];
-  if (sel.length) {
-    const anyBlack = sel.some((k) => st.blackCabinets.includes(k)), anyShift = st.cabShift && sel.some((k) => st.cabShift[k]);
-    items.push(
-      { label: "Гасить (выключить) — ".concat(sel.length), fn: () => { for (const k of sel) applyBlack(k, true); changed(false); } },
-      { label: "Вернуть (включить)", disabled: !anyBlack, fn: () => { for (const k of sel) applyBlack(k, false); changed(false); } }
-    );
-    if (anyShift || sel.some((k) => st.cabRot && st.cabRot[k])) items.push({ label: "Сбросить смещение и поворот", fn: () => { for (const k of sel) { if (st.cabShift) delete st.cabShift[k]; if (st.cabRot) delete st.cabRot[k]; } changed({ forcePhys: true }); } });
-    items.push({ sep: true });
+  if (cell && !ui.selected.has(key(...cell))) {
+    ui.selected.clear();
+    ui.selected.add(key(...cell));
+    ui.anchor = cell;
   }
-  items.push(
-    { label: "Выделить все кабинеты", fn: () => { ui.selected.clear(); for (let r = 0; r < st.cabRows; r++) for (let c = 0; c < st.cabCols; c++) ui.selected.add(key(c, r)); changed(false); } },
-    { label: "Снять выделение", disabled: !ui.selected.size, fn: () => clearSelection() }
-  );
-  if (ui.shapeClip) items.push({ sep: true }, { label: "Вставить фигуру", fn: () => shapePaste(ui.shapeClip) });
   changed(false);
-  showCtx(e.clientX, e.clientY, items);
+  const sel = [...ui.selected], items = [];
+  const selRC = (fn) => { ui.selected.clear(); for (let r = 0; r < st.cabRows; r++) for (let c = 0; c < st.cabCols; c++) if (fn(c, r)) ui.selected.add(key(c, r)); changed(false); };
+  if (sel.length) {
+    const anyBlack = sel.some((k) => st.blackCabinets.includes(k)), anyOn = sel.some((k) => !st.blackCabinets.includes(k));
+    const nf = { disabled: false };
+    items.push(
+      { label: sel.length === 1 ? "Кабинет " + fmtSelName(sel[0]) : "Выделено кабинетов: " + sel.length, disabled: true },
+      { sep: true },
+      { label: "Гасить (выключить)", disabled: !anyOn, fn: () => { for (const k of sel) applyBlack(k, true); changed(false); } },
+      { label: "Вернуть (включить)", disabled: !anyBlack, fn: () => { for (const k of sel) applyBlack(k, false); changed(false); } },
+      cSub("Цвет", [cB("Покрасить последним цветом", "btnPaint", nf), cB("Другой цвет…", "palOther", nf), cB("Снять цвет", "palNone", nf)]),
+      cSub("Сдвиг", [cB("◀ Влево", "shiftL", nf), cB("Вправо ▶", "shiftR", nf), cB("▲ Вверх", "shiftU", nf), cB("Вниз ▼", "shiftD", nf)]),
+      cSub("Поворот", [cB("⟲ −45°", "cabRotCCW", nf), cB("⟳ +45°", "cabRotCW", nf), cB("0°", "cabRot0", nf)]),
+      cB("Сбросить сдвиг и поворот", "shiftReset", nf),
+      cB("Сгруппировать", "btnCabGroup", { disabled: sel.length < 2 }),
+      cB("Разгруппировать", "btnCabUngroup", nf),
+      { sep: true }
+    );
+  }
+  items.push(cSub("Выделить", [
+    cell ? { label: "Весь ряд", fn: () => selRC((c, r) => r === cell[1]) } : null,
+    cell ? { label: "Весь столбец", fn: () => selRC((c) => c === cell[0]) } : null,
+    { label: "Все кабинеты", fn: () => selRC(() => true) },
+    { label: "Только включённые", fn: () => selRC((c, r) => !st.blackCabinets.includes(key(c, r))) },
+    { label: "Только выключенные", fn: () => selRC((c, r) => st.blackCabinets.includes(key(c, r))) },
+    { label: "Обратить выделение", fn: () => { const was = new Set(ui.selected); selRC((c, r) => !was.has(key(c, r))); } }
+  ]));
+  items.push(
+    { label: "Снять выделение", disabled: !ui.selected.size, fn: () => clearSelection() },
+    cB("Выключить все", "btnAllBlack", { disabled: false }),
+    cB("Включить все", "btnAllOn", { disabled: false })
+  );
+  showCtx(e.clientX, e.clientY, items.concat(ctxMaskCommon()));
+}
+const fmtSelName = (k) => { const p = parseKey(k); return p ? "столбец " + (p[0] + 1) + ", ряд " + (p[1] + 1) : k; };
+// ---- ПКМ по кольцу: кабинет кольца
+function ctxRing(e, x, y) {
+  const st = S(), [mx, my] = ringToMask(x, y), g = ringGeom(st), m = g.list.slice().reverse().find((q) => ringHit(q, mx, my));
+  if (m && !ui.ringSel.has(m.k)) {
+    ui.ringSel.clear();
+    ui.ringSel.add(m.k);
+    ui.ringPri = m.k;
+    ui.ringAnchor = m.k;
+    ui.ringCur = m.ri;
+  }
+  if (typeof syncRingUI === "function") syncRingUI();
+  requestDraw();
+  const n = ui.ringSel.size, items = [];
+  if (n) items.push(
+    { label: "Выбрано кабинетов: " + n, disabled: true },
+    { sep: true },
+    cB("Погасить / включить", "rgOff", { disabled: false }),
+    cSub("Поворот", [cB("⟲ 15°", "rgRotM15", { disabled: false }), cB("⟲ 1°", "rgRotM1", { disabled: false }), cB("⟳ 1°", "rgRotP1", { disabled: false }), cB("⟳ 15°", "rgRotP15", { disabled: false })]),
+    cB("Вернуть на кольцо", "rgReset", { disabled: false }),
+    cB("Цвет — как у кольца", "rgSelColorReset", { disabled: false }),
+    cB("Сгруппировать", "rgGroup", { disabled: n < 2 }),
+    cB("Разгруппировать", "rgUngroup", { disabled: false }),
+    { sep: true }
+  );
+  items.push(
+    cB("Выбрать всё кольцо", "rgSelRing", { disabled: false }),
+    { label: "Снять выделение", disabled: !n, fn: () => { ui.ringSel.clear(); ui.ringPri = ""; if (typeof syncRingUI === "function") syncRingUI(); requestDraw(); } },
+    cB("+ Кольцо", "rgAdd", { disabled: false })
+  );
+  showCtx(e.clientX, e.clientY, items.concat(ctxMaskCommon()));
+}
+// ---- ПКМ на основном тексте маски (название / разрешение)
+function ctxTitle(e) {
+  ui.textMode = 0;
+  if ($("activeText")) $("activeText").value = 0;
+  changed(false);
+  showCtx(e.clientX, e.clientY, [
+    { label: "Основной текст", disabled: true },
+    { sep: true },
+    cSub("Размер", [cB("Больше", "mainPlus", { disabled: false }), cB("Меньше", "mainMinus", { disabled: false })]),
+    cSub("Поворот", [cB("⟲ 45°", "rotCCW", { disabled: false }), cB("0°", "rot0", { disabled: false }), cB("⟳ 45°", "rotCW", { disabled: false })])
+  ].concat(ctxMaskCommon()));
 }
 // ---- ПКМ на дополнительном тексте
 function ctxText(e, i) {
@@ -190,14 +315,83 @@ function ctxText(e, i) {
   if (ui.selMore) clearSelMore();
   if ($("activeText")) $("activeText").value = i + 1;
   changed(false);
+  const nf = { disabled: false };
   showCtx(e.clientX, e.clientY, [
-    { label: "Изменить текст", fn: () => $("btnEditText").click() },
+    cB("Изменить текст", "btnEditText", nf),
     { label: "Копировать", fn: () => { ui.lastClip = "text"; ui.textClip = { uid: st.uid, list: JSON.parse(JSON.stringify([st.extraLabels[i]])) }; status("Текст скопирован", true); } },
     { label: "Вставить", disabled: !ui.textClip, fn: () => pasteTexts(ui.textClip.list, ui.textClip.uid === st.uid) },
-    { label: "Дублировать", fn: () => $("btnCopyText").click() },
+    cB("Дублировать", "btnCopyText", nf),
     { sep: true },
-    { label: "Удалить", danger: true, fn: () => $("btnDelText").click() }
+    cSub("Размер", [cB("Больше", "txPlus", nf), cB("Меньше", "txMinus", nf)]),
+    cSub("Поворот", [cB("⟲ 45°", "txRotCCW", nf), cB("0°", "txRot0", nf), cB("⟳ 45°", "txRotCW", nf)]),
+    cB("Цвет по умолчанию", "txColorReset", nf),
+    { sep: true },
+    cB("Удалить", "btnDelText", { danger: true, disabled: false })
   ]);
+}
+// ---- ПКМ в общем поле: текст, надпись, маска или пустое место
+function ctxField(e) {
+  const p = local(e), f = CF(), nf = { disabled: false };
+  const common = () => {
+    const off = project.screens.filter((st) => !f.items.some((q) => q.uid === st.uid));
+    return [
+      { sep: true },
+      cB("+ Текст", "ftAdd", nf),
+      cSub("Добавить маску на поле", off.map((st) => ({ label: (project.screens.indexOf(st) + 1) + ". " + (st.name || "screen"), fn: () => { placeAtRight(st.uid); fieldChanged(true); } }))),
+      cB("Все маски на поле", "fAll", nf),
+      cB("В ряд", "fRow", nf),
+      cB("В столбик", "fCol", nf),
+      cT("Магнит", "fMagnet"),
+      cT("Надпись поля", "fTitle"),
+      { sep: true },
+      cB("Сохранить PNG поля", "fPNG", nf),
+      cB("Убрать все с поля", "fClear", { danger: true, disabled: !f.items.length })
+    ];
+  };
+  const th = ftHit(p);
+  if (th) {
+    ftSetMode(th.i + 1);
+    refreshFieldPanel();
+    requestDraw();
+    return showCtx(e.clientX, e.clientY, [
+      cB("Изменить текст", "ftEdit", nf),
+      cB("Копия", "ftCopy", nf),
+      cSub("Размер", [cB("Больше", "ftPlus", nf), cB("Меньше", "ftMinus", nf)]),
+      cSub("Поворот", [cB("⟲ 45°", "ftRotCCW", nf), cB("0°", "ftRot0", nf), cB("⟳ 45°", "ftRotCW", nf)]),
+      cB("Цвет по умолчанию", "ftColorReset", nf),
+      { sep: true },
+      cB("Удалить", "ftDel", { danger: true, disabled: false })
+    ].concat(common()));
+  }
+  if (titleHit(p)) {
+    ftSetMode(0);
+    refreshFieldPanel();
+    requestDraw();
+    return showCtx(e.clientX, e.clientY, [
+      { label: "Надпись поля", disabled: true },
+      { sep: true },
+      cSub("Размер", [cB("Больше", "fTitlePlus", nf), cB("Меньше", "fTitleMinus", nf)]),
+      cB("В центр поля", "fTitleCenter", nf),
+      cT("Размер в метрах", "fMeters")
+    ].concat(common()));
+  }
+  const hit = fieldHit(p);
+  if (hit) {
+    fld.sel = hit.uid;
+    if (fld.tmode !== -1) ftSetMode(-1);
+    refreshFieldPanel();
+    requestDraw();
+    const si = project.screens.findIndex((q) => q.uid === hit.uid), st = project.screens[si];
+    return showCtx(e.clientX, e.clientY, [
+      { label: (si + 1) + ". " + (st && st.name || "screen"), disabled: true },
+      { sep: true },
+      { label: "Открыть маску", fn: () => { project.cur = si; ui.selected.clear(); ui.textMode = -1; syncUI(); setPage("mask"); } },
+      cSub("Поворот", [cB("⟲ 45°", "fRotCCW", nf), cB("0°", "fRot0", nf), cB("⟳ 45°", "fRotCW", nf)]),
+      cSub("Слои", [cB("⤒ На передний план", "fZTop", nf), cB("↑ Выше на слой", "fZUp", nf), cB("↓ Ниже на слой", "fZDown", nf), cB("⤓ На задний план", "fZBottom", nf)]),
+      cB("Убрать с поля", "fbFOff", { danger: true, disabled: false })
+    ].concat(common()));
+  }
+  showCtx(e.clientX, e.clientY, common().slice(1));
 }
 window.addEventListener("keydown", (e) => {
   if (ui.page !== "out" || !$("modal").hidden) return;

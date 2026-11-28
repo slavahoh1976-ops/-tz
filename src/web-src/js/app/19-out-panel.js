@@ -56,7 +56,7 @@ function outThumb(m, scr) {
   const s = Math.min(1, 1600 / Math.max(scr.w, scr.h)), cv = document.createElement("canvas");
   cv.width = Math.max(1, Math.round(scr.w * s));
   cv.height = Math.max(1, Math.round(scr.h * s));
-  paintOutScreen(cv.getContext("2d"), m, scr, s, srcOf, m.labels);
+  paintOutScreen(cv.getContext("2d"), m, scr, s, srcOf, outLblMode(m));
   outThumbs.set(m.id + scr.id, { k, cv });
   return cv;
 }
@@ -134,6 +134,9 @@ function refreshOutPanel() {
   renderSliceList(o);
   syncOutIssues();
   $("oLabels").checked = o.labels;
+  $("oPosLbl").checked = o.posLbl !== false;
+  $("oPosLbl2").checked = o.posLbl !== false;
+  $("oResLbl").checked = o.resLbl !== false;
   fillSelect($("oSlScr"), o.screens.map((s) => s.name));
   fillSelect($("oSlSrc"), outSources().map((s) => s.name));
   syncOutSel();
@@ -366,7 +369,8 @@ function syncOutSel() {
   if (document.activeElement !== $("oSl_ow")) $("oSl_ow").value = sw;
   if (document.activeElement !== $("oSl_oh")) $("oSl_oh").value = sh;
   $("oSl11").disabled = !sliceScaled(s);
-  document.querySelectorAll("#oSlKeep button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.k === "1") === (s.keep !== false))));
+  $("oSlIKeep").checked = !!s.ikeep;
+  $("oSlKeep").checked = s.keep !== false;
   document.querySelectorAll("#oSlRot button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.r === s.rot)));
   if (document.activeElement !== $("oSlRA")) $("oSlRA").value = +(+s.ra || 0).toFixed(2);
   $("oSlFH").setAttribute("aria-pressed", String(s.fh));
@@ -837,8 +841,16 @@ function calcNum(str, fb) {
 for (const k of ["ix", "iy", "iw", "ih", "ox", "oy"]) $("oSl_" + k).onchange = (e) => {
   const s = curSlice();
   if (!s) return;
+  const iw0 = s.iw, ih0 = s.ih;
   s[k] = k === "iw" || k === "ih" ? Math.max(1, calcNum(e.target.value, s[k])) : calcNum(e.target.value, s[k]);
   e.target.value = s[k];
+  // 3.0.74: «Пропорции» у входа — меняете ширину, высота меняется сама, и наоборот
+  if (s.ikeep && k === "iw") s.ih = Math.max(1, Math.round(s.iw * ih0 / Math.max(1, iw0)));
+  if (s.ikeep && k === "ih") s.iw = Math.max(1, Math.round(s.ih * iw0 / Math.max(1, ih0)));
+  if (s.ikeep) {
+    $("oSl_iw").value = s.iw;
+    $("oSl_ih").value = s.ih;
+  }
   outChanged(true);
 };
 // 2.0.134: размер на выходе; пропорции — по галочке (по умолчанию сохраняются)
@@ -865,12 +877,18 @@ for (const k of ["ow", "oh"]) $("oSl_" + k).onchange = (e) => {
   outChanged(true);
 };
 // 2.0.139: пропорции «Выход W × H» — у каждого слайса свои (по умолчанию сохраняются)
-document.querySelectorAll("#oSlKeep button").forEach((b) => b.onclick = () => {
+$("oSlKeep").onchange = () => {
   const s = curSlice();
   if (!s) return;
-  s.keep = b.dataset.k === "1";
+  s.keep = $("oSlKeep").checked; // 3.0.77: «Пропорции выхода» — галочка
   outChanged(true);
-});
+};
+$("oSlIKeep").onchange = () => {
+  const s = curSlice();
+  if (!s) return;
+  s.ikeep = $("oSlIKeep").checked;
+  outChanged(true);
+};
 $("oSl11").onclick = () => {
   const s = curSlice();
   if (!s) return;
@@ -941,3 +959,18 @@ async function saveOutPNG(o, scr) {
   });
 }
 const outFileName = (o, scr) => safeFile("".concat(scr.w, "x").concat(scr.h, "-").concat(o.name, " ").concat(scr.name), "output").slice(0, 180) + ".png";
+
+// 3.0.75: подпись положения слайсов (на поле и на выходе)
+$("oPosLbl").addEventListener("change", (e) => {
+  OC().posLbl = e.target.checked;
+  outChanged(true);
+});
+$("oPosLbl2").addEventListener("change", (e) => {
+  OC().posLbl = e.target.checked;
+  $("oPosLbl").checked = e.target.checked;
+  outChanged(true);
+});
+$("oResLbl").addEventListener("change", (e) => {
+  OC().resLbl = e.target.checked; // 3.0.79: разрешение слайсов на входе
+  outChanged(true);
+});

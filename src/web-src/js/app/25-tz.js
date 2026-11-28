@@ -636,6 +636,56 @@ $("tOverview").onchange = (e) => {
   project.tz.overview = e.target.checked;
   tzChanged();
 };
+// ---- 3.0.88: тестовые видео
+function tvSync() {
+  if (!$("tTv")) return;
+  const v = tvCfg(), cd = tvCodec(ui.tzTpl || "");
+  $("tTvRow").hidden = !cd;
+  $("tTv").checked = v.on === true;
+  $("tTvBox").hidden = !cd || v.on !== true;
+  if (!$("tTvGen").options.length) $("tTvGen").innerHTML = TV_GENS.map((q) => '<option value="' + q[0] + '">' + q[1] + "</option>").join("");
+  setVal($("tTvGen"), v.gen);
+  document.querySelectorAll("#tTvDur button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.v === v.dur)));
+  document.querySelectorAll("#tTvFps button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.v === v.fps)));
+  if (cd) setTxt($("tTvNote"), "Кодек — как в ТЗ: " + (cd.k === "h264" ? "H.264 в MP4 (кодировщик браузера; в Safari и старых браузерах может не работать)" : "QuickTime MOV, " + cd.name + (cd.k === "dxv" ? " (DXT1, normal quality — без альфы)" : " (DXT1 + Snappy)")) + ". Разрешение — как у каждой маски, " + v.dur * v.fps + " кадров. Размер на маску 3072×1728 — примерно " + (cd.k === "h264" ? Math.max(1, Math.round(v.dur * 0.4)) + "–" + Math.round(v.dur * 2 * v.fps / 25) : Math.round(v.dur * 3 * v.fps / 25) + "–" + Math.round(v.dur * 8 * v.fps / 25)) + " МБ (плазма и волна — больше)." + (v.dur >= 20 ? " Длинный ролик: движение спокойное, циклы повторяются без рывков." : ""));
+}
+$("tTv").onchange = (e) => {
+  tvCfg().on = e.target.checked;
+  tvSync();
+  tzChanged();
+};
+$("tTvGen").onchange = (e) => {
+  tvCfg().gen = e.target.value;
+  tzChanged();
+};
+document.querySelectorAll("#tTvDur button").forEach((b) => b.onclick = () => {
+  tvCfg().dur = +b.dataset.v;
+  tvSync();
+  tzChanged();
+});
+document.querySelectorAll("#tTvFps button").forEach((b) => b.onclick = () => {
+  tvCfg().fps = +b.dataset.v;
+  tvSync();
+  tzChanged();
+});
+$("tTvTry").onclick = async () => {
+  const label = ui.tzTpl || "", cd = tvCodec(label), st = S();
+  if (!cd || !st) return status("Тестовое видео — для ТЗ Resolume, D3 и MP4", true);
+  try {
+    try {
+      await SANS_READY;
+    } catch (e) {}
+    busy("Рендер маски…");
+    await tick();
+    const [W, H] = dims(st), r = await renderPNG(st), base = maskFileBase(st);
+    const v = await tvMakeOne(r.png, r.w || W, r.h || H, base, label, (k, N) => busy("Тестовое видео: кадр " + k + " из " + N + "…"), tvCabs(st));
+    busy("");
+    await save(base + "_test." + v.ext, v.data);
+  } catch (e) {
+    busy("");
+    status("Видео не сделано: " + (e && e.message || e), true);
+  }
+};
 $("tSvg").onchange = (e) => {
   project.tz.svgMasks = e.target.checked;
   scheduleAutosave();
@@ -963,6 +1013,7 @@ function drawTZ() {
   for (const { hz, g } of imgGroups(imgs)) slides.push({ kind: "ov", hz, ims: g.map((j) => imgs[j]) });
   maskGroups(items).forEach((g, mgi) => slides.push({ kind: "g", mgi, ...g }));
   tzMposSync(slides, items);
+  if (typeof sumOn === "function" && sumOn()) slides.push({ kind: "sum" }); // 3.0.80: сводка — последним листом
   const emap = evenScaleMap(maskGroups(items), items);
   // 2.0.80: «Крупно» — один лист на всё окно (двойной щелчок по листу, кнопки ◀ ▶, Esc — все листы)
   slides.forEach((sl2, i) => sl2.no = i);
@@ -1027,6 +1078,17 @@ function drawTZ() {
         ui.tzHits.push({ pk: "req:" + info.label, x: tx, y: ty, w: tw * kp, h: th, k, ex: r.x, ey: r.y, sx: x, sy: y, sw, sh });
       }
     }
+    if (sl.kind === "sum") {
+      // 3.0.80: сводка по экранам — тем же рисунком, что в PDF
+      c.save();
+      c.beginPath();
+      c.rect(x, y, sw, sh);
+      c.clip();
+      c.translate(x + BOX.x * k, y + BOX.y * k);
+      c.scale(k * PT, k * PT);
+      sumPaint(c, BOX.w / PT, BOX.h / PT, sumData());
+      c.restore();
+    }
     let NL = { box: BOX, note: null };
     if (sl.kind === "ov") NL = noteLayout(noteText(imgKey(sl.ims[0])), imgKey(sl.ims[0]));
     if (sl.kind === "g") NL = noteLayout(noteText(noteKey(sl.g.map((i) => items[i]))), noteKey(sl.g.map((i) => items[i])));
@@ -1078,7 +1140,7 @@ function drawTZ() {
       cell(lay, it.kind === "out" ? outThumb(it.m, it.scr) : it.kind === "cut" ? cutThumb(it.c) : it.kind === "cutsrc" ? cutSrcThumb(it.c) : it.kind === "field" ? fieldThumb(it.f) : it.kind === "volcom" || it.kind === "vol3d" ? volItemThumb(it) : thumb({ uid: it.st.uid, st: it.st, w0: it.w, h0: it.h }), it.label);
     });
     drawNote();
-    const skey = sl.kind === "title" ? "req" : sl.kind === "ov" ? imgKey(sl.ims[0]) : noteKey(sl.g.map((i) => items[i]));
+    const skey = sl.kind === "title" ? "req" : sl.kind === "sum" ? "sum" : sl.kind === "ov" ? imgKey(sl.ims[0]) : noteKey(sl.g.map((i) => items[i]));
     ui.tzSlideHits.push({ x, y, w: sw, h: sh, key: skey, no: sl.no, mgi: sl.kind === "g" ? sl.mgi : null });
     if (sl.kind === "title" ? isReqSel(ui.tzSel) : skey === ui.tzSel) {
       c.strokeStyle = "#1ec8b4";
@@ -1092,7 +1154,7 @@ function drawTZ() {
     c.fillStyle = "#8c9bab";
     c.font = "11px ".concat(FONT);
     c.textAlign = "center";
-    c.fillText(sl.kind === "title" ? "1 · шаблон ".concat(tzName(ui.tzTpl)) : sl.kind === "ov" ? "".concat(sl.no + 1, " · ").concat(sl.ims.length > 1 ? "картинки" : "картинка") : "".concat(sl.no + 1), x + sw / 2, y + sh + 13);
+    c.fillText(sl.kind === "title" ? "1 · шаблон ".concat(tzName(ui.tzTpl)) : sl.kind === "ov" ? "".concat(sl.no + 1, " · ").concat(sl.ims.length > 1 ? "картинки" : "картинка") : sl.kind === "sum" ? "".concat(sl.no + 1, " · сводка") : "".concat(sl.no + 1), x + sw / 2, y + sh + 13);
     c.textAlign = "left";
   });
   if (!items.length) {

@@ -376,6 +376,7 @@ function syncTzOrdBtns() {
 }
 function refreshTZPanel() {
   if (ui.page !== "tz") return;
+  if (typeof sumSync === "function") sumSync(); // 3.0.80
   const tz = project.tz, list = $("tList");
   list.innerHTML = "";
   const row = (text, size, checked, onToggle, cls = "", off = false, key = "") => {
@@ -455,6 +456,7 @@ function refreshTZPanel() {
   $("tSaveProj").checked = tz.projZip !== false;
   $("tSvg").checked = tz.svgMasks === true;
   $("tSvgRow").hidden = /^Vol/.test(ui.tzTpl || "");
+  if (typeof tvSync === "function") tvSync(); // 3.0.88: тестовые видео
   renderImgList();
   const n = ui.images.length;
   const ns = imgGroups(ui.images).length;
