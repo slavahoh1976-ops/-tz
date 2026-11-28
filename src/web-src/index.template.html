@@ -91,11 +91,12 @@
       </div></div>
       <label class="chk"><input type="checkbox" id="tSaveProj" checked> Файл проекта в архив</label>
       <label class="chk" id="tSvgRow" title="Папка SVG в архиве ТЗ: каждая маска и поле вектором (кривыми) — для дизайнеров и печати. Надписи на масках — кривыми, если подключён свой шрифт."><input type="checkbox" id="tSvg"> SVG-маски в архив (папка SVG)</label>
+      <div class="row" id="tFpsRow" title="Частота кадров контента в тексте ТЗ (Resolume, D3, MP4) и в тестовых видео"><span class="lbl">Частота кадров</span><div class="ctl"><div class="seg" id="tFpsSet" role="group" aria-label="Частота кадров"><button data-v="25">25 / 50</button><button data-v="30">30 / 60</button></div></div></div>
       <label class="chk" id="tTvRow" title="Папка test-video в архиве ТЗ: на каждую маску — короткое видео в её разрешении и кодеке ТЗ, на фоне маски идёт движение. Удобно проверить мэппинг и медиасервер до прихода контента."><input type="checkbox" id="tTv"> Тестовые видео в архив (папка test-video)</label>
       <div id="tTvBox" hidden>
         <div class="row"><label for="tTvGen">Генерация</label><div class="ctl"><select id="tTvGen" class="grow"></select></div></div>
         <div class="row"><span class="lbl">Длительность, с</span><div class="ctl"><div class="seg" id="tTvDur" role="group" aria-label="Длительность, секунд"><button data-v="5">5</button><button data-v="10">10</button><button data-v="15">15</button><button data-v="20">20</button><button data-v="25">25</button><button data-v="30">30</button></div></div></div>
-        <div class="row"><span class="lbl">Кадров в секунду</span><div class="ctl"><div class="seg" id="tTvFps" role="group" aria-label="Кадров в секунду"><button data-v="25">25</button><button data-v="50">50</button></div></div></div>
+        <div class="row"><span class="lbl">Кадров в секунду</span><div class="ctl"><div class="seg" id="tTvFps" role="group" aria-label="Кадров в секунду"><button data-v="25" data-k="lo">25</button><button data-v="50" data-k="hi">50</button></div></div></div>
         <div class="btns"><button class="b" id="tTvTry" title="Сделать тестовое видео только для текущей маски и сохранить файл">Пример видео — текущая маска</button></div>
         <p class="hint" id="tTvNote"></p>
       </div>
@@ -327,8 +328,8 @@
       <div class="btns"><button class="b accent" id="tTxtEdit">✎ Править текст на листе</button><button class="b" id="tTxtReset">Вернуть текст шаблона</button><button class="b" id="tTxtPos">Вернуть на место</button></div>
     </div></details>
 
-    <details class="sec tsec" id="sumSec" open><summary>СВОДКА ПО ЭКРАНАМ</summary><div class="sec-body">
-      <label class="chk"><input type="checkbox" id="sumOn"> Последним листом ТЗ (PPTX и PDF) и таблица CSV в архиве</label>
+    <details class="sec tsec" id="sumSec" open><summary>ТЕХНИЧЕСКАЯ ИНФОРМАЦИЯ</summary><div class="sec-body">
+      <label class="chk"><input type="checkbox" id="sumOn"> Отдельно в архиве: папка «Техническая информация» (PDF и CSV)</label>
       <p class="hint">По каждому экрану: кабинет, количество (без выключенных), разрешение, площадь, вес, мощность, порты. Кабинеты по типам, итого, примерный подсчёт контроллеров и электричества.</p>
       <div class="row"><label for="sumCtrl">Контроллер</label><div class="ctl"><select id="sumCtrl" class="grow"></select></div></div>
       <div class="tgroup">ВЕС И МОЩНОСТЬ КАБИНЕТА (кг · Вт макс / ср.)</div>

@@ -18,6 +18,11 @@ const SUM_CTRL = [
 ];
 const SUM_CTRL_DEF = "MCTRL4K";
 const sumPortW = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? " порт" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? " порта" : " портов");
+// 3.0.99: выход 4K — 3840×2160, заполнение 70 % (запас под мэппинг и раскладку экранов по выходу)
+const SUM_4K = 3840 * 2160, SUM_4K_FILL = 0.7, SUM_4K_CAP = SUM_4K * SUM_4K_FILL;
+const sumOutW = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? " выход" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? " выхода" : " выходов");
+const sumSrvW = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? " сервер" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? " сервера" : " серверов");
+const sumRg = (a, b) => a === b ? String(a) : a + "–" + b;
 const SUM_DEF = { kg: 30, wmax: 720, wavg: 240 }; // на 1 м² кабинета: вес, мощность макс / средняя (Вт)
 function sumCfg() {
   const t = project.tz || (project.tz = {});
@@ -107,11 +112,23 @@ function sumData() {
       row.cab = names.join(" + ") || "—";
     } else row.cab = kindName || st.kind;
     row.ports = row.px ? Math.ceil(row.px / SUM_PORT_PX) : 0;
+    // видео на выход: у LED — пиксели кабинетов, у проекции, ТВ и прочего — разрешение экрана
+    row.vpx = row.px || W * H;
+    row.out4k = row.vpx ? Math.ceil(row.vpx / SUM_4K_CAP) : 0;
     scr.push(row);
   });
   const T = scr.reduce((a, r) => ({ n: a.n + r.n, px: a.px + r.px, area: a.area + r.area, kg: a.kg + r.kg, wmax: a.wmax + r.wmax, wavg: a.wavg + r.wavg, ports: a.ports + r.ports }), { n: 0, px: 0, area: 0, kg: 0, wmax: 0, wavg: 0, ports: 0 });
   const C = SUM_CTRL.find((q) => q[0] === sumCfg().ctrl) || SUM_CTRL[0];
   T.ctrl = C;
+  // выходы 4K: экраны можно раскладывать по выходам вместе (мэппинг), поэтому итог — по сумме пикселей
+  T.out4kSep = scr.reduce((a, r) => a + (r.out4k || 0), 0);
+  T.vpx = scr.reduce((a, r) => a + (r.vpx || 0), 0);
+  T.out4k = T.vpx ? Math.ceil(T.vpx / SUM_4K_CAP) : 0;
+  const srv = (k) => T.out4k ? Math.ceil(T.out4k / k) : 0;
+  T.srv = { r3: srv(3), r4: srv(4), d2: srv(2), d4: srv(4) };
+  // поток контента DXV / HAP (DXT1 — 0,5 байта на пиксель в кадре) при старшей частоте пары ТЗ
+  T.fpsHi = (typeof tzFpsSet === "function" ? tzFpsSet() : 25) * 2;
+  T.mbps = T.vpx * 0.5 * T.fpsHi / 1e6;
   T.ctrlN = T.ports ? Math.max(Math.ceil(T.ports / C[1]), Math.ceil(T.px / C[2])) : 0;
   // электричество (примерно): однофазно 230 В; трёхфазно 400 В, cos φ 0,95; линии 16 А с загрузкой 80 %
   T.i1 = T.wmax / 230;
@@ -123,7 +140,7 @@ function sumData() {
     const v = sumTypeVals(t.key, t.mw, t.mh);
     return { ...t, ...v, px: t.n * t.cw * t.ch, area: t.n * t.mw * t.mh / 1e6, kgT: t.n * v.kg, wmaxT: t.n * v.wmax, wavgT: t.n * v.wavg };
   });
-  return { scr, types: tl, T };
+  return { scr, types: tl, T, label: ui.tzTpl || "" };
 }
 // ---- формат чисел (по-русски: пробел в тысячах, запятая)
 const sumN = (v, d = 0) => {
@@ -131,12 +148,24 @@ const sumN = (v, d = 0) => {
   return s[1] ? i + "," + s[1] : i;
 };
 const sumKW = (w) => sumN(w / 1000, 1);
+// 3.1.0: серверы — «предварительно необходимо», по типу ТЗ: Resolume → Resolume Arena, D3 → disguise d3, MP4 → оба
+function sumSrvRows(D) {
+  const T = D.T, isR = /^Resolume/.test(D.label), isD = /^D3/.test(D.label), out = [];
+  if (!T.out4k) return [["Предварительно необходимо", "—"]];
+  const srvR = (a, b) => sumSrvW(a) + " Resolume Arena по 3 выхода или " + b + " по 4 выхода";
+  const srvD = (a, b) => sumSrvW(a) + " disguise d3 по 2 выхода или " + b + " по 4 выхода";
+  if (!isD) out.push(["Предварительно необходимо", srvR(T.srv.r3, T.srv.r4)]);
+  if (!isR) out.push([isD ? "Предварительно необходимо" : "или", srvD(T.srv.d2, T.srv.d4)]);
+  if (!isD) out.push(["С резервом (основной + резервный)", srvR(T.srv.r3 * 2, T.srv.r4 * 2)]);
+  if (!isR) out.push([isD ? "С резервом (основной + резервный)" : "или с резервом", srvD(T.srv.d2 * 2, T.srv.d4 * 2)]);
+  return out;
+}
 function sumTables(D) {
   const t1 = {
     title: "Экраны",
-    cols: [["№ / экран", 92, "l"], ["Кабинет", 148, "l"], ["Шт", 28, "r"], ["W × H, px", 64, "r"], ["м²", 38, "r"], ["кг", 38, "r"], ["кВт макс/ср", 70, "r"], ["Порты", 45, "r"]],
-    rows: D.scr.map((r) => [r.name, r.cab, r.n ? sumN(r.n) : "—", r.res, r.area ? sumN(r.area, 2) : "—", r.kg ? sumN(r.kg) : "—", r.wmax ? sumKW(r.wmax) + " / " + sumKW(r.wavg) : "—", r.ports ? sumN(r.ports) : "—"]),
-    total: ["Итого", "", sumN(D.T.n), "", sumN(D.T.area, 2), sumN(D.T.kg), sumKW(D.T.wmax) + " / " + sumKW(D.T.wavg), sumN(D.T.ports)]
+    cols: [["№ / экран", 80, "l"], ["Кабинет", 118, "l"], ["Шт", 26, "r"], ["W × H, px", 62, "r"], ["м²", 36, "r"], ["кг", 38, "r"], ["кВт макс/ср", 70, "r"], ["Порты", 42, "r"], ["Вых. 4K", 54, "r"]],
+    rows: D.scr.map((r) => [r.name, r.cab, r.n ? sumN(r.n) : "—", r.res, r.area ? sumN(r.area, 2) : "—", r.kg ? sumN(r.kg) : "—", r.wmax ? sumKW(r.wmax) + " / " + sumKW(r.wavg) : "—", r.ports ? sumN(r.ports) : "—", r.out4k ? sumN(r.out4k) : "—"]),
+    total: ["Итого", "", sumN(D.T.n), "", sumN(D.T.area, 2), sumN(D.T.kg), sumKW(D.T.wmax) + " / " + sumKW(D.T.wavg), sumN(D.T.ports), sumN(D.T.out4k)]
   };
   const t2 = {
     title: "Кабинеты по типам",
@@ -147,6 +176,9 @@ function sumTables(D) {
     ["Пикселей всего", sumN(D.T.px)],
     ["Портов 1G (по 650 000 px)", sumN(D.T.ports)],
     ["Контроллеры (пример)", D.T.ctrlN ? D.T.ctrlN + " × NovaStar " + C[0] + " (" + sumPortW(C[1]) + ", " + sumN(C[2] / 1e6, 1) + " млн px)" : "—"],
+    ["Выходов 4K (заполнение 70 %)", D.T.out4k ? sumOutW(D.T.out4k) + " 3840×2160" + (D.T.out4kSep > D.T.out4k ? "; если каждый экран на своих выходах — " + D.T.out4kSep : "") : "—"],
+    ...sumSrvRows(D),
+    ["Поток DXV / HAP, " + D.T.fpsHi + " FPS", D.T.vpx ? "до " + sumN(D.T.mbps) + " МБ/с на все экраны; минута — до " + sumN(D.T.mbps * 60 / 1024, 1) + " ГБ (диски NVMe)" : "—"],
     ["Площадь экранов", sumN(D.T.area, 2) + " м²"],
     ["Вес кабинетов", sumN(D.T.kg) + " кг"],
     ["Мощность макс / средняя", sumKW(D.T.wmax) + " / " + sumKW(D.T.wavg) + " кВт"],
@@ -178,7 +210,7 @@ function sumPaint(c, W, H, D) {
     c.fillText(s, al === "r" ? x + w - 2 * k - tw : x + 2 * k, yy);
   };
   c.textBaseline = "alphabetic";
-  text("Сводка по экранам", 0, y + 14 * k, W, "l", true, "#111111", 13 * k);
+  text("Техническая информация", 0, y + 14 * k, W, "l", true, "#111111", 13 * k);
   y += 22 * k;
   const table = (T) => {
     text(T.title, 0, y + 9 * k, W, "l", true, "#111111", 9.5 * k);
@@ -215,7 +247,7 @@ function sumPaint(c, W, H, D) {
     y += rh;
   }
   y += 6 * k;
-  const note = "Расчёт примерный. Вес и мощность кабинетов — по паспортам производителей; * — паспорта нет, типовые значения (" + SUM_DEF.kg + " кг, " + SUM_DEF.wmax + " / " + SUM_DEF.wavg + " Вт на м²), уточните. Контроллеры — по 650 000 px на порт 1G (8 bit, 60 Гц), без резерва. Электричество — без контроллеров и медиасервера.";
+  const note = "Расчёт примерный. Вес и мощность кабинетов — по паспортам производителей; * — паспорта нет, типовые значения (" + SUM_DEF.kg + " кг, " + SUM_DEF.wmax + " / " + SUM_DEF.wavg + " Вт на м²), уточните. Контроллеры — по 650 000 px на порт 1G (8 bit, 60 Гц), без резерва. Выходы 4K — 3840×2160 с заполнением 70 %; серверы — без резерва, по числу выходов. Электричество — без контроллеров и медиасервера.";
   c.font = F(6.5 * k);
   c.fillStyle = "#777777";
   const words = note.split(" ");
@@ -241,7 +273,7 @@ function sumPptxShapes(D) {
   const need = (kk) => (24 + (n1 + n2) * 14 + 40 + S.info.length * 13 + 50) * kk * E;
   while (need(k) > B.h && k > 0.45) k -= 0.05;
   const fs = 8 * k, rhE = Math.round(14 * k * E);
-  shapes.push(tbox(B.x, y, W, 24 * k * E, "<a:p>" + run("Сводка по экранам", 13 * k, true, "111111") + "</a:p>"));
+  shapes.push(tbox(B.x, y, W, 24 * k * E, "<a:p>" + run("Техническая информация", 13 * k, true, "111111") + "</a:p>"));
   y += 24 * k * E;
   const table = (T) => {
     shapes.push(tbox(B.x, y, W, 14 * k * E, "<a:p>" + run(T.title, 9.5 * k, true, "111111") + "</a:p>"));
@@ -261,7 +293,7 @@ function sumPptxShapes(D) {
   const hInfo = (S.info.length + 1) * 13 * k * E;
   shapes.push(tbox(B.x, y, W, hInfo, paras));
   y += hInfo + 6 * k * E;
-  const note = "Расчёт примерный. Вес и мощность кабинетов — по паспортам производителей; * — паспорта нет, типовые значения (" + SUM_DEF.kg + " кг, " + SUM_DEF.wmax + " / " + SUM_DEF.wavg + " Вт на м²), уточните. Контроллеры — по 650 000 px на порт 1G (8 bit, 60 Гц), без резерва. Электричество — без контроллеров и медиасервера.";
+  const note = "Расчёт примерный. Вес и мощность кабинетов — по паспортам производителей; * — паспорта нет, типовые значения (" + SUM_DEF.kg + " кг, " + SUM_DEF.wmax + " / " + SUM_DEF.wavg + " Вт на м²), уточните. Контроллеры — по 650 000 px на порт 1G (8 bit, 60 Гц), без резерва. Выходы 4K — 3840×2160 с заполнением 70 %; серверы — без резерва, по числу выходов. Электричество — без контроллеров и медиасервера.";
   shapes.push(tbox(B.x, y, W, Math.max(30 * E, B.y + B.h - y), "<a:p>" + run(note, 6.5 * k, false, "777777") + "</a:p>"));
   return shapes;
 }
@@ -273,9 +305,9 @@ function sumCsv(D) {
   };
   const L = [];
   const put = (a) => L.push(a.map(q).join(";"));
-  put(["Экран", "Кабинет", "Кабинетов, шт", "Разрешение", "Пикселей", "Площадь, м2", "Вес, кг", "Мощность макс, Вт", "Мощность средняя, Вт", "Порты 1G"]);
-  for (const r of D.scr) put([r.name, r.cab, r.n, r.res, r.px, r.area.toFixed(3).replace(".", ","), Math.round(r.kg), Math.round(r.wmax), Math.round(r.wavg), r.ports]);
-  put(["Итого", "", D.T.n, "", D.T.px, D.T.area.toFixed(3).replace(".", ","), Math.round(D.T.kg), Math.round(D.T.wmax), Math.round(D.T.wavg), D.T.ports]);
+  put(["Экран", "Кабинет", "Кабинетов, шт", "Разрешение", "Пикселей", "Площадь, м2", "Вес, кг", "Мощность макс, Вт", "Мощность средняя, Вт", "Порты 1G", "Выходов 4K"]);
+  for (const r of D.scr) put([r.name, r.cab, r.n, r.res, r.px, r.area.toFixed(3).replace(".", ","), Math.round(r.kg), Math.round(r.wmax), Math.round(r.wavg), r.ports, r.out4k]);
+  put(["Итого", "", D.T.n, "", D.T.px, D.T.area.toFixed(3).replace(".", ","), Math.round(D.T.kg), Math.round(D.T.wmax), Math.round(D.T.wavg), D.T.ports, D.T.out4k]);
   L.push("");
   put(["Тип кабинета", "Шт", "Пикс. кабинета", "Размер, мм", "Пикселей", "Площадь, м2", "Вес кабинета, кг", "Макс кабинета, Вт", "Средняя кабинета, Вт", "Вес всего, кг", "Макс всего, Вт", "Типовые значения", "Источник"]);
   for (const t of D.types) put([t.name, t.n, t.cw + "x" + t.ch, t.mw + "x" + t.mh, t.px, t.area.toFixed(3).replace(".", ","), String(t.kg).replace(".", ","), t.wmax, t.wavg, Math.round(t.kgT), Math.round(t.wmaxT), t.typ ? "да" : "нет", t.own ? "проект" : t.src]);

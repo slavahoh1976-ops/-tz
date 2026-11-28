@@ -566,8 +566,8 @@ const TPL_FRESH = ["Resolume", "D3", "MP4"];
 // рисовать блок заново (а не вырезать из готовой картинки): правлен вручную или новее картинки
 const reqDraw = (info) => !!info.fresh || reqEdited(info);
 function reqEdited(info) {
-  const v = reqText(info.label);
-  return v != null && v.replace(/\r/g, "") !== info.md || !!tzPos("req:" + info.label);
+  // 3.0.98: выбор 30 / 60 меняет FPS в тексте — блок тогда «изменён» (PPTX и PDF получают новый текст)
+  return reqTextOr(info).replace(/\r/g, "") !== info.md || !!tzPos("req:" + info.label);
 }
 function reqRect(info) {
   const p = tzPos("req:" + info.label);
@@ -575,7 +575,7 @@ function reqRect(info) {
 }
 const reqTextOr = (info) => {
   const v = reqText(info.label);
-  return v != null ? v : info.md;
+  return tzFpsText(v != null ? v : info.md);
 };
 function reqMatch(info, text) {
   const a = info.lines.map((l) => l.md), b = String(text).replace(/\r/g, "").split("\n"), n = a.length, m = b.length;
@@ -874,7 +874,8 @@ async function buildPptx(tplB64, masks, overview, label) {
     }
   });
   // 3.0.80: сводка по экранам — последним слайдом (таблицы PowerPoint)
-  if (label && !/^Vol/.test(label) && typeof sumOn === "function" && sumCfg().on === true) {
+  if (false) {
+    // 3.1.0: сводка больше не идёт в главное ТЗ — отдельный PDF «Техническая информация»
     let no = 3;
     while (used.has("ppt/slides/slide".concat(no, ".xml"))) no++;
     const sname = "slide".concat(no, ".xml");
@@ -1090,7 +1091,9 @@ async function labelImage(text, wPt, hPt, k = 4) {
   }
   return { w: W, h: H, data: await zlibDeflate(rgb) };
 }
-async function buildPdf(label, masks, overview_) {
+async function buildPdf(label, masks, overview_, opt) {
+  // 3.1.0: opt.sumOnly — только лист «Техническая информация» (сводка по экранам), отдельным PDF
+  const SO = !!(opt && opt.sumOnly);
   // 3.0.39: текст ТЗ — шрифтом LMG Sans (его контуры идут в PDF кривыми)
   try {
     await SANS_READY;
@@ -1184,7 +1187,8 @@ async function buildPdf(label, masks, overview_) {
     c.fillText(text, (wPt - m.width) / 2, (hPt - (asc + desc)) / 2 + asc);
   };
   const bareKey = bgKey("bare", label);
-  if (VEC && PDF_BG[bareKey]) {
+  if (SO) {
+  } else if (VEC && PDF_BG[bareKey]) {
     // 3.0.39: первый лист — фон шаблона без текста + весь текст кривыми (как в PDF из Keynote/Pages)
     const xo = [["BG", jpeg(PDF_BG[bareKey])]], ann = [];
     let content = full1;
@@ -1313,7 +1317,7 @@ async function buildPdf(label, masks, overview_) {
     page(xo, content + nc);
   }
   // 3.0.80: сводка по экранам — последним листом, вектором
-  if (VEC && typeof sumOn === "function" && sumCfg().on === true) {
+  if (SO && VEC && typeof sumOn === "function") {
     const xo = [["BG", bg2]], [sx, sy, sw2, sh2] = toPdf([BOX.x, BOX.y, BOX.w, BOX.h]), D = sumData();
     const vc = await vecText(xo, "S0", (c) => sumPaint(c, sw2, sh2, D), sx, sy, sw2, sh2);
     if (vc) page(xo, full + vc);

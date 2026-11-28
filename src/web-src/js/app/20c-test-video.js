@@ -364,13 +364,26 @@ function tvMuxer(opt) {
 }
 // ---- настройки (project.tz.tv): вкл, длительность, кадров/с, генерация, подпись с таймкодом
 const TV_DURS = [5, 10, 15, 20, 25, 30];
-const TV_GENS = [["logocab", "Значок VIDEO LAND в кабинетах"], ["logocabtz", "Значок «СРОЧНОЕ ТЗ» в кабинетах"], ["cabchase", "Кабинеты: обход змейкой"], ["cabframes", "Кабинеты: бегущие рамки"], ["cabmosaic", "Кабинеты: мозаика"], ["cabwave", "Кабинеты: волна"], ["cabfall", "Кабинет выпал"], ["tetris", "Тетрис из кабинетов"], ["domino", "Домино"], ["glitch", "Глюк карты"], ["smile", "Смайлик подмигивает"], ["snake", "Змейка как в Nokia"], ["comets", "Кометы (цвета логотипа)"], ["orbs", "Светящиеся шары"], ["plasma", "Плазма"], ["rings", "Кольца из центра"], ["radar", "Радар"], ["stripes", "Диагональные полосы"], ["wave", "Цветная волна"], ["checker", "Шахматка"], ["sweep", "Бегущие полосы"], ["colors", "Цвета R G B W"]];
+const TV_GENS = [["logocab", "Значок VIDEO LAND в кабинетах"], ["logocabtz", "Значок «СРОЧНОЕ ТЗ» в кабинетах"], ["cabchase", "Кабинеты: обход змейкой"], ["cabframes", "Кабинеты: бегущие рамки"], ["cabmosaic", "Кабинеты: мозаика"], ["cabwave", "Кабинеты: волна"], ["cabfall", "Кабинет выпал"], ["tetris", "Тетрис из кабинетов"], ["domino", "Домино"], ["glitch", "Глюк карты"], ["snake", "Змейка как в Nokia"], ["pacman", "Pac-Man"], ["comets", "Кометы (цвета логотипа)"], ["orbs", "Светящиеся шары"], ["rings", "Кольца из центра"], ["radar", "Радар"], ["stripes", "Диагональные полосы"], ["wave", "Цветная волна"], ["sweep", "Бегущие полосы"]];
+// пара частот кадров ТЗ: 25 → «25 или 50 FPS», 30 → «30 или 60 FPS»
+function tzFpsSet() {
+  const t = project.tz || (project.tz = {});
+  if (t.fpsSet !== 30) t.fpsSet = 25;
+  return t.fpsSet;
+}
+// текст требований под выбранную пару (в обе стороны — и для текста, правленного вручную)
+function tzFpsText(s) {
+  if (typeof s !== "string") return s;
+  return tzFpsSet() === 30 ? s.replace(/\b25 или 50 FPS/g, "30 или 60 FPS").replace(/\b50 FPS/g, "60 FPS") : s.replace(/\b30 или 60 FPS/g, "25 или 50 FPS").replace(/\b60 FPS/g, "50 FPS");
+}
 function tvCfg() {
   const t = project.tz || (project.tz = {});
   const v = t.tv && typeof t.tv === "object" ? t.tv : (t.tv = {});
   if (v.on == null) v.on = false;
   if (TV_DURS.indexOf(v.dur) < 0) v.dur = 5;
-  if (v.fps !== 50) v.fps = 25;
+  // 3.0.98: частота роликов — из пары, выбранной в «Формировании ТЗ» (25 / 50 или 30 / 60)
+  const hi = v.fps === 50 || v.fps === 60, set = tzFpsSet();
+  v.fps = set === 30 ? hi ? 60 : 30 : hi ? 50 : 25;
   if (!TV_GENS.some((q) => q[0] === v.gen)) v.gen = "logocab";
   return v;
 }
@@ -821,12 +834,13 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
   } else if (g === "cabchase") {
     // обход змейкой: кабинеты маски загораются по очереди, хвост гаснет
     dimAll();
-    const S = o.snake || (o.snake = tvSnake(cabs)), Tsec = N / (o.fps || 25), passes = Math.max(1, Math.round(Tsec * 5 / n)), k = tvFr(u * passes) * n, trail = Math.max(3, n * 0.08);
+    const S = o.snake || (o.snake = tvSnake(cabs)), Tsec = N / (o.fps || 25), passes = Math.max(1, Math.round(Tsec * 5 / n / 2)), trail = Math.max(3, n * 0.08);
+    // 3.1.0: туда-обратно по маршруту (без перескока из конца в начало) — петля без рывка при любой длительности
+    const ph = tvFr(u * passes), k = (1 - Math.abs(1 - 2 * ph)) * (n - 1);
     for (let j = 0; j < n; j++) {
-      let d = k - j;
-      if (d < 0) d += n;
+      const d = Math.abs(k - j);
       if (d > trail) continue;
-      tvLit(c, o, S[j], 1 - d / trail, d < 1 ? 0.5 : 0);
+      tvLit(c, o, S[j], 1 - d / trail, d < 1 ? 0.5 * (1 - d) : 0);
     }
   } else if (g === "cabframes") {
     // бегущий пунктир по контуру каждого кабинета — видно всю геометрию
@@ -917,14 +931,14 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
     });
   } else if (g === "tetris") {
     // кабинеты падают сверху и собирают экран снизу вверх; потом ряды вспыхивают и сгорают
-    const S = o.tet || (o.tet = cabs.slice().sort((a, b) => b.cy - a.cy || a.cx - b.cx)), fillT = 0.75, k = Math.min(1, u / fillT) * n;
+    const S = o.tet || (o.tet = cabs.slice().sort((a, b) => b.cy - a.cy || a.cx - b.cx)), fillT = 0.75, fallD = Math.max(1, n * 0.06), k = Math.min(1, u / fillT) * (n + fallD); // 3.1.0: +время полёта — последний кабинет успевает сесть
     c.fillStyle = "#000";
     c.fillRect(0, 0, w, h);
     const flash = u > 0.8 && u < 0.9 ? 0.25 * (0.5 - 0.5 * Math.cos((u - 0.8) / 0.1 * TAU * 2)) : 0, gone = u >= 0.9 ? 0.5 - 0.5 * Math.cos(Math.PI * (u - 0.9) / 0.1) : 0;
     for (let j = 0; j < n; j++) {
       const q = S[j], f = k - j;
       if (f <= 0) continue;
-      const land = Math.min(1, f / Math.max(1, n * 0.06)), dy = -(1 - land * land) * (q.cy + q.h);
+      const land = Math.min(1, f / fallD), dy = -(1 - land * land) * (q.cy + q.h);
       c.save();
       tvCabPath(c, q, 1 - gone, 1 - gone, 0, dy, 0);
       c.clip();
@@ -969,7 +983,7 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
     }
   } else if (g === "glitch") {
     // «глюк приёмной карты»: каждые 3 кадра — новые сбойные кабинеты
-    const b = Math.floor(i / Math.max(3, Math.round((o.fps || 25) * 0.5))), cnt = Math.max(1, Math.round(n * 0.06));
+    const nbk = Math.max(1, Math.round(N / Math.max(3, Math.round((o.fps || 25) * 0.5)))), b = Math.floor(i * nbk / N) % nbk, cnt = Math.max(1, Math.round(n * 0.06));
     for (let z = 0; z < cnt; z++) {
       const q = cabs[Math.floor(tvHash(b * 31 + z * 7.3) * n)], kind = Math.floor(tvHash(b * 13 + z) * 5);
       c.save();
@@ -1005,6 +1019,8 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
       }
       c.restore();
     }
+  } else if (g === "pacman") {
+    tvPacDraw(c, w, h, o, i, N);
   } else if (g === "snake") {
     // змейка как в Nokia 3310 по сетке кабинетов: ищет путь к яблоку (обход в ширину), растёт; выключенные кабинеты — стены
     const st2 = o.snk || (o.snk = tvSnakeSim(cabs, N, o.fps));
@@ -1072,15 +1088,485 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
 // число циклов за ролик целое — петля остаётся бесшовной
 const tvK = (o, N, sec) => Math.max(1, Math.round(N / (o.fps || 25) / sec));
 const tvFr = (x) => x - Math.floor(x);
-function tvPaint(c, w, h, i, N, o) {
+// ---- 3.1.0: Pac-Man по кабинетам. Клетка = кабинет; соседи — кабинеты с общей стороной.
+// Лабиринт: остов (случайный обход в глубину) + часть стыков открыта обратно — петли, как в игре.
+// Закрытые стыки — синие стены. Pac-Man ест точки и энерджайзеры, 4 призрака со своими характерами
+function tvCabNb(cabs) {
+  const n = cabs.length, nb = cabs.map(() => []);
+  const box = cabs.map((q) => {
+    const r = Math.round((q.rot || 0) / 90) % 2, sw = r ? q.h : q.w, sh = r ? q.w : q.h;
+    return [q.cx - sw / 2, q.cy - sh / 2, q.cx + sw / 2, q.cy + sh / 2];
+  });
+  const seg = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const A = box[i], B = box[j];
+    const tol = Math.max(2, Math.min(A[2] - A[0], A[3] - A[1], B[2] - B[0], B[3] - B[1]) * 0.08);
+    const ovX = Math.min(A[2], B[2]) - Math.max(A[0], B[0]), ovY = Math.min(A[3], B[3]) - Math.max(A[1], B[1]);
+    const gX = Math.max(A[0], B[0]) - Math.min(A[2], B[2]), gY = Math.max(A[1], B[1]) - Math.min(A[3], B[3]);
+    let sgm = null;
+    if (Math.abs(gX) <= tol && ovY >= 0.3 * Math.min(A[3] - A[1], B[3] - B[1])) {
+      const x = A[2] <= B[0] + tol ? (A[2] + B[0]) / 2 : (B[2] + A[0]) / 2;
+      sgm = [x, Math.max(A[1], B[1]), x, Math.min(A[3], B[3])];
+    } else if (Math.abs(gY) <= tol && ovX >= 0.3 * Math.min(A[2] - A[0], B[2] - B[0])) {
+      const y = A[3] <= B[1] + tol ? (A[3] + B[1]) / 2 : (B[3] + A[1]) / 2;
+      sgm = [Math.max(A[0], B[0]), y, Math.min(A[2], B[2]), y];
+    }
+    if (sgm) {
+      nb[i].push(j);
+      nb[j].push(i);
+      seg.push([i, j, sgm]);
+    }
+  }
+  return { nb, box, seg };
+}
+function tvPacSim(cabs, N, fps) {
+  const n = cabs.length, G = tvCabNb(cabs);
+  let seed = 3;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  // лабиринт
+  const key = (a, b) => a < b ? a + "_" + b : b + "_" + a, open = new Set(), seen = new Uint8Array(n);
+  for (let s0 = 0; s0 < n; s0++) {
+    if (seen[s0]) continue;
+    const st = [s0];
+    seen[s0] = 1;
+    while (st.length) {
+      const v = st[st.length - 1], fr = G.nb[v].filter((k) => !seen[k]);
+      if (!fr.length) {
+        st.pop();
+        continue;
+      }
+      const k = fr[Math.floor(rnd() * fr.length)];
+      seen[k] = 1;
+      open.add(key(v, k));
+      st.push(k);
+    }
+  }
+  for (const [a, b] of G.seg) if (!open.has(key(a, b)) && rnd() < 0.45) open.add(key(a, b));
+  // тупики раскрываем — у Pac-Man в лабиринте тупиков нет
+  for (let v = 0; v < n; v++) {
+    const on = G.nb[v].filter((k) => open.has(key(v, k)));
+    if (on.length === 1) {
+      const cl = G.nb[v].filter((k) => !open.has(key(v, k)));
+      if (cl.length) open.add(key(v, cl[Math.floor(rnd() * cl.length)]));
+    }
+  }
+  const nb = G.nb.map((l, v) => l.filter((k) => open.has(key(v, k))));
+  const walls = G.seg.filter(([a, b]) => !open.has(key(a, b))).map((x) => x[2]);
+  // внешние стены: стороны кабинета без соседа
+  const outer = [];
+  G.box.forEach((B, v) => {
+    const side = (t) => G.nb[v].some((k) => {
+      const C = G.box[k];
+      return t === 0 ? C[3] <= B[1] + 2 && C[3] >= B[1] - 2 + 0 * 0 || Math.abs(C[3] - B[1]) < (B[3] - B[1]) * 0.1 : t === 1 ? Math.abs(C[1] - B[3]) < (B[3] - B[1]) * 0.1 : t === 2 ? Math.abs(C[2] - B[0]) < (B[2] - B[0]) * 0.1 : Math.abs(C[0] - B[2]) < (B[2] - B[0]) * 0.1;
+    });
+    if (!side(0)) outer.push([B[0], B[1], B[2], B[1]]);
+    if (!side(1)) outer.push([B[0], B[3], B[2], B[3]]);
+    if (!side(2)) outer.push([B[0], B[1], B[0], B[3]]);
+    if (!side(3)) outer.push([B[2], B[1], B[2], B[3]]);
+  });
+  const xs = cabs.map((q) => q.cx), ys = cabs.map((q) => q.cy), X0 = Math.min.apply(null, xs), X1 = Math.max.apply(null, xs), Y0 = Math.min.apply(null, ys), Y1 = Math.max.apply(null, ys);
+  const near = (x, y, skip) => {
+    let b = -1, bd = 1e18;
+    for (let v = 0; v < n; v++) {
+      if (skip && skip.indexOf(v) >= 0) continue;
+      const d = (cabs[v].cx - x) * (cabs[v].cx - x) + (cabs[v].cy - y) * (cabs[v].cy - y);
+      if (d < bd) {
+        bd = d;
+        b = v;
+      }
+    }
+    return b;
+  };
+  const home = near((X0 + X1) / 2, Y0 + (Y1 - Y0) * 0.4), pacStart = near((X0 + X1) / 2, Y0 + (Y1 - Y0) * 0.8, [home]);
+  const powerAt = [near(X0, Y0), near(X1, Y0), near(X0, Y1), near(X1, Y1)].filter((v, i2, a) => a.indexOf(v) === i2 && v !== home && v !== pacStart);
+  const bfs = (from, ok) => {
+    const prev = new Int32Array(n).fill(-2), d = new Int32Array(n).fill(-1), qu = [from];
+    prev[from] = -1;
+    d[from] = 0;
+    for (let qi = 0; qi < qu.length; qi++) for (const k of nb[qu[qi]]) if (prev[k] === -2 && (!ok || ok(k))) {
+      prev[k] = qu[qi];
+      d[k] = d[qu[qi]] + 1;
+      qu.push(k);
+    }
+    return { prev, d };
+  };
+  const firstStep = (r, from, to) => {
+    if (r.prev[to] === -2 || to === from) return -1;
+    let k = to;
+    while (r.prev[k] !== from) k = r.prev[k];
+    return k;
+  };
+  const dirOf = (a, b) => {
+    const dx = cabs[b].cx - cabs[a].cx, dy = cabs[b].cy - cabs[a].cy;
+    return Math.abs(dx) >= Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+  };
+  const every = Math.max(1, Math.round(fps / 5)), sps = fps / every, steps = Math.ceil(N / every) + 2, states = [];
+  const SEC = (s) => Math.max(1, Math.round(s * sps));
+  const NAMES = ["blinky", "pinky", "inky", "clyde"];
+  const freshDots = () => {
+    const d = new Uint8Array(n);
+    for (let v = 0; v < n; v++) d[v] = v === home || v === pacStart ? 0 : 1;
+    for (const v of powerAt) d[v] = 2;
+    return d;
+  };
+  const S = { score: 0, lives: 3, dots: freshDots(), phase: "ready", pt: SEC(1.6), fright: 0, chain: 0, pops: [], pac: pacStart, pdir: [-1, 0], t: 0 };
+  const resetActors = () => {
+    S.pac = pacStart;
+    S.pdir = [-1, 0];
+    S.gh = NAMES.map((nm, gi) => ({ nm, c: home, mode: gi === 0 ? "chase" : "house", out: gi * SEC(2.2), last: -1, dir: [0, -1] }));
+    S.fright = 0;
+  };
+  resetActors();
+  for (let t = 0; t < steps; t++) {
+    S.t = t;
+    states.push({ pac: S.pac, pdir: S.pdir.slice(), gh: S.gh.map((g2) => ({ nm: g2.nm, c: g2.c, mode: g2.mode, dir: g2.dir.slice() })), dots: S.dots.slice(), score: S.score, lives: S.lives, phase: S.phase, pt: S.pt, fright: S.fright, pops: S.pops.map((p) => p.slice()) });
+    S.pops = S.pops.filter((p) => --p[2] > 0);
+    if (S.phase !== "play") {
+      if (--S.pt > 0) continue;
+      if (S.phase === "dying") {
+        if (--S.lives <= 0) {
+          S.phase = "over";
+          S.pt = SEC(2);
+          continue;
+        }
+        resetActors();
+      } else if (S.phase === "over") {
+        S.lives = 3;
+        S.score = 0;
+        S.dots = freshDots();
+        resetActors();
+      } else if (S.phase === "clear") {
+        S.dots = freshDots();
+        resetActors();
+      }
+      if (S.phase !== "ready") {
+        S.phase = "ready";
+        S.pt = SEC(1.2);
+        continue;
+      }
+      S.phase = "play";
+    }
+    // ---- Pac-Man
+    const active = S.gh.filter((g2) => g2.mode === "chase"), danger = new Set();
+    for (const g2 of active) {
+      danger.add(g2.c);
+      for (const k of nb[g2.c]) danger.add(k);
+    }
+    let next = -1;
+    if (S.fright > SEC(1)) {
+      const r = bfs(S.pac);
+      let best = -1;
+      for (const g2 of S.gh) if (g2.mode === "fright" && r.d[g2.c] >= 0 && r.d[g2.c] <= 7 && (best < 0 || r.d[g2.c] < r.d[best])) best = g2.c;
+      if (best >= 0) next = firstStep(r, S.pac, best);
+    }
+    if (next < 0) {
+      const threat = active.some((g2) => {
+        const r0 = bfs(S.pac);
+        return r0.d[g2.c] >= 0 && r0.d[g2.c] <= 3;
+      });
+      for (const safe of [true, false]) {
+        const r = bfs(S.pac, safe ? (k) => !danger.has(k) : null);
+        let best = -1, bd = 1e9;
+        for (let v = 0; v < n; v++) if (S.dots[v] && r.d[v] > 0) {
+          const dd = r.d[v] - (threat && S.dots[v] === 2 ? 6 : 0);
+          if (dd < bd) {
+            bd = dd;
+            best = v;
+          }
+        }
+        if (best >= 0) {
+          next = firstStep(r, S.pac, best);
+          break;
+        }
+      }
+    }
+    if (next < 0) {
+      // убегать: сосед, дальше всего от призраков
+      let bd = -1;
+      for (const k of nb[S.pac]) {
+        const d2 = Math.min.apply(null, active.map((g2) => Math.hypot(cabs[k].cx - cabs[g2.c].cx, cabs[k].cy - cabs[g2.c].cy)).concat([1e9]));
+        if (d2 > bd) {
+          bd = d2;
+          next = k;
+        }
+      }
+    }
+    const pacFrom = S.pac;
+    if (next >= 0) {
+      S.pdir = dirOf(S.pac, next);
+      S.pac = next;
+    }
+    if (S.dots[S.pac]) {
+      if (S.dots[S.pac] === 2) {
+        S.score += 50;
+        S.fright = SEC(6);
+        S.chain = 0;
+        for (const g2 of S.gh) if (g2.mode === "chase") {
+          g2.mode = "fright";
+          g2.last = -1; // разворот, как в игре
+        }
+      } else S.score += 10;
+      S.dots[S.pac] = 0;
+    }
+    if (S.fright > 0 && --S.fright === 0) for (const g2 of S.gh) if (g2.mode === "fright") g2.mode = "chase";
+    // ---- призраки
+    const rp = bfs(S.pac);
+    S.gh.forEach((g2, gi) => {
+      const from = g2.c;
+      if (g2.mode === "house") {
+        if (t >= g2.out) g2.mode = "chase"; // как в игре: вернувшийся домой призрак выходит уже не синим
+        g2.from = from;
+        return;
+      }
+      const moveNow = g2.mode === "eyes" ? true : g2.mode === "fright" ? t % 2 === 0 : t % 6 !== 5;
+      if (moveNow) {
+        let cand = nb[g2.c].filter((k) => k !== g2.last);
+        if (!cand.length) cand = nb[g2.c].slice();
+        let to = -1;
+        if (g2.mode === "eyes") {
+          const r = bfs(g2.c);
+          to = firstStep(r, g2.c, home);
+          if (to < 0) {
+            g2.mode = "house";
+            g2.out = t + SEC(1);
+          }
+        } else if (g2.mode === "fright") to = cand[Math.floor(rnd() * cand.length)];
+        else {
+          // цель: Blinky — сам Pac-Man; Pinky — на 2 клетки впереди; Inky — то гонится, то бродит; Clyde — близко пугается и уходит в угол
+          let tx = cabs[S.pac].cx, ty = cabs[S.pac].cy;
+          const cw = Math.max(cabs[S.pac].w, cabs[S.pac].h);
+          if (g2.nm === "pinky") {
+            tx += S.pdir[0] * cw * 2.5;
+            ty += S.pdir[1] * cw * 2.5;
+          } else if (g2.nm === "inky" && rnd() < 0.35) {
+            tx = X0 + rnd() * (X1 - X0);
+            ty = Y0 + rnd() * (Y1 - Y0);
+          } else if (g2.nm === "clyde" && rp.d[g2.c] >= 0 && rp.d[g2.c] < 4) {
+            tx = X0;
+            ty = Y1;
+          }
+          let bd = 1e18;
+          for (const k of cand) {
+            const d2 = Math.hypot(cabs[k].cx - tx, cabs[k].cy - ty);
+            if (d2 < bd) {
+              bd = d2;
+              to = k;
+            }
+          }
+        }
+        if (to >= 0) {
+          g2.dir = dirOf(g2.c, to);
+          g2.last = g2.c;
+          g2.c = to;
+        }
+      }
+      g2.from = from;
+    });
+    // ---- встречи (та же клетка или разминулись навстречу)
+    for (const g2 of S.gh) {
+      if (g2.mode === "house" || g2.mode === "eyes") continue;
+      const hit = g2.c === S.pac || g2.c === pacFrom && g2.from === S.pac;
+      if (!hit) continue;
+      if (g2.mode === "fright") {
+        const pts = 200 << Math.min(3, S.chain++);
+        S.score += pts;
+        S.pops.push([g2.c, pts, SEC(1)]);
+        g2.mode = "eyes";
+      } else if (S.phase === "play") {
+        S.phase = "dying";
+        S.pt = SEC(1.8);
+      }
+    }
+    if (S.phase === "play" && !S.dots.some((d) => d)) {
+      S.phase = "clear";
+      S.pt = SEC(1.8);
+    }
+  }
+  return { every, states, walls, outer, home, nb };
+}
+function tvGhost(c, x, y, r, col, dir, mode, wob, flashW) {
+  // привидение как в игре: купол, юбка с «зубцами», глаза смотрят по ходу
+  const body = mode === "fright" ? flashW ? "#ffffff" : "#2121ff" : col;
+  if (mode !== "eyes") {
+    c.fillStyle = body;
+    c.beginPath();
+    c.arc(x, y - r * 0.15, r, Math.PI, 0);
+    const bot = y + r * 0.85, z = 4, zw = 2 * r / z;
+    c.lineTo(x + r, bot);
+    for (let k = 0; k < z; k++) {
+      const x1 = x + r - k * zw;
+      c.lineTo(x1 - zw * (wob ? 0.25 : 0.5), bot - r * 0.28);
+      c.lineTo(x1 - zw, bot);
+    }
+    c.closePath();
+    c.fill();
+  }
+  if (mode === "fright") {
+    // испуганное лицо: точки-глаза и волнистый рот
+    c.fillStyle = flashW ? "#ff0000" : "#ffb8ae";
+    for (const sx of [-1, 1]) {
+      c.beginPath();
+      c.arc(x + sx * r * 0.32, y - r * 0.25, r * 0.12, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.strokeStyle = c.fillStyle;
+    c.lineWidth = r * 0.1;
+    c.beginPath();
+    for (let k = 0; k <= 6; k++) c.lineTo(x - r * 0.55 + k * r * 0.183, y + r * 0.3 + (k % 2 ? -1 : 1) * r * 0.09);
+    c.stroke();
+    return;
+  }
+  for (const sx of [-1, 1]) {
+    const ex = x + sx * r * 0.36, ey = y - r * 0.25;
+    c.fillStyle = "#ffffff";
+    c.beginPath();
+    c.ellipse(ex + dir[0] * r * 0.06, ey + dir[1] * r * 0.06, r * 0.26, r * 0.32, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "#2121ff";
+    c.beginPath();
+    c.arc(ex + dir[0] * r * 0.15, ey + dir[1] * r * 0.17, r * 0.14, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+function tvPacDraw(c, w, h, o, i, N) {
+  const cabs = o.cabs, P = o.pac || (o.pac = tvPacSim(cabs, N, o.fps || 25)), ev = P.every;
+  const k = Math.min(P.states.length - 2, Math.floor(i / ev)), f = i % ev / ev, A = P.states[k], B = P.states[k + 1];
+  const m = Math.min(w, h), fps = o.fps || 25, sec = i / fps;
+  // в начале и в конце ролика игра плавно проявляется/гаснет — стык петли без рывка
+  const F = Math.max(1, Math.round(fps * 0.8)), env = Math.max(0, Math.min(1, i / F, (N - 1 - i) / F));
+  const adj = (a, b) => a === b || P.nb[a].indexOf(b) >= 0;
+  const pos = (a, b) => {
+    const qa = cabs[a], qb = cabs[b];
+    if (!adj(a, b)) return [qa.cx, qa.cy, Math.min(qa.w, qa.h)];
+    return [qa.cx + (qb.cx - qa.cx) * f, qa.cy + (qb.cy - qa.cy) * f, Math.min(qa.w, qa.h) + (Math.min(qb.w, qb.h) - Math.min(qa.w, qa.h)) * f];
+  };
+  c.save();
+  c.globalAlpha = env;
+  // как в игре: тёмный лабиринт (маска видна), синие стены
+  c.fillStyle = "rgba(0,0,0,0.45)";
+  c.fillRect(0, 0, w, h);
+  const cell = cabs.reduce((s2, q) => s2 + Math.min(q.w, q.h), 0) / cabs.length;
+  const flashMaze = A.phase === "clear" && Math.floor(sec * 4) % 2 === 0;
+  c.strokeStyle = flashMaze ? "#ffffff" : "#2121ff";
+  c.lineCap = "round";
+  c.shadowColor = flashMaze ? "#ffffff" : "#3a3aff";
+  c.shadowBlur = cell * 0.08;
+  c.lineWidth = Math.max(2, cell * 0.07);
+  c.beginPath();
+  for (const sg of P.walls) {
+    c.moveTo(sg[0], sg[1]);
+    c.lineTo(sg[2], sg[3]);
+  }
+  c.stroke();
+  c.lineWidth = Math.max(3, cell * 0.1);
+  c.beginPath();
+  for (const sg of P.outer) {
+    c.moveTo(sg[0], sg[1]);
+    c.lineTo(sg[2], sg[3]);
+  }
+  c.stroke();
+  c.shadowBlur = 0;
+  // точки и энерджайзеры (мигают)
+  const blink = Math.floor(sec * 4) % 2 === 0;
+  c.fillStyle = "#ffb8ae";
+  for (let v = 0; v < cabs.length; v++) {
+    const d = A.dots[v];
+    if (!d || d === 2 && !blink && A.phase === "play") continue;
+    const q = cabs[v], r = Math.min(q.w, q.h) * (d === 2 ? 0.17 : 0.06);
+    c.beginPath();
+    c.arc(q.cx, q.cy, r, 0, Math.PI * 2);
+    c.fill();
+  }
+  // призраки
+  const wob = Math.floor(sec * 7) % 2 === 0, COL = { blinky: "#ff0000", pinky: "#ffb8ff", inky: "#00ffff", clyde: "#ffb852" };
+  const showGhosts = A.phase === "play" || A.phase === "ready" || A.phase === "dying" && A.pt > Math.round(1.2 * fps / ev);
+  if (showGhosts) A.gh.forEach((g2, gi) => {
+    const g3 = B.gh[gi], [x, y, sz] = A.phase === "play" ? pos(g2.c, g3.c) : pos(g2.c, g2.c);
+    const off = g2.mode === "house" ? (gi - 1.5) * sz * 0.18 : 0;
+    const flashW = g2.mode === "fright" && A.fright < Math.round(2 * fps / ev) && Math.floor(sec * 5) % 2 === 0;
+    tvGhost(c, x + off, y, sz * 0.36, COL[g2.nm], g3 && A.phase === "play" ? g3.dir : g2.dir, g2.mode, wob, flashW);
+  });
+  // Pac-Man: рот чавкает по ходу; при смерти раскрывается и исчезает
+  const [px, py, psz] = A.phase === "play" ? pos(A.pac, B.pac) : pos(A.pac, A.pac), pr = psz * 0.4;
+  const dir = A.phase === "play" ? B.pdir : A.pdir, ang = Math.atan2(dir[1], dir[0]);
+  c.fillStyle = "#ffff00";
+  if (A.phase === "dying") {
+    const tot = Math.round(1.8 * fps / ev), done = 1 - (A.pt - f) / tot;
+    const dd = Math.max(0, Math.min(1, (done - 0.3) / 0.6));
+    if (dd < 1) {
+      c.beginPath();
+      c.moveTo(px, py);
+      c.arc(px, py, pr, -Math.PI / 2 + dd * Math.PI, -Math.PI / 2 - dd * Math.PI + Math.PI * 2);
+      c.closePath();
+      c.fill();
+    } else if (done < 1) {
+      c.strokeStyle = "#ffff00";
+      c.lineWidth = pr * 0.12;
+      for (let k2 = 0; k2 < 8; k2++) {
+        const a2 = k2 * Math.PI / 4;
+        c.beginPath();
+        c.moveTo(px + Math.cos(a2) * pr * 0.4, py + Math.sin(a2) * pr * 0.4);
+        c.lineTo(px + Math.cos(a2) * pr * 0.8, py + Math.sin(a2) * pr * 0.8);
+        c.stroke();
+      }
+    }
+  } else if (A.phase !== "over" && A.phase !== "clear" || A.phase === "clear") {
+    const mo = A.phase === "play" ? 0.04 + 0.36 * Math.abs(Math.sin(Math.PI * (k + f))) : 0.2;
+    c.beginPath();
+    c.moveTo(px, py);
+    c.arc(px, py, pr, ang + mo * Math.PI / 2 * 1.6, ang - mo * Math.PI / 2 * 1.6 + Math.PI * 2);
+    c.closePath();
+    c.fill();
+  }
+  // очки за призрака
+  const fs = Math.max(12, Math.round(m * 0.055)), fnt = typeof FONT !== "undefined" ? FONT : "sans-serif";
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  for (const p of A.pops) {
+    const q = cabs[p[0]];
+    c.fillStyle = "#00ffff";
+    c.font = "bold " + Math.round(Math.min(q.w, q.h) * 0.32) + "px " + fnt;
+    c.fillText(String(p[1]), q.cx, q.cy);
+  }
+  // счёт, жизни, READY! / GAME OVER
+  c.shadowColor = "rgba(0,0,0,0.9)";
+  c.shadowBlur = fs * 0.25;
+  c.textAlign = "left";
+  c.textBaseline = "top";
+  c.fillStyle = "#ffffff";
+  c.font = "bold " + Math.round(fs * 0.7) + "px " + fnt;
+  c.fillText("1UP", fs * 0.5, fs * 0.3);
+  c.font = "bold " + fs + "px " + fnt;
+  c.fillText(String(A.score).padStart(2, "0"), fs * 0.5, fs * 1.05);
+  c.fillStyle = "#ffff00";
+  for (let l = 0; l < A.lives - 1; l++) {
+    const lx = fs * (1 + l * 1.3), ly = h - fs * 0.9;
+    c.beginPath();
+    c.moveTo(lx, ly);
+    c.arc(lx, ly, fs * 0.5, Math.PI + 0.6, Math.PI - 0.6 + Math.PI * 2);
+    c.closePath();
+    c.fill();
+  }
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  const hc = cabs[P.home];
+  if (A.phase === "ready") {
+    c.fillStyle = "#ffff00";
+    c.font = "bold " + Math.round(fs * 1.2) + "px " + fnt;
+    c.fillText("READY!", hc.cx, hc.cy + Math.min(hc.w, hc.h) * 0.9);
+  } else if (A.phase === "over") {
+    c.fillStyle = "#ff0000";
+    c.font = "bold " + Math.round(fs * 1.4) + "px " + fnt;
+    c.fillText("GAME  OVER", hc.cx, hc.cy + Math.min(hc.w, hc.h) * 0.9);
+  }
+  c.restore();
+}
+// 3.1.0: геометрические генерации — строго по кабинетам. Эффект рисуется в маленький холст,
+// каждый кабинет заливается целиком средним цветом эффекта внутри себя (с учётом поворота); между кабинетами — маска
+const TV_GEO = ["comets", "orbs", "rings", "radar", "stripes", "wave", "sweep"];
+function tvGeoDraw(c, w, h, i, N, o) {
   let u = i / N;
   const m = Math.min(w, h), TAU = Math.PI * 2, g = o.gen, K = (sec) => tvK(o, N, sec);
-  c.save();
-  c.globalCompositeOperation = "source-over";
-  c.globalAlpha = 1;
-  c.fillStyle = "#000";
-  c.fillRect(0, 0, w, h);
-  if (o.bg) c.drawImage(o.bg, 0, 0, w, h);
   const dim = (a) => {
     c.fillStyle = "rgba(0,0,0," + a + ")";
     c.fillRect(0, 0, w, h);
@@ -1177,12 +1663,6 @@ function tvPaint(c, w, h, i, N, o) {
       c.closePath();
       c.fill();
     }
-  } else if (g === "checker") {
-    // шахматка мигает: клетки меняются местами дважды за ролик
-    // клетки меняются, когда яркость в нуле — без резкого мигания
-    const cs = m / 4, x = u * K(3) * 2, ph = Math.floor(x) % 2, a = 0.7 * Math.sin(Math.PI * tvFr(x));
-    c.fillStyle = "rgba(255,255,255," + a + ")";
-    for (let y = 0; y * cs < h; y++) for (let x = 0; x * cs < w; x++) if ((x + y + ph) % 2 === 0) c.fillRect(x * cs, y * cs, cs, cs);
   } else if (g === "orbs") {
     // светящиеся шары плывут по замкнутым траекториям
     dim(0.18);
@@ -1200,7 +1680,63 @@ function tvPaint(c, w, h, i, N, o) {
     }
   } else if (g === "plasma") {
     tvPlasma(c, w, h, tvFr(u * K(10)), o);
-  } else if (/^cab|^logocab(tz)?$|^tetris$|^domino$|^glitch$|^smile$|^snake$/.test(g)) {
+  }
+}
+function tvGeoCab(c, w, h, i, N, o) {
+  if (!o.cabs || !o.cabs.length) o.cabs = tvFakeCabs(w, h);
+  const s = Math.min(1, 320 / Math.max(w, h)), sw = Math.max(8, Math.round(w * s)), sh = Math.max(8, Math.round(h * s));
+  let q = o.geoCv;
+  if (!q) {
+    q = o.geoCv = document.createElement("canvas");
+    q.width = sw;
+    q.height = sh;
+  }
+  const g2 = q.getContext("2d", { willReadFrequently: true }), kx = sw / w, ky = sh / h;
+  g2.setTransform(1, 0, 0, 1, 0, 0);
+  g2.globalCompositeOperation = "source-over";
+  g2.globalAlpha = 1;
+  g2.clearRect(0, 0, sw, sh);
+  g2.setTransform(kx, 0, 0, ky, 0, 0);
+  g2.save();
+  tvGeoDraw(g2, w, h, i, N, o);
+  g2.restore();
+  const px = g2.getImageData(0, 0, sw, sh).data;
+  for (const cb of o.cabs) {
+    const rt = Math.round((cb.rot || 0) / 90) % 2, bw = (rt ? cb.h : cb.w) * 0.8, bh = (rt ? cb.w : cb.h) * 0.8;
+    const x0 = Math.max(0, Math.floor((cb.cx - bw / 2) * kx)), x1 = Math.min(sw, Math.max(x0 + 1, Math.ceil((cb.cx + bw / 2) * kx)));
+    const y0 = Math.max(0, Math.floor((cb.cy - bh / 2) * ky)), y1 = Math.min(sh, Math.max(y0 + 1, Math.ceil((cb.cy + bh / 2) * ky)));
+    let r = 0, gg = 0, b = 0, a = 0, cnt = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const p = (y * sw + x) * 4, al = px[p + 3] / 255;
+      r += px[p] * al;
+      gg += px[p + 1] * al;
+      b += px[p + 2] * al;
+      a += al;
+      cnt++;
+    }
+    if (!cnt || a / cnt < 0.01) continue;
+    c.save();
+    tvCabPath(c, cb, 1, 1);
+    c.fillStyle = "rgba(" + Math.round(r / a) + "," + Math.round(gg / a) + "," + Math.round(b / a) + "," + (a / cnt).toFixed(3) + ")";
+    c.fill();
+    c.restore();
+  }
+}
+function tvPaint(c, w, h, i, N, o) {
+  let u = i / N;
+  const m = Math.min(w, h), TAU = Math.PI * 2, g = o.gen, K = (sec) => tvK(o, N, sec);
+  c.save();
+  c.globalCompositeOperation = "source-over";
+  c.globalAlpha = 1;
+  c.fillStyle = "#000";
+  c.fillRect(0, 0, w, h);
+  if (o.bg) c.drawImage(o.bg, 0, 0, w, h);
+  const dim = (a) => {
+    c.fillStyle = "rgba(0,0,0," + a + ")";
+    c.fillRect(0, 0, w, h);
+  };
+  if (TV_GEO.indexOf(g) >= 0) tvGeoCab(c, w, h, i, N, o);
+  else if (/^cab|^logocab(tz)?$|^tetris$|^domino$|^glitch$|^smile$|^snake$|^pacman$/.test(g)) {
     if (!o.cabs || !o.cabs.length) o.cabs = tvFakeCabs(w, h);
     tvCabPaint(c, w, h, u, o, N, i);
   }

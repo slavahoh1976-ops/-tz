@@ -257,7 +257,14 @@ async function exportTZ(label) {
     await tick();
     const files = [{ name: "".concat(folder).concat(project_, "_ТЗ_").concat(tag).concat(verSfx(), ".pptx"), data: pptBytes }, { name: "".concat(folder).concat(project_, "_ТЗ_").concat(tag).concat(verSfx(), ".pdf"), data: pdfBytes }, ...pngs.filter((p) => !p.noFile).map((p) => ({ name: p.file, data: p.png }))];
     // 3.0.80: сводка по экранам — таблица CSV (Excel)
-    if (!/^Vol/.test(label) && typeof sumCfg === "function" && sumCfg().on === true) files.push({ name: "".concat(folder).concat(project_, "_summary").concat(verSfx(), ".csv"), data: new TextEncoder().encode(sumCsv(sumData())) });
+    // 3.1.0: «Техническая информация» — отдельная папка: PDF (лист сводки, вектором) и CSV; в главное ТЗ не входит
+    if (!/^Vol/.test(label) && typeof sumCfg === "function" && sumCfg().on === true) {
+      busy("Техническая информация…");
+      await tick();
+      const tf = folder + "Техническая информация/";
+      files.push({ name: "".concat(tf).concat(project_, "_Техническая_информация").concat(verSfx(), ".pdf"), data: new Uint8Array(await (await buildPdf(label, [], null, { sumOnly: true })).arrayBuffer()) });
+      files.push({ name: "".concat(tf).concat(project_, "_Техническая_информация").concat(verSfx(), ".csv"), data: new TextEncoder().encode(sumCsv(sumData())) });
+    }
     // 3.0.39: папка SVG — маски и поля вектором (галочка «SVG-маски в архив», по умолчанию выключена; не для волюметрика)
     if (project.tz.svgMasks === true && !/^Vol/.test(label)) {
       const sv = pngs.filter((p) => !p.noFile && p.vec);

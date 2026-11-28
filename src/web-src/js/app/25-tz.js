@@ -646,7 +646,14 @@ function tvSync() {
   if (!$("tTvGen").options.length) $("tTvGen").innerHTML = TV_GENS.map((q) => '<option value="' + q[0] + '">' + q[1] + "</option>").join("");
   setVal($("tTvGen"), v.gen);
   document.querySelectorAll("#tTvDur button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.v === v.dur)));
-  document.querySelectorAll("#tTvFps button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.v === v.fps)));
+  const fs = tzFpsSet();
+  if ($("tFpsRow")) $("tFpsRow").hidden = !cd;
+  document.querySelectorAll("#tFpsSet button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.v === fs)));
+  document.querySelectorAll("#tTvFps button").forEach((b) => {
+    b.dataset.v = String(b.dataset.k === "hi" ? fs * 2 : fs);
+    b.textContent = b.dataset.v;
+    b.setAttribute("aria-pressed", String(+b.dataset.v === v.fps));
+  });
   if (cd) setTxt($("tTvNote"), "Кодек — как в ТЗ: " + (cd.k === "h264" ? "H.264 в MP4 (кодировщик браузера; в Safari и старых браузерах может не работать)" : "QuickTime MOV, " + cd.name + (cd.k === "dxv" ? " (DXT1, normal quality — без альфы)" : " (DXT1 + Snappy)")) + ". Разрешение — как у каждой маски, " + v.dur * v.fps + " кадров. Размер на маску 3072×1728 — примерно " + (cd.k === "h264" ? Math.max(1, Math.round(v.dur * 0.4)) + "–" + Math.round(v.dur * 2 * v.fps / 25) : Math.round(v.dur * 3 * v.fps / 25) + "–" + Math.round(v.dur * 8 * v.fps / 25)) + " МБ (плазма и волна — больше)." + (v.dur >= 20 ? " Длинный ролик: движение спокойное, циклы повторяются без рывков." : ""));
 }
 $("tTv").onchange = (e) => {
@@ -660,6 +667,12 @@ $("tTvGen").onchange = (e) => {
 };
 document.querySelectorAll("#tTvDur button").forEach((b) => b.onclick = () => {
   tvCfg().dur = +b.dataset.v;
+  tvSync();
+  tzChanged();
+});
+document.querySelectorAll("#tFpsSet button").forEach((b) => b.onclick = () => {
+  project.tz.fpsSet = +b.dataset.v === 30 ? 30 : 25;
+  tvCfg(); // частота роликов переходит в выбранную пару: 25↔30, 50↔60
   tvSync();
   tzChanged();
 });
@@ -1154,7 +1167,7 @@ function drawTZ() {
     c.fillStyle = "#8c9bab";
     c.font = "11px ".concat(FONT);
     c.textAlign = "center";
-    c.fillText(sl.kind === "title" ? "1 · шаблон ".concat(tzName(ui.tzTpl)) : sl.kind === "ov" ? "".concat(sl.no + 1, " · ").concat(sl.ims.length > 1 ? "картинки" : "картинка") : sl.kind === "sum" ? "".concat(sl.no + 1, " · сводка") : "".concat(sl.no + 1), x + sw / 2, y + sh + 13);
+    c.fillText(sl.kind === "title" ? "1 · шаблон ".concat(tzName(ui.tzTpl)) : sl.kind === "ov" ? "".concat(sl.no + 1, " · ").concat(sl.ims.length > 1 ? "картинки" : "картинка") : sl.kind === "sum" ? "техническая информация — отдельный PDF" : "".concat(sl.no + 1), x + sw / 2, y + sh + 13);
     c.textAlign = "left";
   });
   if (!items.length) {
