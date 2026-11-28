@@ -2575,3 +2575,82 @@ button.fpick::after {
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* 3.0.82: пропорции везде одним видом — кнопка-замок (закрыт — пропорции сохраняются, открыт — свободно) */
+.lockchk input[type=checkbox] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  width: 30px;
+  height: 26px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background-color: var(--field);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 17px 17px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%238c9bab' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='9' width='10' height='8' rx='1.5'/%3E%3Cpath d='M7 9V6.5a3 3 0 0 1 5.6-1.5'/%3E%3C/svg%3E");
+  cursor: pointer;
+}
+.lockchk input[type=checkbox]:checked {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23062320' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='9' width='10' height='8' rx='1.5'/%3E%3Cpath d='M7 9V6.5a3 3 0 0 1 6 0V9'/%3E%3C/svg%3E");
+}
+.lockchk input[type=checkbox]:disabled {
+  opacity: .4;
+  cursor: default;
+}
+.lockchk input[type=checkbox]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.lockchk {
+  align-items: center;
+  gap: 8px;
+}
+
+/* 3.0.86: пункты-переключатели в ПКМ — галочка, когда включено */
+.ctxmenu .ctx-it.tog { position: relative; padding-left: 28px; }
+.ctxmenu .ctx-it.tog.checked::before { content: "✓"; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--accent); font-weight: 700; }
+
+/* 3.0.87: быстрая панель и в мэппинге (только ПК) */
+html.pc[data-page=out] .fbar {
+  display: flex;
+}
+#fbO .fb-seg, #fbOS .fb-seg { display: inline-flex; gap: 2px; }
+html[data-page=out] .fbar .fb-ins {
+  display: none;
+}
+/* 3.0.87: «Сводка» — тип кабинета в одну строку: название (обрезается, полное — в подсказке) и вес / мощность */
+.row.sumt {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.row.sumt > .lbl {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.row.sumt .sumtn {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.row.sumt .sumtc {
+  flex: none;
+}
+.row.sumt .ctl {
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+.row.sumt input.w-sm {
+  width: 50px;
+  padding: 4px 5px;
+  font-size: 13px;
+}
+
+/* 3.0.92: длительность тестовых видео — шесть кнопок в одну строку */
+#tTvDur { flex-wrap: nowrap; }
+#tTvDur button { padding-left: 7px; padding-right: 7px; min-width: 0; }

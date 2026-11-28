@@ -46,6 +46,7 @@ function ringNorm(q) {
   for (const k of ["W", "H"]) if (+q[k] >= 16) R[k] = Math.min(32768, Math.round(+q[k]));
   R.nums = q.nums !== false;
   R.outline = q.outline !== false;
+  R.keepPos = q.keepPos === true; // 3.0.74: смена кабинета не двигает кабинеты
   R.groups = (Array.isArray(q.groups) ? q.groups : []).map((a) => Array.isArray(a) ? [...new Set(a.map(String).filter((k) => /^\d+,\d+(,\d+)?$/.test(k)))] : []).filter((a) => a.length > 1);
   R.numFmt = ["cr", "ring", "seq"].includes(q.numFmt) ? q.numFmt : q.numFmt === "rm" ? "ring" : "cr";
   if (Array.isArray(q.rings) && q.rings.length) {

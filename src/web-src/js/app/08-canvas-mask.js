@@ -567,7 +567,7 @@ pv.addEventListener("pointerdown", (e) => {
     }
     for (const h of shapeHandles(c, cx, cy, s0)) {
       if (Math.hypot(x - h.p[0], y - h.p[1]) > (h.k === "size" ? 16 : 14)) continue;
-      act = h.k === "size" ? { kind: "shapeSize", i: ui.selShape, m: h.m, x, y } : { kind: { rot: "shapeRot", top: "shapeTop", rad: "shapeRad" }[h.k], i: ui.selShape };
+      act = h.k === "size" ? { kind: "shapeSize", i: ui.selShape, m: h.m, sx: h.sx, sy: h.sy, x, y } : { kind: { rot: "shapeRot", top: "shapeTop", rad: "shapeRad" }[h.k], i: ui.selShape };
       return;
     }
     if (Math.hypot(x - cx, y - cy) <= 18) {
@@ -908,7 +908,27 @@ pv.addEventListener("pointermove", (e) => {
   } else if (act.kind === "shapeSize") {
     const c = st.cacheShapes[act.i];
     if (c) {
-      const [ldx, ldy] = unrotPt(c, p[0] - act.x, p[1] - act.y), dx = ldx / s * 2, dy = ldy / s * 2;
+      const [ldx, ldy] = unrotPt(c, p[0] - act.x, p[1] - act.y);
+      if (act.sx != null) {
+        // 3.0.75: тянем в сторону ручки — противоположный край на месте, центр едет на половину прироста
+        const w0 = c.w, h0 = c.h, ddx = act.sx * ldx / s, ddy = act.sy * ldy / s;
+        if (c.lock) {
+          const d = act.m === "h" ? ddy : act.m === "w" ? ddx : Math.abs(ddx) > Math.abs(ddy) ? ddx : ddy;
+          c.w = c.h = Math.max(4, c.w + d);
+        } else {
+          if (act.m.includes("w")) c.w = Math.max(4, c.w + ddx);
+          if (act.m.includes("h")) c.h = Math.max(4, c.h + ddy);
+        }
+        const [mx, my] = rotPt(c, act.sx * (c.w - w0) / 2, act.sy * (c.h - h0) / 2);
+        c.x += mx;
+        c.y += my;
+        act.x = p[0];
+        act.y = p[1];
+        syncShapes();
+        changed();
+        return;
+      }
+      const dx = ldx / s * 2, dy = ldy / s * 2;
       if (c.lock) {
         const d = act.m === "h" ? dy : act.m === "w" ? dx : Math.abs(dx) > Math.abs(dy) ? dx : dy;
         c.w = c.h = Math.max(4, c.w + d);

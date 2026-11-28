@@ -1,0 +1,1519 @@
+// ===== 3.0.88: тестовые видео к ТЗ — на фоне каждой маски идёт движение, кодек и разрешение как в ТЗ =====
+// Resolume — QuickTime MOV, Resolume DXV3 (DXT1, normal quality); D3 — QuickTime MOV, HAP (DXT1 + Snappy);
+// MP4 — H.264 (AVC) в MP4 через WebCodecs (кодировщик браузера). Всё пишется здесь же, без установки.
+// Кодировщики написаны с нуля по описанию форматов (DXT1/BC1, Hap, DXV, Snappy, QuickTime/ISO BMFF).
+
+// ---- DXT1 (BC1): блоки 4×4 → 8 байт; ширина и высота текстуры — кратно al (DXV — 16, HAP — 4)
+function tvDxt1(px, w, h, al) {
+  const W = Math.ceil(w / al) * al, H = Math.ceil(h / al) * al, bw = W >> 2, bh = H >> 2;
+  const out = new Uint8Array(bw * bh * 8), r = new Int32Array(16), g = new Int32Array(16), b = new Int32Array(16);
+  const pr = new Int32Array(4), pg = new Int32Array(4), pb = new Int32Array(4);
+  let o = 0;
+  for (let by = 0; by < bh; by++) {
+    for (let bx = 0; bx < bw; bx++) {
+      let rmin = 255, gmin = 255, bmin = 255, rmax = 0, gmax = 0, bmax = 0;
+      for (let i = 0; i < 16; i++) {
+        const x = (bx << 2) + (i & 3), y = (by << 2) + (i >> 2);
+        let R = 0, G = 0, B = 0;
+        if (x < w && y < h) {
+          const k = (y * w + x) << 2;
+          R = px[k];
+          G = px[k + 1];
+          B = px[k + 2];
+        }
+        r[i] = R;
+        g[i] = G;
+        b[i] = B;
+        if (R < rmin) rmin = R;
+        if (R > rmax) rmax = R;
+        if (G < gmin) gmin = G;
+        if (G > gmax) gmax = G;
+        if (B < bmin) bmin = B;
+        if (B > bmax) bmax = B;
+      }
+      let c0 = (rmax >> 3) << 11 | (gmax >> 2) << 5 | bmax >> 3, c1 = (rmin >> 3) << 11 | (gmin >> 2) << 5 | bmin >> 3;
+      let idx = 0;
+      if (c0 !== c1) {
+        if (c0 < c1) {
+          const t = c0;
+          c0 = c1;
+          c1 = t;
+        }
+        const e = (c, k) => {
+          const R = c >> 11 & 31, G = c >> 5 & 63, B = c & 31;
+          pr[k] = R << 3 | R >> 2;
+          pg[k] = G << 2 | G >> 4;
+          pb[k] = B << 3 | B >> 2;
+        };
+        e(c0, 0);
+        e(c1, 1);
+        pr[2] = (2 * pr[0] + pr[1]) / 3 | 0;
+        pg[2] = (2 * pg[0] + pg[1]) / 3 | 0;
+        pb[2] = (2 * pb[0] + pb[1]) / 3 | 0;
+        pr[3] = (pr[0] + 2 * pr[1]) / 3 | 0;
+        pg[3] = (pg[0] + 2 * pg[1]) / 3 | 0;
+        pb[3] = (pb[0] + 2 * pb[1]) / 3 | 0;
+        for (let i = 15; i >= 0; i--) {
+          let best = 0, bd = 1e9;
+          for (let k = 0; k < 4; k++) {
+            const dr = r[i] - pr[k], dg = g[i] - pg[k], db = b[i] - pb[k], d = dr * dr + dg * dg + db * db;
+            if (d < bd) {
+              bd = d;
+              best = k;
+            }
+          }
+          idx = (idx << 2 | best) >>> 0;
+        }
+      }
+      out[o] = c0 & 255;
+      out[o + 1] = c0 >> 8;
+      out[o + 2] = c1 & 255;
+      out[o + 3] = c1 >> 8;
+      out[o + 4] = idx & 255;
+      out[o + 5] = idx >>> 8 & 255;
+      out[o + 6] = idx >>> 16 & 255;
+      out[o + 7] = idx >>> 24;
+      o += 8;
+    }
+  }
+  return out;
+}
+// ---- растущий буфер байт
+function TvBuf(n) {
+  this.a = new Uint8Array(n || 1 << 16);
+  this.n = 0;
+}
+TvBuf.prototype.need = function(k) {
+  if (this.n + k <= this.a.length) return;
+  let m = this.a.length * 2;
+  while (m < this.n + k) m *= 2;
+  const b = new Uint8Array(m);
+  b.set(this.a.subarray(0, this.n));
+  this.a = b;
+};
+TvBuf.prototype.u8 = function(v) {
+  this.need(1);
+  this.a[this.n++] = v & 255;
+};
+TvBuf.prototype.le16 = function(v) {
+  this.need(2);
+  this.a[this.n++] = v & 255;
+  this.a[this.n++] = v >> 8 & 255;
+};
+TvBuf.prototype.le32 = function(v) {
+  this.need(4);
+  this.a[this.n++] = v & 255;
+  this.a[this.n++] = v >>> 8 & 255;
+  this.a[this.n++] = v >>> 16 & 255;
+  this.a[this.n++] = v >>> 24 & 255;
+};
+TvBuf.prototype.bytes = function(s, i, j) {
+  this.need(j - i);
+  this.a.set(s.subarray(i, j), this.n);
+  this.n += j - i;
+};
+TvBuf.prototype.out = function() {
+  return this.a.slice(0, this.n);
+};
+// ---- Resolume DXV (DXT1): ссылки назад на блок целиком / на цвет / на таблицу индексов, окно 0x20202 слов
+const TV_DXV_WIN = 0x20202;
+function tvDxvFrame(tex) {
+  const n = tex.length >> 2, wd = new Uint32Array(tex.buffer, tex.byteOffset, n), o = new TvBuf(tex.length + (tex.length >> 3) + 64);
+  o.le32(0x44585431); // «DXT1» (big-endian тег, записан little-endian)
+  o.u8(4);
+  o.u8(0);
+  o.u8(0);
+  o.u8(0);
+  o.le32(0); // размер — в конце
+  const combo = new Map(), col = new Map(), lut = new Map();
+  let state = 16, vpos = 0;
+  const op = (idx) => {
+    if (state === 16) {
+      vpos = o.n;
+      o.le32(0);
+      state = 0;
+    }
+    let c;
+    if (idx >= 0x102 * 2) {
+      c = 3;
+      o.le16(idx / 2 - 0x102);
+    } else if (idx >= 4) {
+      c = 2;
+      o.u8(idx / 2 - 2);
+    } else if (idx === 2) c = 1;
+    else c = 0;
+    const v = (o.a[vpos] | o.a[vpos + 1] << 8 | o.a[vpos + 2] << 16 | o.a[vpos + 3] << 24) | c << state * 2;
+    o.a[vpos] = v & 255;
+    o.a[vpos + 1] = v >>> 8 & 255;
+    o.a[vpos + 2] = v >>> 16 & 255;
+    o.a[vpos + 3] = v >>> 24 & 255;
+    state++;
+  };
+  const ck = (p) => (Math.imul(wd[p], 0x9E3779B1) ^ wd[p + 1]) >>> 0;
+  const look = (m, key, p, eq) => {
+    const q = m.get(key);
+    return q !== void 0 && p - q <= TV_DXV_WIN && eq(q) ? p - q : 0;
+  };
+  let pos = 0;
+  combo.set(ck(0), 0);
+  o.le32(wd[0]);
+  col.set(wd[0], 0);
+  pos++;
+  o.le32(wd[1]);
+  lut.set(wd[1], 1);
+  pos++;
+  while (pos + 2 <= n) {
+    const key = ck(pos), cidx = look(combo, key, pos, (q) => wd[q] === wd[pos] && wd[q + 1] === wd[pos + 1]);
+    op(cidx);
+    combo.set(key, pos);
+    if (!cidx) {
+      const i = look(col, wd[pos], pos, () => true);
+      op(i);
+      if (!i) o.le32(wd[pos]);
+    }
+    col.set(wd[pos], pos);
+    pos++;
+    if (!cidx) {
+      const i = look(lut, wd[pos], pos, () => true);
+      op(i);
+      if (!i) o.le32(wd[pos]);
+    }
+    lut.set(wd[pos], pos);
+    pos++;
+  }
+  const sz = o.n - 12;
+  o.a[8] = sz & 255;
+  o.a[9] = sz >>> 8 & 255;
+  o.a[10] = sz >>> 16 & 255;
+  o.a[11] = sz >>> 24 & 255;
+  return o.out();
+}
+// ---- Snappy (сырой формат): литералы и копии с 2-байтным смещением
+function tvSnappy(src) {
+  const n = src.length, o = new TvBuf(n + (n / 6 | 0) + 32);
+  let v = n;
+  while (v >= 128) {
+    o.u8(v & 127 | 128);
+    v = Math.floor(v / 128);
+  }
+  o.u8(v);
+  const HB = 15, tab = new Int32Array(1 << HB).fill(-1);
+  const h4 = (i) => Math.imul(src[i] | src[i + 1] << 8 | src[i + 2] << 16 | src[i + 3] << 24, 0x1E35A7BD) >>> 32 - HB;
+  const lit = (a, b) => {
+    while (a < b) {
+      const len = Math.min(b - a, 65536);
+      if (len <= 60) o.u8(len - 1 << 2);
+      else if (len <= 256) {
+        o.u8(60 << 2);
+        o.u8(len - 1);
+      } else {
+        o.u8(61 << 2);
+        o.le16(len - 1);
+      }
+      o.bytes(src, a, a + len);
+      a += len;
+    }
+  };
+  let i = 0, anchor = 0;
+  while (i + 4 <= n) {
+    const hh = h4(i), c = tab[hh];
+    tab[hh] = i;
+    if (c >= 0 && i - c < 65536 && src[c] === src[i] && src[c + 1] === src[i + 1] && src[c + 2] === src[i + 2] && src[c + 3] === src[i + 3]) {
+      lit(anchor, i);
+      let len = 4;
+      while (i + len < n && src[c + len] === src[i + len]) len++;
+      const off = i - c;
+      let rest = len;
+      while (rest > 0) {
+        const l = rest > 64 ? (rest - 64 < 4 ? 60 : 64) : rest;
+        if (l < 4) {
+          // хвост короче 4 — длиной 4..64 копия обязательна; добираем литералом
+          lit(i + len - rest, i + len);
+          rest = 0;
+          break;
+        }
+        o.u8(l - 1 << 2 | 2);
+        o.le16(off);
+        rest -= l;
+      }
+      for (let k = i + 1; k < i + len && k + 4 <= n; k += 2) tab[h4(k)] = k;
+      i += len;
+      anchor = i;
+    } else i++;
+  }
+  lit(anchor, n);
+  return o.out();
+}
+// ---- HAP (DXT1, второй этап — Snappy, если меньше; иначе без сжатия)
+function tvHapFrame(tex) {
+  // 3.0.89: плавные градиенты Snappy почти не сжимает — пробуем на куске, и если не выходит, кадр без сжатия (быстрее)
+  const smp = tex.length > 262144 ? tvSnappy(tex.subarray(0, 262144)).length / 262144 : 0;
+  const sn = smp > 0.85 ? tex : tvSnappy(tex), useSn = sn !== tex && sn.length < tex.length, body = useSn ? sn : tex, type = useSn ? 0xBB : 0xAB;
+  const big = body.length > 0xFFFFFF, h = new Uint8Array(big ? 8 : 4);
+  if (big) {
+    h[3] = type;
+    h[4] = body.length & 255;
+    h[5] = body.length >>> 8 & 255;
+    h[6] = body.length >>> 16 & 255;
+    h[7] = body.length >>> 24 & 255;
+  } else {
+    h[0] = body.length & 255;
+    h[1] = body.length >>> 8 & 255;
+    h[2] = body.length >>> 16 & 255;
+    h[3] = type;
+  }
+  const f = new Uint8Array(h.length + body.length);
+  f.set(h);
+  f.set(body, h.length);
+  return f;
+}
+// ---- QuickTime MOV / MP4: mdat с кадрами + moov (один видеотрек)
+function tvBox(type, parts) {
+  let n = 8;
+  for (const p of parts) n += p.length;
+  const b = new Uint8Array(n), dv = new DataView(b.buffer);
+  dv.setUint32(0, n);
+  for (let i = 0; i < 4; i++) b[4 + i] = type.charCodeAt(i);
+  let o = 8;
+  for (const p of parts) {
+    b.set(p, o);
+    o += p.length;
+  }
+  return b;
+}
+function tvBE(...vals) {
+  // [размер в байтах, значение] → big-endian
+  let n = 0;
+  for (const [s] of vals) n += s;
+  const b = new Uint8Array(n), dv = new DataView(b.buffer);
+  let o = 0;
+  for (const [s, v] of vals) {
+    if (s === 1) dv.setUint8(o, v);
+    else if (s === 2) dv.setUint16(o, v);
+    else if (s === 4) dv.setUint32(o, v >>> 0);
+    else if (s === 8) {
+      dv.setUint32(o, Math.floor(v / 4294967296));
+      dv.setUint32(o + 4, v >>> 0);
+    }
+    o += s;
+  }
+  return b;
+}
+const tvStr = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0) & 255);
+// opt: { qt (MOV), fourcc, w, h, fps, frames: [Uint8Array], keys (Set номеров ключевых, MP4), avcC, name }
+function tvMuxer(opt) {
+  const { w, h, fps, frames } = opt, N = frames.length, qt = !!opt.qt;
+  const ftyp = qt ? tvBox("ftyp", [tvStr("qt  "), tvBE([4, 0x200]), tvStr("qt  ")]) : tvBox("ftyp", [tvStr("isom"), tvBE([4, 0x200]), tvStr("isomiso2avc1mp41")]);
+  let total = 0;
+  for (const f of frames) total += f.length;
+  const big = total + 16 > 0xFFFFFFFF, mdatHead = big ? tvBE([4, 1], [4, 0x6D646174], [8, total + 16]) : tvBE([4, total + 8], [4, 0x6D646174]);
+  const base = ftyp.length + mdatHead.length, offs = [];
+  let acc = base;
+  for (const f of frames) {
+    offs.push(acc);
+    acc += f.length;
+  }
+  const co64 = acc > 0xFFFFFFFF;
+  const matrix = tvBE([4, 0x10000], [4, 0], [4, 0], [4, 0], [4, 0x10000], [4, 0], [4, 0], [4, 0], [4, 0x40000000]);
+  const mvhd = tvBox("mvhd", [tvBE([4, 0], [4, 0], [4, 0], [4, fps], [4, N], [4, 0x10000], [2, 0x100], [2, 0], [4, 0], [4, 0]), matrix, tvBE([4, 0], [4, 0], [4, 0], [4, 0], [4, 0], [4, 0], [4, 2])]);
+  const tkhd = tvBox("tkhd", [tvBE([4, 3], [4, 0], [4, 0], [4, 1], [4, 0], [4, N], [4, 0], [4, 0], [2, 0], [2, 0], [2, 0], [2, 0]), matrix, tvBE([4, w * 65536], [4, h * 65536])]);
+  const mdhd = tvBox("mdhd", [tvBE([4, 0], [4, 0], [4, 0], [4, fps], [4, N], [2, qt ? 0 : 0x55C4], [2, 0])]);
+  const hdlr = (sub, name) => tvBox("hdlr", [tvBE([4, 0]), tvStr(qt ? "mhlr" : "\0\0\0\0"), tvStr(sub), tvBE([4, 0], [4, 0], [4, 0]), qt ? Uint8Array.from([name.length, ...tvStr(name)]) : Uint8Array.from([...tvStr(name), 0])]);
+  const vmhd = tvBox("vmhd", [tvBE([4, 1], [2, 0], [2, 0], [2, 0], [2, 0])]);
+  const dinf = tvBox("dinf", [tvBox("dref", [tvBE([4, 0], [4, 1]), tvBox(qt ? "alis" : "url ", [tvBE([4, 1])])])]);
+  const cname = (opt.name || "").slice(0, 31), cn = new Uint8Array(32);
+  cn[0] = cname.length;
+  cn.set(tvStr(cname), 1);
+  const entry = tvBox(opt.fourcc, [tvBE([4, 0], [2, 0], [2, 1], [2, 0], [2, 0], [4, 0], [4, 0], [4, qt ? 0x200 : 0], [2, w], [2, h], [4, 0x480000], [4, 0x480000], [4, 0], [2, 1]), cn, tvBE([2, 24], [2, 0xFFFF])].concat(opt.avcC ? [tvBox("avcC", [opt.avcC])] : []));
+  const stsd = tvBox("stsd", [tvBE([4, 0], [4, 1]), entry]);
+  const stts = tvBox("stts", [tvBE([4, 0], [4, 1], [4, N], [4, 1])]);
+  const stsc = tvBox("stsc", [tvBE([4, 0], [4, 1], [4, 1], [4, 1], [4, 1])]);
+  const szs = new Uint8Array(N * 4), sdv = new DataView(szs.buffer);
+  frames.forEach((f, i) => sdv.setUint32(i * 4, f.length));
+  const stsz = tvBox("stsz", [tvBE([4, 0], [4, 0], [4, N]), szs]);
+  const ob = new Uint8Array(N * (co64 ? 8 : 4)), odv = new DataView(ob.buffer);
+  offs.forEach((v, i) => {
+    if (co64) {
+      odv.setUint32(i * 8, Math.floor(v / 4294967296));
+      odv.setUint32(i * 8 + 4, v >>> 0);
+    } else odv.setUint32(i * 4, v);
+  });
+  const stco = tvBox(co64 ? "co64" : "stco", [tvBE([4, 0], [4, N]), ob]);
+  const stblParts = [stsd, stts];
+  if (opt.keys && opt.keys.size < N) {
+    const k = [...opt.keys].sort((a, b) => a - b), kb = new Uint8Array(k.length * 4), kdv = new DataView(kb.buffer);
+    k.forEach((v, i) => kdv.setUint32(i * 4, v + 1));
+    stblParts.push(tvBox("stss", [tvBE([4, 0], [4, k.length]), kb]));
+  }
+  stblParts.push(stsc, stsz, stco);
+  const minf = tvBox("minf", qt ? [vmhd, hdlr("alis", "DataHandler"), dinf, tvBox("stbl", stblParts)] : [vmhd, dinf, tvBox("stbl", stblParts)]);
+  const mdia = tvBox("mdia", [mdhd, hdlr("vide", "VideoHandler"), minf]);
+  const moov = tvBox("moov", [mvhd, tvBox("trak", [tkhd, mdia])]);
+  const out = new Uint8Array(acc + moov.length);
+  out.set(ftyp, 0);
+  out.set(mdatHead, ftyp.length);
+  let p = base;
+  for (const f of frames) {
+    out.set(f, p);
+    p += f.length;
+  }
+  out.set(moov, p);
+  return out;
+}
+// ---- настройки (project.tz.tv): вкл, длительность, кадров/с, генерация, подпись с таймкодом
+const TV_DURS = [5, 10, 15, 20, 25, 30];
+const TV_GENS = [["logocab", "Значок VIDEO LAND в кабинетах"], ["logocabtz", "Значок «СРОЧНОЕ ТЗ» в кабинетах"], ["cabchase", "Кабинеты: обход змейкой"], ["cabframes", "Кабинеты: бегущие рамки"], ["cabmosaic", "Кабинеты: мозаика"], ["cabwave", "Кабинеты: волна"], ["cabfall", "Кабинет выпал"], ["tetris", "Тетрис из кабинетов"], ["domino", "Домино"], ["glitch", "Глюк карты"], ["smile", "Смайлик подмигивает"], ["snake", "Змейка как в Nokia"], ["comets", "Кометы (цвета логотипа)"], ["orbs", "Светящиеся шары"], ["plasma", "Плазма"], ["rings", "Кольца из центра"], ["radar", "Радар"], ["stripes", "Диагональные полосы"], ["wave", "Цветная волна"], ["checker", "Шахматка"], ["sweep", "Бегущие полосы"], ["colors", "Цвета R G B W"]];
+function tvCfg() {
+  const t = project.tz || (project.tz = {});
+  const v = t.tv && typeof t.tv === "object" ? t.tv : (t.tv = {});
+  if (v.on == null) v.on = false;
+  if (TV_DURS.indexOf(v.dur) < 0) v.dur = 5;
+  if (v.fps !== 50) v.fps = 25;
+  if (!TV_GENS.some((q) => q[0] === v.gen)) v.gen = "logocab";
+  return v;
+}
+// кодек по типу ТЗ — как в требованиях шаблона
+function tvCodec(label) {
+  if (label === "Resolume") return { k: "dxv", ext: "mov", name: "DXV3", four: "DXD3", cn: "Resolume DXV" };
+  if (label === "D3") return { k: "hap", ext: "mov", name: "HAP", four: "Hap1", cn: "Hap" };
+  if (label === "MP4") return { k: "h264", ext: "mp4", name: "H.264", four: "avc1" };
+  return null;
+}
+// ---- логотип: картинки SVG (один раз), вариант по пропорциям маски
+const tvLogoCache = {};
+function tvLogoImg(k) {
+  if (tvLogoCache[k]) return tvLogoCache[k];
+  return tvLogoCache[k] = new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => res(im);
+    im.onerror = () => rej(new Error("логотип не загрузился"));
+    im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(TV_LOGOS[k]);
+  });
+}
+// значок программы «СРОЧНОЕ ТЗ» (PNG внутри приложения)
+function tvAppLogoImg() {
+  if (tvLogoCache.tz) return tvLogoCache.tz;
+  return tvLogoCache.tz = new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => res(im);
+    im.onerror = () => rej(new Error("значок не загрузился"));
+    im.src = TV_APP_LOGO;
+  });
+}
+const tvLogoKey = (w, h) => w / h >= 2.4 ? "h" : w / h >= 1.2 ? "v" : "i";
+// ---- кадр: фон — маска, поверх — движение; u = 0…1 по ролику (ролик замкнут: последний кадр переходит в первый)
+// 3.0.89: без подписи и таймкода; движение медленнее и плавнее; больше генераций
+const TV_RGB = [["#ff2d6f", "#ffb3c8"], ["#14e07a", "#b6ffd8"], ["#2a6cff", "#a9d8ff"]];
+const tvEase = (x) => 0.5 - 0.5 * Math.cos(Math.PI * 2 * x); // 0→1→0 плавно за период
+// кометы под 45°, как полосы значка: летят вверх-влево, яркая голова, хвост вниз-вправо; один круг за ролик
+function tvComets(c, w, h, u, dens, alpha) {
+  const m = Math.min(w, h), nC = Math.max(6, Math.min(40, Math.round((w + h) / m * 4 * dens))), th = Math.max(2, m * 0.016), tl = m * 0.5 * 0.7071;
+  c.save();
+  c.lineCap = "round";
+  c.globalCompositeOperation = "lighter";
+  c.globalAlpha = alpha;
+  for (let k = 0; k < nC; k++) {
+    const col = TV_RGB[k % 3], lane = (k * 0.6180339 % 1) * (w + h) - h, s = (k * 0.37 % 1 + u) % 1;
+    const tmin = Math.max(0, -lane) - tl - th, tmax = Math.min(h, w - lane) + th, t = tmax - s * (tmax - tmin);
+    const X = lane + t, Y = t, gr = c.createLinearGradient(X, Y, X + tl, Y + tl);
+    gr.addColorStop(0, col[1]);
+    gr.addColorStop(0.15, col[0]);
+    gr.addColorStop(1, "rgba(0,0,0,0)");
+    c.strokeStyle = gr;
+    c.lineWidth = th * (1 + k % 2 * 0.6);
+    c.beginPath();
+    c.moveTo(X, Y);
+    c.lineTo(X + tl, Y + tl);
+    c.stroke();
+  }
+  c.restore();
+}
+// логотип: центр (cx, cy), ширина lw; блик проходит по нему один раз за ролик
+function tvLogoDraw(c, o, cx, cy, lw, u, glow) {
+  const im = o.logo;
+  if (!im) return;
+  const ar = im.width / im.height, lh = lw / ar, m = Math.min(c.canvas.width, c.canvas.height);
+  c.save();
+  c.shadowColor = "rgba(120,190,255," + (0.35 + 0.25 * glow) + ")";
+  c.shadowBlur = m * (0.02 + 0.02 * glow);
+  c.drawImage(im, cx - lw / 2, cy - lh / 2, lw, lh);
+  c.restore();
+  const sh = u * 1.6 - 0.3;
+  if (sh > -0.2 && sh < 1.2) {
+    const lc = o.logoCan || (o.logoCan = document.createElement("canvas"));
+    lc.width = Math.max(1, Math.ceil(lw));
+    lc.height = Math.max(1, Math.ceil(lh));
+    const g = lc.getContext("2d");
+    g.drawImage(im, 0, 0, lc.width, lc.height);
+    g.globalCompositeOperation = "source-atop";
+    const gx = sh * lc.width, gg = g.createLinearGradient(gx - lc.width * 0.2, 0, gx + lc.width * 0.2, lc.height);
+    gg.addColorStop(0, "rgba(255,255,255,0)");
+    gg.addColorStop(0.5, "rgba(255,255,255,0.7)");
+    gg.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gg;
+    g.fillRect(0, 0, lc.width, lc.height);
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    c.drawImage(lc, cx - lw / 2, cy - lh / 2, lw, lh);
+    c.restore();
+  }
+}
+const tvLogoW = (o, w, h, k) => {
+  const ar = o.logo ? o.logo.width / o.logo.height : 1;
+  return Math.min(w * k, h * k * ar);
+};
+// плазма: считаем в малом разрешении и растягиваем (быстро на любой маске)
+function tvPlasma(c, w, h, u, o) {
+  const pw = Math.max(16, Math.min(160, Math.round(w / 24))), ph = Math.max(9, Math.round(pw * h / w));
+  const pc = o.plCan || (o.plCan = document.createElement("canvas"));
+  pc.width = pw;
+  pc.height = ph;
+  const g = pc.getContext("2d"), id = g.createImageData(pw, ph), d = id.data, T = Math.PI * 2 * u;
+  for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
+    const X = x / pw * 6, Y = y / ph * 6 * ph / pw * 1.8;
+    const v = Math.sin(X + T) + Math.sin(Y * 1.3 - T) + Math.sin((X + Y) * 0.7 + T) + Math.sin(Math.hypot(X - 3, Y - 2) * 1.5 - T);
+    const k = (y * pw + x) * 4;
+    d[k] = 128 + 127 * Math.sin(v * Math.PI * 0.5);
+    d[k + 1] = 128 + 127 * Math.sin(v * Math.PI * 0.5 + 2.1);
+    d[k + 2] = 128 + 127 * Math.sin(v * Math.PI * 0.5 + 4.2);
+    d[k + 3] = 255;
+  }
+  g.putImageData(id, 0, 0);
+  c.save();
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = "high";
+  c.globalCompositeOperation = "screen";
+  c.globalAlpha = 0.8;
+  c.drawImage(pc, 0, 0, w, h);
+  c.restore();
+}
+// ---- 3.0.89: геометрия кабинетов маски: [{cx, cy, w, h, rot (°), c, r}] в пикселях маски, без выключенных
+function tvCabs(st) {
+  try {
+    if (!st) return null;
+    if (st.kind === "ring") {
+      return ringGeom(st).list.filter((m) => !m.off).map((m) => ({ cx: m.x, cy: m.y, w: m.w, h: m.h, rot: m.rot || 0, c: m.i || 0, r: m.ri || 0 }));
+    }
+    if (st.kind && st.kind !== "led") return null;
+    const g = grid(st), sh = cabShift(st), H = dims0(st)[1], off = new Set([...st.blackCabinets || [], ...shapeOff(st)]), out = [];
+    for (let r = 0; r < st.cabRows; r++) for (let c = 0; c < st.cabCols; c++) {
+      if (off.has(key(c, r))) continue;
+      const w = g.xs[c + 1] - g.xs[c], h = g.ys[r + 1] - g.ys[r], x = g.xs[c] + sh.dx(c, r), y = H - g.ys[r + 1] - sh.dy(c, r);
+      out.push({ cx: x + w / 2, cy: y + h / 2, w, h, rot: cabRotOf(st, c, r), c, r });
+    }
+    return out.length ? out : null;
+  } catch (e) {
+    return null;
+  }
+}
+// 3.0.94: кабинеты общего поля и выходов мэппинга — точно там, где они нарисованы на PNG
+// сетка ходов (c, r) по положению кабинетов: соседние маски на поле — соседи и для змейки
+function tvRegrid(list) {
+  if (!list || !list.length) return null;
+  const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1], cw = Math.max(1, med(list.map((q) => q.w))), ch = Math.max(1, med(list.map((q) => q.h)));
+  // 3.0.94: ничего не выбрасываем — (c, r) только для порядка; змейка ходит по соседству кабинетов
+  return list.map((q) => Object.assign({}, q, { c: Math.floor(q.cx / cw), r: Math.floor(q.cy / ch) }));
+}
+const tvRot = (x, y, deg) => {
+  const a = deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+  return [x * ca - y * sa, x * sa + y * ca];
+};
+function tvFieldCabs(f) {
+  try {
+    const rs = fieldRects(f), b = fieldBBox(rs), out = [];
+    if (!b) return null;
+    for (const r of rs) {
+      const cs = tvCabs(r.st);
+      if (!cs) continue;
+      const Cx = r.x - b.x + r.w / 2, Cy = r.y - b.y + r.h / 2;
+      for (const q of cs) {
+        const [dx, dy] = tvRot(q.cx - r.w0 / 2, q.cy - r.h0 / 2, r.rot);
+        out.push({ cx: Cx + dx, cy: Cy + dy, w: q.w, h: q.h, rot: (q.rot || 0) + r.rot });
+      }
+    }
+    return tvRegrid(out);
+  } catch (e) {
+    return null;
+  }
+}
+function tvSrcCabs(key) {
+  if (!key) return null;
+  const id = key.slice(2);
+  if (key[0] === "m") return tvCabs(project.screens.find((q) => q.uid === id));
+  if (key[0] === "f") return tvFieldCabs(project.fields.find((q) => q.id === id));
+  return null;
+}
+// слайс: центр входа → точный угол → масштаб → отражения → поворот → центр на выходе (как paintSlice)
+function tvOutCabs(o, scr) {
+  try {
+    const out = [], cache = new Map();
+    for (const sl of o.slices || []) {
+      if (sl.scr !== scr.id || sl.on === false) continue;
+      const key = sliceSrc(o, sl);
+      if (!cache.has(key)) cache.set(key, tvSrcCabs(key));
+      const cs = cache.get(key);
+      if (!cs) continue;
+      const [ow, oh] = sliceOutWH(sl), r90 = sl.rot === 90 || sl.rot === 270, dw = r90 ? oh : ow, dh = r90 ? ow : oh, sx = dw / sl.iw, sy = dh / sl.ih, ra = +sl.ra || 0;
+      const icx = sl.ix + sl.iw / 2, icy = sl.iy + sl.ih / 2, ocx = sl.ox + ow / 2, ocy = sl.oy + oh / 2, flip = (sl.fh ? 1 : 0) + (sl.fv ? 1 : 0) === 1;
+      for (const q of cs) {
+        let [lx, ly] = tvRot(q.cx - icx, q.cy - icy, -ra), w = q.w, h = q.h;
+        const qr = (q.rot || 0) - ra;
+        if (Math.abs(qr % 90) < 0.01 || Math.abs(Math.abs(qr % 90) - 90) < 0.01) {
+          // ровный кабинет: обрезаем по рамке входа (кусок кабинета на краю слайса — тоже кабинет, но только видимая часть)
+          const sw = Math.round(qr / 90) % 2 ? h : w, shh = Math.round(qr / 90) % 2 ? w : h;
+          const x0 = Math.max(lx - sw / 2, -sl.iw / 2), x1 = Math.min(lx + sw / 2, sl.iw / 2), y0 = Math.max(ly - shh / 2, -sl.ih / 2), y1 = Math.min(ly + shh / 2, sl.ih / 2);
+          if (x1 - x0 < 1 || y1 - y0 < 1) continue;
+          lx = (x0 + x1) / 2;
+          ly = (y0 + y1) / 2;
+          w = x1 - x0;
+          h = y1 - y0;
+          let px = lx * sx, py = ly * sy;
+          if (sl.fh) px = -px;
+          if (sl.fv) py = -py;
+          const [rx, ry] = tvRot(px, py, sl.rot || 0);
+          out.push({ cx: ocx + rx, cy: ocy + ry, w: r90 ? h * sy : w * sx, h: r90 ? w * sx : h * sy, rot: 0 });
+        } else {
+          if (Math.abs(lx) > sl.iw / 2 || Math.abs(ly) > sl.ih / 2) continue;
+          let px = lx * sx, py = ly * sy;
+          if (sl.fh) px = -px;
+          if (sl.fv) py = -py;
+          const [rx, ry] = tvRot(px, py, sl.rot || 0);
+          out.push({ cx: ocx + rx, cy: ocy + ry, w: w * sx, h: h * sy, rot: (flip ? -qr : qr) + (sl.rot || 0) });
+        }
+      }
+    }
+    return tvRegrid(out);
+  } catch (e) {
+    return null;
+  }
+}
+// геометрия для пункта ТЗ
+function tvGeoCabs(g) {
+  if (!g) return null;
+  if (g.kind === "mask") return tvCabs(g.st);
+  if (g.kind === "field") return tvFieldCabs(g.f);
+  if (g.kind === "out") return tvOutCabs(g.m, g.scr);
+  return null;
+}
+// нет геометрии (нарезка, проекция) — условные квадраты по экрану
+function tvFakeCabs(w, h) {
+  const m = Math.min(w, h), cs = Math.max(16, m / 5), nx = Math.max(1, Math.round(w / cs)), ny = Math.max(1, Math.round(h / cs)), cw = w / nx, ch = h / ny, out = [];
+  for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) out.push({ cx: (c + 0.5) * cw, cy: (r + 0.5) * ch, w: cw, h: ch, rot: 0, c, r });
+  return out;
+}
+const tvHash = (n) => {
+  const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
+// порядок «змейкой»: по рядам сверху вниз, чётные — слева направо, нечётные — справа налево
+function tvSnake(cabs) {
+  const rows = [...new Set(cabs.map((q) => Math.round(q.cy)))].sort((a, b) => a - b), idx = new Map(rows.map((v, i) => [v, i]));
+  return cabs.slice().sort((a, b) => {
+    const ra = idx.get(Math.round(a.cy)), rb = idx.get(Math.round(b.cy));
+    return ra - rb || (ra % 2 ? b.cx - a.cx : a.cx - b.cx);
+  });
+}
+// путь прямоугольника кабинета (с поворотом) с масштабом и сдвигом
+function tvCabPath(c, q, sx, sy, dx, dy, extraRot) {
+  c.translate(q.cx + (dx || 0), q.cy + (dy || 0));
+  c.rotate(((q.rot || 0) + (extraRot || 0)) * Math.PI / 180);
+  c.scale(sx, sy);
+  c.beginPath();
+  c.rect(-q.w / 2, -q.h / 2, q.w, q.h);
+}
+// содержимое кабинета (кусок маски) в его локальных координатах
+function tvCabImg(c, o, q) {
+  if (o.bg) c.drawImage(o.bg, q.cx - q.w / 2, q.cy - q.h / 2, q.w, q.h, -q.w / 2, -q.h / 2, q.w, q.h);
+  else {
+    c.fillStyle = "#223";
+    c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
+  }
+}
+function tvHole(c, q) {
+  c.save();
+  tvCabPath(c, q, 1, 1);
+  c.fillStyle = "#000";
+  c.fill();
+  c.restore();
+}
+const TV_BRAND = ["255,45,111", "20,224,122", "42,108,255"];
+// ---- змейка: заранее просчитанные ходы (одинаково при каждом кодировании)
+function tvSnakeSim(cabs, N, fps) {
+  // 3.0.94: соседи — кабинеты с общей стороной (по реальной геометрии), а не по номеру столбца/ряда:
+  // работает на поле, выходах мэппинга, с кабинетами разного размера; погашенных кабинетов просто нет в графе
+  const n = cabs.length, at = new Map(), nb = cabs.map(() => []);
+  const box = cabs.map((q) => {
+    const sw = Math.round((q.rot || 0) / 90) % 2 ? q.h : q.w, sh = Math.round((q.rot || 0) / 90) % 2 ? q.w : q.h;
+    return [q.cx - sw / 2, q.cy - sh / 2, q.cx + sw / 2, q.cy + sh / 2];
+  });
+  cabs.forEach((q, i) => at.set(String(i), q));
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const A = box[i], B = box[j];
+    const tol = Math.max(2, Math.min(A[2] - A[0], A[3] - A[1], B[2] - B[0], B[3] - B[1]) * 0.08);
+    const ovX = Math.min(A[2], B[2]) - Math.max(A[0], B[0]), ovY = Math.min(A[3], B[3]) - Math.max(A[1], B[1]);
+    const gX = Math.max(A[0], B[0]) - Math.min(A[2], B[2]), gY = Math.max(A[1], B[1]) - Math.min(A[3], B[3]);
+    const side = Math.abs(gX) <= tol && ovY >= 0.3 * Math.min(A[3] - A[1], B[3] - B[1]) || Math.abs(gY) <= tol && ovX >= 0.3 * Math.min(A[2] - A[0], B[2] - B[0]);
+    if (side) {
+      nb[i].push(j);
+      nb[j].push(i);
+    }
+  }
+  const every = Math.max(1, Math.round(fps / 5)), steps = Math.ceil(N / every) + 1, states = [];
+  let seed = 1;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const mx = cabs.reduce((t, q) => t + q.cx, 0) / n, my = cabs.reduce((t, q) => t + q.cy, 0) / n;
+  let mid = 0;
+  cabs.forEach((q, i) => {
+    if (Math.hypot(q.cx - mx, q.cy - my) < Math.hypot(cabs[mid].cx - mx, cabs[mid].cy - my)) mid = i;
+  });
+  const start = () => ({ body: [mid], grow: 2, dx: 1, dy: 0, score: 0, over: 0, food: -1 });
+  const placeFood = (z) => {
+    const free = [];
+    for (let i = 0; i < n; i++) if (z.body.indexOf(i) < 0) free.push(i);
+    z.food = free.length ? free[Math.floor(rnd() * free.length)] : -1;
+  };
+  const dir = (a, b) => {
+    const dx = cabs[b].cx - cabs[a].cx, dy = cabs[b].cy - cabs[a].cy;
+    return Math.abs(dx) >= Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+  };
+  let z = start();
+  placeFood(z);
+  for (let t = 0; t < steps; t++) {
+    states.push({ body: z.body.map(String), food: z.food >= 0 ? String(z.food) : null, score: z.score, over: z.over > 0, dx: z.dx, dy: z.dy });
+    if (z.over) {
+      if (--z.over === 0) {
+        z = start();
+        placeFood(z);
+      }
+      continue;
+    }
+    const head = z.body[0], block = new Set(z.body.slice(0, z.body.length - (z.grow ? 0 : 1)));
+    let next = -1;
+    if (z.food >= 0) {
+      // путь к яблоку — обход в ширину по соседним кабинетам
+      const prev = new Map([[head, -1]]), qu = [head];
+      for (let qi = 0; qi < qu.length && !prev.has(z.food); qi++) {
+        for (const k of nb[qu[qi]]) if (!block.has(k) && !prev.has(k)) {
+          prev.set(k, qu[qi]);
+          qu.push(k);
+        }
+      }
+      if (prev.has(z.food)) {
+        let k = z.food;
+        while (prev.get(k) !== head) k = prev.get(k);
+        next = k;
+      }
+    }
+    if (next < 0) {
+      // пути нет — любой свободный сосед, лучше прямо по ходу
+      const free = nb[head].filter((k) => !block.has(k));
+      const straight = (k) => {
+        const d = dir(head, k);
+        return d[0] === z.dx && d[1] === z.dy ? 1 : 0;
+      };
+      free.sort((a, b) => straight(b) - straight(a));
+      next = free.length ? free[0] : -1;
+    }
+    if (next < 0) {
+      z.over = 9; // заперлась — GAME OVER и заново
+      continue;
+    }
+    const d = dir(head, next);
+    z.dx = d[0];
+    z.dy = d[1];
+    z.body.unshift(next);
+    if (next === z.food) {
+      z.grow += 2;
+      z.score += 10;
+      placeFood(z);
+    }
+    if (z.grow > 0) z.grow--;
+    else z.body.pop();
+  }
+  return { at, walls: [], every, states };
+}
+// 3.0.91: «по маске» — кабинет горит своим куском маски (свои цвета, номер, сетка), поверх ничего не заливаем
+// a — яркость 0…1 над приглушённой маской; boost — дополнительное свечение
+function tvLit(c, o, q, a, boost) {
+  if (a <= 0.01) return;
+  c.save();
+  tvCabPath(c, q, 1, 1);
+  c.clip();
+  c.globalAlpha = Math.min(1, a);
+  tvCabImg(c, o, q);
+  // ярче, но своим цветом: маску поверх себя в режиме «сложение»
+  let b2 = 0.6 + (boost || 0);
+  c.globalCompositeOperation = "lighter";
+  while (b2 > 0.01) {
+    c.globalAlpha = Math.min(1, a) * Math.min(1, b2);
+    tvCabImg(c, o, q);
+    b2 -= 1;
+  }
+  c.restore();
+}
+const TV_DIM = 0.45; // насколько приглушаем маску вокруг горящих кабинетов
+function tvCabPaint(c, w, h, u0, o, N, i) {
+  const K = (sec) => tvK(o, N, sec), per = { cabchase: 0, cabframes: 4, cabmosaic: 8, cabwave: 6, cabfall: 7, tetris: 14, domino: 7, smile: 6 }[o.gen];
+  const kk = per ? K(per) : 1, u = per ? tvFr(u0 * kk) : u0, cyc = per ? Math.floor(u0 * kk) : 0;
+  const g = o.gen, cabs = o.cabs, n = cabs.length, m = Math.min(w, h), TAU = Math.PI * 2, lwid = Math.max(2, m * 0.006);
+  const dimAll = () => {
+    c.fillStyle = "rgba(0,0,0," + TV_DIM + ")";
+    c.fillRect(0, 0, w, h);
+  };
+  if (g === "logocab" || g === "logocabtz") {
+    // 3.0.96: значок VIDEO LAND (без надписи) появляется и гаснет в случайных кабинетах маски.
+    // Маска своим цветом; кабинет со значком слегка подсвечен. События разложены по кругу ролика — стык без рывка
+    const T = N / (o.fps || 25), M = Math.max(3, Math.round(T * 1.4)), life = Math.min(0.9, 2.4 / T);
+    const ev = o.lcEv || (o.lcEv = (() => {
+      let seed = 7;
+      const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, out = [], recent = [], keep = Math.min(n - 1, 6);
+      for (let k = 0; k < M; k++) {
+        let q = 0;
+        for (let t = 0; t < 30; t++) {
+          q = Math.floor(rnd() * n);
+          if (recent.indexOf(q) < 0) break;
+        }
+        recent.push(q);
+        if (recent.length > keep) recent.shift();
+        out.push([(k + rnd() * 0.35) / M, q]);
+      }
+      return out;
+    })());
+    for (const e of ev) {
+      const d = tvFr(u - e[0]);
+      if (d >= life) continue;
+      const p = d / life;
+      let a = Math.max(0, Math.min(1, p / 0.3, (1 - p) / 0.3));
+      a = a * a * (3 - 2 * a);
+      const q = cabs[e[1]];
+      if (!q) continue;
+      tvLit(c, o, q, a, 0.5);
+      if (o.logo) {
+        const s2 = Math.min(q.w, q.h) * 0.8 * (0.92 + 0.08 * a);
+        c.save();
+        tvCabPath(c, q, 1, 1);
+        c.clip();
+        c.globalAlpha = a;
+        c.shadowColor = "rgba(0,0,0,0.6)";
+        c.shadowBlur = s2 * 0.06;
+        c.drawImage(o.logo, -s2 / 2, -s2 / 2, s2, s2);
+        c.restore();
+      }
+    }
+  } else if (g === "cabchase") {
+    // обход змейкой: кабинеты маски загораются по очереди, хвост гаснет
+    dimAll();
+    const S = o.snake || (o.snake = tvSnake(cabs)), Tsec = N / (o.fps || 25), passes = Math.max(1, Math.round(Tsec * 5 / n)), k = tvFr(u * passes) * n, trail = Math.max(3, n * 0.08);
+    for (let j = 0; j < n; j++) {
+      let d = k - j;
+      if (d < 0) d += n;
+      if (d > trail) continue;
+      tvLit(c, o, S[j], 1 - d / trail, d < 1 ? 0.5 : 0);
+    }
+  } else if (g === "cabframes") {
+    // бегущий пунктир по контуру каждого кабинета — видно всю геометрию
+    c.fillStyle = "rgba(0,0,0,0.15)";
+    c.fillRect(0, 0, w, h);
+    for (let j = 0; j < n; j++) {
+      const q = cabs[j], per = (q.w + q.h) * 2, col = TV_BRAND[(q.c + q.r) % 3];
+      c.save();
+      tvCabPath(c, q, 0.94, 0.94);
+      c.setLineDash([per / 12, per / 24]);
+      c.lineDashOffset = -u * per;
+      c.lineWidth = lwid * 1.6;
+      c.strokeStyle = "rgb(" + col + ")";
+      c.stroke();
+      c.restore();
+    }
+  } else if (g === "cabmosaic") {
+    // каждый кабинет маски мерцает в своём ритме
+    dimAll();
+    for (let j = 0; j < n; j++) {
+      const f = 1 + Math.floor(tvHash(j + 99) * 2);
+      tvLit(c, o, cabs[j], 0.5 + 0.5 * Math.sin(TAU * (u * f + tvHash(j + 7))), 0);
+    }
+  } else if (g === "cabwave") {
+    // волна по кабинетам маски по диагонали
+    dimAll();
+    for (let j = 0; j < n; j++) {
+      const q = cabs[j], p = (q.cx / w + q.cy / h) / 2, a2 = 0.5 + 0.5 * Math.cos(TAU * (u - p));
+      tvLit(c, o, q, a2 * a2, a2 > 0.9 ? 0.35 : 0);
+    }
+  } else if (g === "cabfall") {
+    // кабинет выпал: шатается, падает с кувырком и отскоком, «ОЙ!» на месте дыры, потом перемотка назад
+    const cnt = Math.max(1, Math.min(6, Math.round(n / 14))), pick = [];
+    for (let j = 0; pick.length < cnt && j < n * 3; j++) {
+      const k = Math.floor(tvHash(j * 3.1 + 5 + cyc * 17.7) * n);
+      if (pick.indexOf(k) < 0) pick.push(k);
+    }
+    pick.forEach((k, j) => {
+      const q = cabs[k], t0 = j / cnt * 0.15, t = Math.min(1, Math.max(0, (u - t0) / 0.85));
+      let dy = 0, rot = 0, dx = 0;
+      const floor = h - q.cy - q.h / 2;
+      if (t < 0.2) rot = Math.sin(t / 0.2 * TAU * 3) * 4 * (t / 0.2); // шатается
+      else if (t < 0.45) {
+        const f = (t - 0.2) / 0.25;
+        dy = Math.min(floor, f * f * floor * 1.25);
+        rot = f * 95 * (j % 2 ? -1 : 1);
+        dx = f * q.w * 0.6 * (j % 2 ? -1 : 1);
+        if (f * f * 1.25 > 1) dy = floor - Math.abs(Math.sin((f - 0.9) * 18)) * q.h * 0.3; // отскок
+      } else if (t < 0.7) {
+        dy = floor;
+        rot = 95 * (j % 2 ? -1 : 1);
+        dx = q.w * 0.6 * (j % 2 ? -1 : 1);
+      } else {
+        const f = 1 - (t - 0.7) / 0.3, e = f * f * (3 - 2 * f);
+        dy = floor * e;
+        rot = 95 * e * (j % 2 ? -1 : 1);
+        dx = q.w * 0.6 * e * (j % 2 ? -1 : 1);
+      }
+      const out = dy > 1 || Math.abs(rot) > 0.5 || Math.abs(dx) > 1;
+      if (out && t >= 0.2) {
+        tvHole(c, q);
+        c.save();
+        c.fillStyle = "#ffdb0d";
+        c.font = "bold " + Math.round(Math.min(q.w, q.h) * 0.32) + "px " + (typeof FONT !== "undefined" ? FONT : "sans-serif");
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillText(t < 0.7 ? "ОЙ!" : "<<", q.cx, q.cy);
+        c.restore();
+      }
+      if (t >= 0.7 && t < 1) {
+        // полосы «перемотки» поверх кабинета
+        c.save();
+        c.fillStyle = "rgba(255,255,255,0.18)";
+        for (let s2 = 0; s2 < 4; s2++) c.fillRect(0, (u * 7 + s2 / 4) % 1 * h, w, Math.max(2, m * 0.01));
+        c.restore();
+      }
+      c.save();
+      tvCabPath(c, q, 1, 1, dx, dy, rot);
+      c.clip();
+      tvCabImg(c, o, q);
+      c.restore();
+      c.save();
+      tvCabPath(c, q, 1, 1, dx, dy, rot);
+      c.lineWidth = lwid;
+      c.strokeStyle = out ? "#ffdb0d" : "rgba(0,0,0,0)";
+      c.stroke();
+      c.restore();
+    });
+  } else if (g === "tetris") {
+    // кабинеты падают сверху и собирают экран снизу вверх; потом ряды вспыхивают и сгорают
+    const S = o.tet || (o.tet = cabs.slice().sort((a, b) => b.cy - a.cy || a.cx - b.cx)), fillT = 0.75, k = Math.min(1, u / fillT) * n;
+    c.fillStyle = "#000";
+    c.fillRect(0, 0, w, h);
+    const flash = u > 0.8 && u < 0.9 ? 0.25 * (0.5 - 0.5 * Math.cos((u - 0.8) / 0.1 * TAU * 2)) : 0, gone = u >= 0.9 ? 0.5 - 0.5 * Math.cos(Math.PI * (u - 0.9) / 0.1) : 0;
+    for (let j = 0; j < n; j++) {
+      const q = S[j], f = k - j;
+      if (f <= 0) continue;
+      const land = Math.min(1, f / Math.max(1, n * 0.06)), dy = -(1 - land * land) * (q.cy + q.h);
+      c.save();
+      tvCabPath(c, q, 1 - gone, 1 - gone, 0, dy, 0);
+      c.clip();
+      tvCabImg(c, o, q);
+      if (flash) {
+        c.fillStyle = "rgba(255,255,255," + 0.7 * flash + ")";
+        c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
+      }
+      c.restore();
+      c.save();
+      tvCabPath(c, q, 1 - gone, 1 - gone, 0, dy, 0);
+      c.lineWidth = lwid;
+      c.strokeStyle = "rgba(" + TV_BRAND[j % 3] + ",0.9)";
+      c.stroke();
+      c.restore();
+    }
+  } else if (g === "domino") {
+    // волна переворачивает кабинеты: на обороте — цвет и номер; во второй половине — обратно
+    for (let j = 0; j < n; j++) {
+      // угол непрерывен по всему циклу: первая половина 0→π, вторая π→2π; каждый кабинет успевает довернуться
+      const q = cabs[j], p = q.cx / w * 0.6 + q.cy / h * 0.15, uh = u < 0.5 ? u * 2 : (u - 0.5) * 2, ph = Math.min(1, Math.max(0, uh * 1.8 - p * (0.8 / 0.75) * 1)), ang = (u < 0.5 ? ph : 1 + ph) * Math.PI;
+      const sx = Math.cos(ang), back = sx < 0;
+      c.save();
+      tvHole(c, q);
+      tvCabPath(c, q, Math.max(0.02, Math.abs(sx)), 1);
+      c.clip();
+      if (back) {
+        // оборот — тот же кабинет маски, ярче, с номером по порядку
+        tvCabImg(c, o, q);
+        c.globalCompositeOperation = "lighter";
+        c.globalAlpha = 0.6;
+        tvCabImg(c, o, q);
+        c.globalCompositeOperation = "source-over";
+        c.globalAlpha = 1;
+        c.fillStyle = "#fff";
+        c.font = "bold " + Math.round(Math.min(q.w, q.h) * 0.3) + "px " + (typeof FONT !== "undefined" ? FONT : "sans-serif");
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillText(String(j + 1), 0, 0);
+      } else tvCabImg(c, o, q);
+      c.restore();
+    }
+  } else if (g === "glitch") {
+    // «глюк приёмной карты»: каждые 3 кадра — новые сбойные кабинеты
+    const b = Math.floor(i / Math.max(3, Math.round((o.fps || 25) * 0.5))), cnt = Math.max(1, Math.round(n * 0.06));
+    for (let z = 0; z < cnt; z++) {
+      const q = cabs[Math.floor(tvHash(b * 31 + z * 7.3) * n)], kind = Math.floor(tvHash(b * 13 + z) * 5);
+      c.save();
+      tvCabPath(c, q, 1, 1);
+      c.clip();
+      if (kind === 0) {
+        c.fillStyle = "#000";
+        c.fillRect(q.cx - q.w, q.cy - q.h, q.w * 2, q.h * 2);
+        c.setTransform(1, 0, 0, 1, 0, 0);
+      } else if (kind === 1) {
+        const o2 = cabs[Math.floor(tvHash(b * 5 + z) * n)];
+        tvCabImg(c, o, o2);
+      } else if (kind === 2) {
+        c.globalCompositeOperation = "lighter";
+        c.globalAlpha = 0.7;
+        c.translate(q.w * 0.08, 0);
+        tvCabImg(c, o, q);
+        c.fillStyle = "rgba(255,0,0,0.35)";
+        c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
+      } else if (kind === 3) {
+        for (let y = -q.h / 2; y < q.h / 2; y += Math.max(2, q.h / 12)) {
+          c.fillStyle = "hsl(" + Math.round(tvHash(y + b) * 360) + ",100%,50%)";
+          c.fillRect(-q.w / 2, y, q.w, Math.max(1, q.h / 24));
+        }
+      } else {
+        c.fillStyle = "#1030c0";
+        c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
+        c.fillStyle = "#fff";
+        c.font = "bold " + Math.round(Math.min(q.w, q.h) * 0.13) + "px " + (typeof FONT !== "undefined" ? FONT : "sans-serif");
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillText("NO SIGNAL", 0, 0);
+      }
+      c.restore();
+    }
+  } else if (g === "snake") {
+    // змейка как в Nokia 3310 по сетке кабинетов: ищет путь к яблоку (обход в ширину), растёт; выключенные кабинеты — стены
+    const st2 = o.snk || (o.snk = tvSnakeSim(cabs, N, o.fps));
+    const S2 = st2.states[Math.min(st2.states.length - 1, Math.floor(i / st2.every))];
+    // 3.0.93: маска как есть (без затемнения); змейка — те же кабинеты маски, только заметно ярче
+    const blinkOn = Math.floor(i / Math.max(1, Math.round(o.fps / 2))) % 2 === 0;
+    const over = S2.over && Math.floor(i / Math.max(1, Math.round(o.fps / 5))) % 2 === 0;
+    // игра не повторяется кадр в кадр — в начале и конце ролика змейка плавно проявляется и гаснет (стык без рывка)
+    const F = Math.max(1, Math.round((o.fps || 25) * 0.8)), env = Math.max(0, Math.min(1, i / F, (N - 1 - i) / F));
+    c.globalAlpha = env;
+    if (S2.food && st2.at.get(S2.food)) tvLit(c, o, st2.at.get(S2.food), env, blinkOn ? 2.2 : 0.6);
+    if (!over) S2.body.forEach((k, j) => {
+      const q = st2.at.get(k);
+      if (q) tvLit(c, o, q, env, j === 0 ? 3 : 2);
+    });
+    const hq = st2.at.get(S2.body[0]);
+    if (hq && !over) {
+      // глаз на голове — смотрит по ходу
+      c.save();
+      tvCabPath(c, hq, 1, 1);
+      const er = Math.min(hq.w, hq.h) * 0.1;
+      c.fillStyle = "rgba(255,255,255,0.95)";
+      c.beginPath();
+      c.arc(hq.w * 0.2 * S2.dx, -hq.h * 0.2 * (S2.dx ? 1 : 0) + hq.h * 0.2 * S2.dy, er, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+    const fs = Math.max(12, Math.round(m * 0.06)), fnt = typeof FONT !== "undefined" ? FONT : "sans-serif";
+    c.save();
+    c.shadowColor = "rgba(0,0,0,0.9)";
+    c.shadowBlur = fs * 0.25;
+    c.fillStyle = "#ffffff";
+    c.font = "bold " + fs + "px " + fnt;
+    c.textBaseline = "top";
+    c.fillText(String(S2.score).padStart(4, "0"), fs * 0.5, fs * 0.4);
+    if (S2.over) {
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.font = "bold " + Math.round(fs * 1.6) + "px " + fnt;
+      c.fillText("GAME OVER", w / 2, h / 2);
+    }
+    c.restore();
+  } else if (g === "smile") {
+    // смайлик из кабинетов маски: лицо горит маской, глаза и рот тёмные; подмигивает
+    dimAll();
+    const R = Math.min(w, h) * 0.46, cx0 = w / 2, cy0 = h / 2, blink = u > 0.45 && u < 0.6, grin = 0.5 + 0.5 * Math.sin(TAU * u);
+    for (let j = 0; j < n; j++) {
+      const q = cabs[j], x = (q.cx - cx0) / R, y = (q.cy - cy0) / R, d = Math.hypot(x, y);
+      if (d > 1) continue;
+      const eyeL = Math.hypot(x + 0.35, y + 0.3) < 0.16, eyeR = Math.hypot(x - 0.35, y + 0.3) < 0.16;
+      const mouth = y > 0.1 && y < 0.6 && Math.abs(Math.hypot(x, y + 0.05 - 0.1 * grin) - 0.55) < 0.12;
+      if (eyeR || mouth || eyeL && !blink) continue;
+      tvLit(c, o, q, 1, d > 0.9 ? 0 : 0.45);
+      if (eyeL && blink) {
+        c.save();
+        tvCabPath(c, q, 1, 1);
+        c.fillStyle = "rgba(0,0,0,0.9)";
+        c.fillRect(-q.w / 2, -q.h * 0.1, q.w, q.h * 0.2);
+        c.restore();
+      }
+    }
+  }
+}
+// 3.0.92: скорость движения — в секундах, не «один цикл за ролик»: на 30 с так же спокойно, как на 5 с;
+// число циклов за ролик целое — петля остаётся бесшовной
+const tvK = (o, N, sec) => Math.max(1, Math.round(N / (o.fps || 25) / sec));
+const tvFr = (x) => x - Math.floor(x);
+function tvPaint(c, w, h, i, N, o) {
+  let u = i / N;
+  const m = Math.min(w, h), TAU = Math.PI * 2, g = o.gen, K = (sec) => tvK(o, N, sec);
+  c.save();
+  c.globalCompositeOperation = "source-over";
+  c.globalAlpha = 1;
+  c.fillStyle = "#000";
+  c.fillRect(0, 0, w, h);
+  if (o.bg) c.drawImage(o.bg, 0, 0, w, h);
+  const dim = (a) => {
+    c.fillStyle = "rgba(0,0,0," + a + ")";
+    c.fillRect(0, 0, w, h);
+  };
+  if (g === "comets") {
+    dim(0.15);
+    tvComets(c, w, h, tvFr(u * K(9)), 2.2, 1);
+  } else if (g === "sweep") {
+    // первая половина — вертикальная полоса слева направо, вторая — горизонтальная сверху вниз
+    const bwid = Math.max(8, m * 0.08), u0 = u;
+    u = tvFr(u0 * K(8));
+    c.globalCompositeOperation = "lighter";
+    c.fillStyle = "rgba(255,255,255,0.8)";
+    if (u < 0.5) {
+      const x = u * 2 * (w + bwid) - bwid;
+      c.fillRect(x, 0, bwid, h);
+      c.fillStyle = "#ff2020";
+      c.fillRect(x + bwid / 2 - 1, 0, 2, h);
+    } else {
+      const y = (u - 0.5) * 2 * (h + bwid) - bwid;
+      c.fillRect(0, y, w, bwid);
+      c.fillStyle = "#ff2020";
+      c.fillRect(0, y + bwid / 2 - 1, w, 2);
+    }
+  } else if (g === "colors") {
+    // R → G → B → W → маска; переходы — плавные (по 0,7 с), не мигают
+    const k = K(10), x = tvFr(u * k) * 5, seg = Math.floor(x), f = x - seg, cols = ["#ff0000", "#00ff00", "#0000ff", "#ffffff", null];
+    const fade = Math.min(0.5, 0.7 * k * 5 / (N / (o.fps || 25))), t2 = f > 1 - fade ? (f - (1 - fade)) / fade : 0;
+    const put = (col, a) => {
+      if (!col || a <= 0) return;
+      c.globalAlpha = 0.78 * a;
+      c.fillStyle = col;
+      c.fillRect(0, 0, w, h);
+    };
+    put(cols[seg], 1 - t2);
+    put(cols[(seg + 1) % 5], t2);
+  } else if (g === "wave") {
+    const gr = c.createLinearGradient(0, 0, w, h);
+    const uw = tvFr(u * K(10));
+    for (let k = 0; k <= 12; k++) gr.addColorStop(k / 12, "hsl(" + Math.round((k / 12 + uw) * 360) % 360 + ",100%,50%)");
+    c.globalCompositeOperation = "screen";
+    c.globalAlpha = 0.75;
+    c.fillStyle = gr;
+    c.fillRect(0, 0, w, h);
+  } else if (g === "rings") {
+    // цветные кольца расходятся из центра
+    dim(0.12);
+    const R = Math.hypot(w, h) / 2, step = m * 0.18, n = Math.ceil(R / step) + 2;
+    c.globalCompositeOperation = "lighter";
+    c.lineWidth = step * 0.35;
+    const kr = K(2.5), xr = u * kr, base = Math.floor(xr), hs = 360 * Math.max(1, Math.round(40 * kr / 360)) / kr; // шаг оттенка: за ролик — целое число кругов
+
+    for (let k = 0; k < n; k++) {
+      // цвет держится за само кольцо (номер считается с начала ролика) — при смене цикла не перескакивает
+      const r = (k + tvFr(xr)) * step, id = k - base;
+      c.strokeStyle = "hsla(" + Math.round(((id * hs + tvFr(u * K(12)) * 360) % 360 + 360) % 360) + ",100%,55%," + (0.7 * Math.min(1, r / step)) + ")";
+      c.beginPath();
+      c.arc(w / 2, h / 2, r, 0, TAU);
+      c.stroke();
+    }
+  } else if (g === "radar") {
+    // луч радара обходит экран из центра (один оборот за ролик), за ним — светящийся след
+    dim(0.15);
+    const R = Math.hypot(w, h), a0 = TAU * tvFr(u * K(6)) - Math.PI / 2;
+    c.globalCompositeOperation = "lighter";
+    for (let k = 0; k < 24; k++) {
+      const a = a0 - k * 0.025;
+      c.fillStyle = "rgba(20,224,122," + (0.5 * (1 - k / 24)) + ")";
+      c.beginPath();
+      c.moveTo(w / 2, h / 2);
+      c.arc(w / 2, h / 2, R, a - 0.025, a);
+      c.closePath();
+      c.fill();
+    }
+    c.strokeStyle = "rgba(182,255,216,0.95)";
+    c.lineWidth = Math.max(2, m * 0.006);
+    c.beginPath();
+    c.moveTo(w / 2, h / 2);
+    c.lineTo(w / 2 + Math.cos(a0) * R, h / 2 + Math.sin(a0) * R);
+    c.stroke();
+  } else if (g === "stripes") {
+    // диагональные цветные полосы едут (как «барбер»), за ролик — сдвиг на целое число периодов
+    const per = m * 0.25, n = Math.ceil((w + h) / per) + 2, off = tvFr(u * K(3)) * per * 3;
+    c.globalCompositeOperation = "screen";
+    c.globalAlpha = 0.6;
+    for (let k = -2; k < n; k++) {
+      const x0 = k * per + off - h;
+      c.fillStyle = ["#ff2d6f", "#14e07a", "#2a6cff"][(k % 3 + 3) % 3];
+      c.beginPath();
+      c.moveTo(x0, h);
+      c.lineTo(x0 + per * 0.5, h);
+      c.lineTo(x0 + per * 0.5 + h, 0);
+      c.lineTo(x0 + h, 0);
+      c.closePath();
+      c.fill();
+    }
+  } else if (g === "checker") {
+    // шахматка мигает: клетки меняются местами дважды за ролик
+    // клетки меняются, когда яркость в нуле — без резкого мигания
+    const cs = m / 4, x = u * K(3) * 2, ph = Math.floor(x) % 2, a = 0.7 * Math.sin(Math.PI * tvFr(x));
+    c.fillStyle = "rgba(255,255,255," + a + ")";
+    for (let y = 0; y * cs < h; y++) for (let x = 0; x * cs < w; x++) if ((x + y + ph) % 2 === 0) c.fillRect(x * cs, y * cs, cs, cs);
+  } else if (g === "orbs") {
+    // светящиеся шары плывут по замкнутым траекториям
+    dim(0.18);
+    c.globalCompositeOperation = "lighter";
+    for (let k = 0; k < 9; k++) {
+      const fx = 1 + k % 2, fy = 1 + (k >> 1) % 2, ph = k * 1.7;
+      const uo = tvFr(u * K(12)), x = w / 2 + w * 0.38 * Math.sin(TAU * uo * fx + ph), y = h / 2 + h * 0.36 * Math.sin(TAU * uo * fy + ph * 1.3), r = m * (0.08 + 0.04 * (k % 3));
+      const col = ["255,45,111", "20,224,122", "42,108,255"][k % 3], gr = c.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, "rgba(" + col + ",0.95)");
+      gr.addColorStop(1, "rgba(" + col + ",0)");
+      c.fillStyle = gr;
+      c.beginPath();
+      c.arc(x, y, r, 0, TAU);
+      c.fill();
+    }
+  } else if (g === "plasma") {
+    tvPlasma(c, w, h, tvFr(u * K(10)), o);
+  } else if (/^cab|^logocab(tz)?$|^tetris$|^domino$|^glitch$|^smile$|^snake$/.test(g)) {
+    if (!o.cabs || !o.cabs.length) o.cabs = tvFakeCabs(w, h);
+    tvCabPaint(c, w, h, u, o, N, i);
+  }
+  c.restore();
+}
+// ---- H.264 через WebCodecs → MP4
+// 3.0.92: зависание на 5-м кадре (WebView2 / аппаратный кодировщик Windows) — сторож вместо вечного ожидания,
+// перебор настроек кодировщика, запасной путь — MediaRecorder (MP4 H.264 в реальном времени)
+const TV_WAIT_MS = 10000;
+async function tvH264Try(cfg, w, h, W, H, fps, N, paint, prog) {
+  const frames = [], keys = new Set();
+  let avcC = null, err = null, lastOut = Date.now();
+  const enc = new VideoEncoder({ output: (ch, meta) => {
+    const b = new Uint8Array(ch.byteLength);
+    ch.copyTo(b);
+    if (ch.type === "key") keys.add(frames.length);
+    frames.push(b);
+    lastOut = Date.now();
+    const d = meta && meta.decoderConfig && meta.decoderConfig.description;
+    if (d && !avcC) avcC = d instanceof ArrayBuffer ? new Uint8Array(d.slice(0)) : new Uint8Array(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength));
+  }, error: (e) => {
+    err = e || new Error("ошибка кодировщика");
+  } });
+  const fail = (msg) => {
+    try {
+      enc.close();
+    } catch (e) {}
+    throw err || new Error(msg);
+  };
+  try {
+    enc.configure(cfg);
+  } catch (e) {
+    err = e;
+    fail("кодировщик не настроился");
+  }
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H;
+  const c = cv.getContext("2d");
+  for (let i = 0; i < N; i++) {
+    if (err) fail("ошибка кодировщика");
+    c.fillStyle = "#000";
+    c.fillRect(0, 0, W, H);
+    paint(c, i);
+    const vf = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+    try {
+      enc.encode(vf, { keyFrame: i % fps === 0 });
+    } catch (e) {
+      err = e;
+    }
+    vf.close();
+    // ждём, пока кодировщик разберёт очередь — но не вечно
+    const t0 = Date.now();
+    while (enc.encodeQueueSize > 3 && !err) {
+      if (Date.now() - Math.max(t0, lastOut) > TV_WAIT_MS) fail("кодировщик завис (нет кадров больше 10 с)");
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    if (prog) await prog(i);
+  }
+  if (err) fail("ошибка кодировщика");
+  let done = false;
+  const fl = enc.flush().then(() => done = true, (e) => {
+    err = e;
+    done = true;
+  });
+  const t1 = Date.now();
+  while (!done) {
+    if (Date.now() - Math.max(t1, lastOut) > TV_WAIT_MS) fail("кодировщик не отдал последние кадры");
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  await fl;
+  try {
+    enc.close();
+  } catch (e) {}
+  if (err) throw err;
+  if (frames.length < N) throw new Error("кодировщик отдал " + frames.length + " кадров из " + N);
+  if (!avcC) throw new Error("кодировщик не отдал параметры H.264");
+  return tvMuxer({ fourcc: "avc1", w: W, h: H, fps, frames, keys, avcC, name: "AVC Coding" });
+}
+// перепаковка записи MediaRecorder (MP4, обычно фрагментированный) в ровные fps: берём сжатые кадры H.264 как есть
+function tvRemuxMp4(buf, W, H, fps, N) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength), str = (o) => String.fromCharCode(buf[o + 4], buf[o + 5], buf[o + 6], buf[o + 7]);
+  const kids = (a, b) => {
+    const out = [];
+    for (let o = a; o + 8 <= b;) {
+      let sz = dv.getUint32(o), hd = 8;
+      if (sz === 1) {
+        sz = dv.getUint32(o + 8) * 4294967296 + dv.getUint32(o + 12);
+        hd = 16;
+      } else if (sz === 0) sz = b - o;
+      if (sz < 8 || o + sz > b) break;
+      out.push({ t: str(o), o, e: o + sz, d: o + hd });
+      o += sz;
+    }
+    return out;
+  };
+  const find = (list, path) => {
+    let cur = list;
+    let box = null;
+    for (const t of path) {
+      box = cur.find((x) => x.t === t);
+      if (!box) return null;
+      cur = kids(box.d + ({ stsd: 8, dref: 8 }[t] || 0), box.e);
+    }
+    return box;
+  };
+  const top = kids(0, buf.length), moov = top.find((x) => x.t === "moov");
+  if (!moov) return null;
+  const trak = kids(moov.d, moov.e).find((x) => x.t === "trak");
+  if (!trak) return null;
+  const stsd = find(kids(trak.d, trak.e), ["mdia", "minf", "stbl", "stsd"]);
+  if (!stsd) return null;
+  const ent = kids(stsd.d + 8, stsd.e)[0];
+  if (!ent || !/^avc[13]$/.test(ent.t)) return null;
+  const avcBox = kids(ent.d + 78, ent.e).find((x) => x.t === "avcC");
+  if (!avcBox) return null;
+  const avcC = buf.slice(avcBox.d, avcBox.e), frames = [];
+  // фрагменты: moof → traf → trun (размеры кадров), данные — в следующем mdat
+  for (let k = 0; k < top.length; k++) {
+    if (top[k].t !== "moof") continue;
+    const moof = top[k], traf = kids(moof.d, moof.e).find((x) => x.t === "traf");
+    if (!traf) continue;
+    const tk = kids(traf.d, traf.e), tfhd = tk.find((x) => x.t === "tfhd");
+    let defSize = 0;
+    if (tfhd) {
+      const fl = dv.getUint32(tfhd.d) & 0xFFFFFF;
+      let q = tfhd.d + 8;
+      if (fl & 1) q += 8;
+      if (fl & 2) q += 4;
+      if (fl & 8) q += 4;
+      if (fl & 0x10) defSize = dv.getUint32(q);
+    }
+    for (const trun of tk.filter((x) => x.t === "trun")) {
+      const fl = dv.getUint32(trun.d) & 0xFFFFFF, n = dv.getUint32(trun.d + 4);
+      let q = trun.d + 8, pos = moof.o;
+      if (fl & 1) {
+        pos = moof.o + dv.getInt32(q);
+        q += 4;
+      } else {
+        const md = top.slice(k + 1).find((x) => x.t === "mdat");
+        pos = md ? md.d : 0;
+      }
+      if (fl & 4) q += 4;
+      for (let j = 0; j < n; j++) {
+        if (fl & 0x100) q += 4;
+        let sz = defSize;
+        if (fl & 0x200) {
+          sz = dv.getUint32(q);
+          q += 4;
+        }
+        if (fl & 0x400) q += 4;
+        if (fl & 0x800) q += 4;
+        if (sz > 0 && pos + sz <= buf.length) frames.push(buf.slice(pos, pos + sz));
+        pos += sz;
+      }
+    }
+  }
+  if (!frames.length) {
+    // не фрагментированный (Safari): stsz + stco/co64 (один кадр на кусок не гарантирован — идём по stsc)
+    const stbl = find(kids(trak.d, trak.e), ["mdia", "minf", "stbl"]);
+    if (!stbl) return null;
+    const sb = kids(stbl.d, stbl.e), stsz = sb.find((x) => x.t === "stsz"), stco = sb.find((x) => x.t === "stco" || x.t === "co64"), stsc = sb.find((x) => x.t === "stsc");
+    if (!stsz || !stco || !stsc) return null;
+    const one = dv.getUint32(stsz.d + 4), cnt = dv.getUint32(stsz.d + 8), sizes = [];
+    for (let j = 0; j < cnt; j++) sizes.push(one || dv.getUint32(stsz.d + 12 + j * 4));
+    const nc = dv.getUint32(stco.d + 4), offs = [];
+    for (let j = 0; j < nc; j++) offs.push(stco.t === "co64" ? dv.getUint32(stco.d + 8 + j * 8) * 4294967296 + dv.getUint32(stco.d + 12 + j * 8) : dv.getUint32(stco.d + 8 + j * 4));
+    const ne = dv.getUint32(stsc.d + 4), runs = [];
+    for (let j = 0; j < ne; j++) runs.push([dv.getUint32(stsc.d + 8 + j * 12), dv.getUint32(stsc.d + 12 + j * 12)]);
+    let si = 0;
+    for (let ch = 0; ch < nc && si < cnt; ch++) {
+      let per = runs[0][1];
+      for (const [f, sp] of runs) if (ch + 1 >= f) per = sp;
+      let pos = offs[ch];
+      for (let j = 0; j < per && si < cnt; j++, si++) {
+        frames.push(buf.slice(pos, pos + sizes[si]));
+        pos += sizes[si];
+      }
+    }
+  }
+  if (!frames.length) return null;
+  if (N && frames.length > N) frames.length = N; // ровно столько кадров, сколько нарисовали
+  // ключевые кадры — по NAL IDR (тип 5) внутри кадра
+  const keys = new Set();
+  frames.forEach((f, j) => {
+    for (let o = 0; o + 5 <= f.length;) {
+      const len = (f[o] << 24 | f[o + 1] << 16 | f[o + 2] << 8 | f[o + 3]) >>> 0;
+      if ((f[o + 4] & 31) === 5) {
+        keys.add(j);
+        break;
+      }
+      if (!len) break;
+      o += 4 + len;
+    }
+  });
+  if (!keys.has(0)) return null;
+  return tvMuxer({ fourcc: "avc1", w: W, h: H, fps, frames, keys, avcC, name: "AVC Coding" });
+}
+// запасной путь: MediaRecorder пишет canvas в реальном времени (Edge / Chrome / Safari умеют MP4 H.264)
+async function tvH264Rec(w, h, W, H, fps, N, paint, prog) {
+  if (typeof MediaRecorder === "undefined") throw new Error("нет MediaRecorder");
+  const mt = ["video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1.4d0028", "video/mp4;codecs=avc1", "video/mp4"].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+  if (!mt) throw new Error("запись MP4 в этом браузере недоступна");
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H;
+  const c = cv.getContext("2d"), stream = cv.captureStream(0), track = stream.getVideoTracks()[0], chunks = [];
+  const rec = new MediaRecorder(stream, { mimeType: mt, videoBitsPerSecond: Math.round(Math.min(80e6, Math.max(4e6, W * H * fps * 0.12))) });
+  rec.ondataavailable = (e) => {
+    if (e.data && e.data.size) chunks.push(e.data);
+  };
+  const stopped = new Promise((r) => rec.onstop = r);
+  const draw = (i) => {
+    c.fillStyle = "#000";
+    c.fillRect(0, 0, W, H);
+    paint(c, i);
+  };
+  draw(0);
+  rec.start(1000);
+  const t0 = performance.now();
+  for (let i = 0; i < N; i++) {
+    draw(i);
+    if (track && track.requestFrame) track.requestFrame(); // ровно один кадр записи на каждый нарисованный
+    const due = t0 + (i + 1) * 1000 / fps;
+    await new Promise((r) => setTimeout(r, Math.max(0, due - performance.now())));
+    if (prog) await prog(i);
+  }
+  // запас: ещё два кадра последней картинки — MediaRecorder иногда теряет хвост; лишнее обрежем
+  for (let x = 0; x < 2; x++) {
+    if (track && track.requestFrame) track.requestFrame();
+    await new Promise((r) => setTimeout(r, 1000 / fps));
+  }
+  await new Promise((r) => setTimeout(r, 300));
+  rec.stop();
+  await stopped;
+  stream.getTracks().forEach((t) => t.stop());
+  const raw = new Uint8Array(await new Blob(chunks, { type: "video/mp4" }).arrayBuffer());
+  // ровные fps для медиасервера; не разобрали — отдаём запись как есть (она тоже играется)
+  let fixed = null;
+  try {
+    fixed = tvRemuxMp4(raw, W, H, fps, N);
+  } catch (e) {
+    fixed = null;
+  }
+  return fixed || raw;
+}
+async function tvH264(w, h, fps, N, paint, prog) {
+  const W = w + (w & 1), H = h + (h & 1), mbs = Math.ceil(W / 16) * Math.ceil(H / 16);
+  const lv = mbs <= 8192 ? "28" : mbs <= 22080 ? "32" : mbs <= 36864 ? "33" : "3C";
+  const br = Math.round(Math.min(80e6, Math.max(4e6, W * H * fps * 0.12)));
+  const errs = [];
+  if (typeof VideoEncoder !== "undefined") {
+    const tried = new Set();
+    outer: for (const hw of ["prefer-software", "no-preference", "prefer-hardware"]) for (const lat of ["quality", "realtime"]) for (const pr of ["6400", "4D00", "4200"]) for (const l of [lv, "33", "34", "3C"]) {
+      const cfg = { codec: "avc1." + pr + l, width: W, height: H, bitrate: br, framerate: fps, avc: { format: "avc" }, hardwareAcceleration: hw, latencyMode: lat };
+      let ok = false;
+      try {
+        ok = (await VideoEncoder.isConfigSupported(cfg)).supported;
+      } catch (e) {}
+      if (!ok) continue;
+      const sig = hw + lat + pr;
+      if (tried.has(sig)) continue; // уровень другой — тот же кодировщик; один раз на профиль
+      tried.add(sig);
+      try {
+        return await tvH264Try(cfg, w, h, W, H, fps, N, paint, prog);
+      } catch (e) {
+        errs.push(hw + "/" + lat + "/" + pr + ": " + (e && e.message || e));
+        if (errs.length >= 3) break outer; // три неудачи — дальше запись MediaRecorder
+      }
+      break;
+    }
+  } else errs.push("нет WebCodecs");
+  try {
+    return await tvH264Rec(w, h, W, H, fps, N, paint, prog);
+  } catch (e) {
+    errs.push("запись: " + (e && e.message || e));
+  }
+  throw new Error("H.264 не получилось: " + errs.join("; "));
+}
+// ---- DXV / HAP: кадр → DXT1 → упаковка → MOV
+async function tvDxtVideo(cd, w, h, fps, N, paint, prog) {
+  const cv = document.createElement("canvas");
+  cv.width = w;
+  cv.height = h;
+  const c = cv.getContext("2d", { willReadFrequently: true }), frames = [];
+  for (let i = 0; i < N; i++) {
+    paint(c, i);
+    const px = c.getImageData(0, 0, w, h).data;
+    frames.push(cd.k === "dxv" ? tvDxvFrame(tvDxt1(px, w, h, 16)) : tvHapFrame(tvDxt1(px, w, h, 4)));
+    if (prog) await prog(i);
+  }
+  return tvMuxer({ qt: true, fourcc: cd.four, w, h, fps, frames, name: cd.cn });
+}
+// ---- одно видео: фон (PNG маски), генерация, кодек ТЗ
+async function tvMakeOne(png, w, h, name, label, onFrame, cabs) {
+  const cfg = tvCfg(), cd = tvCodec(label);
+  if (!cd) throw new Error("для этого типа ТЗ тестовые видео не делаются");
+  const N = cfg.dur * cfg.fps, bg = png ? await createImageBitmap(new Blob([png], { type: "image/png" })) : null;
+  let logo = null;
+  if (cfg.gen === "logocab" || cfg.gen === "logocabtz") {
+    try {
+      logo = cfg.gen === "logocabtz" ? await tvAppLogoImg() : await tvLogoImg("i"); // только значок, без надписи
+    } catch (e) {
+      logo = null;
+    }
+  }
+  const o = { bg, gen: cfg.gen, fps: cfg.fps, name, codec: cd.name, logo, cabs: cabs || null };
+  const paint = (c, i) => tvPaint(c, w, h, i, N, o);
+  let last = 0;
+  const prog = async (i) => {
+    if (i - last >= 4 || i === N - 1) {
+      last = i;
+      if (onFrame) onFrame(i + 1, N);
+      await tick();
+    }
+  };
+  const data = cd.k === "h264" ? await tvH264(w, h, cfg.fps, N, paint, prog) : await tvDxtVideo(cd, w, h, cfg.fps, N, paint, prog);
+  if (bg && bg.close) bg.close();
+  return { data, ext: cd.ext };
+}
+// ---- все видео для архива ТЗ: [{name, data}] в папке test-video
+async function tvForTZ(pngs, folder, label) {
+  const out = [], list = pngs.filter((p) => !p.noFile && p.png);
+  let total = 0;
+  for (let n = 0; n < list.length; n++) {
+    const p = list[n], base = p.file.slice(folder.length).replace(/\.png$/i, "");
+    const r = await tvMakeOne(p.png, p.w, p.h, base, label, (k, N) => busy("Тестовое видео ".concat(n + 1, " из ").concat(list.length, " (").concat(p.w, "×").concat(p.h, "): кадр ").concat(k, " из ").concat(N, "…")), tvGeoCabs(p.geo));
+    total += r.data.length;
+    if (total > 3.6e9) throw new Error("тестовые видео выходят больше 3,6 ГБ — архив не соберётся; уменьшите длительность или кадры/с");
+    out.push({ name: "".concat(folder, "test-video/").concat(base, "_test.").concat(r.ext), data: r.data });
+  }
+  return out;
+}
+if (typeof module !== "undefined" && module.exports) module.exports = { tvDxt1, tvDxvFrame, tvSnappy, tvHapFrame, tvMuxer, tvPaint };

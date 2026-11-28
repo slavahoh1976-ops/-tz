@@ -35,7 +35,7 @@ function loadFieldState(d, raw) {
       used.add(it.uid);
       return true;
     });
-    return { id: typeof f.id === "string" && f.id ? f.id : newUid(), name: String(f.name || (k ? "Общее поле ".concat(k + 1) : "Общее поле")), items, title: { on: t.on == null ? true : !!t.on, x: Math.round(+t.x || 0), y: Math.round(+t.y || 0), size: clampI(t.size, INSC.length), meters: !!t.meters }, stack: !!f.stack, file: typeof f.file === "string" ? f.file : "" };
+    return { id: typeof f.id === "string" && f.id ? f.id : newUid(), name: String(f.name || (k ? "Общее поле ".concat(k + 1) : "Общее поле")), items, title: { on: t.on == null ? true : !!t.on, x: Math.round(+t.x || 0), y: Math.round(+t.y || 0), size: clampI(t.size, INSC.length), meters: !!t.meters, l1: t.l1 !== false, l2: t.l2 !== false, ...(normSty(t.sty) ? { sty: normSty(t.sty) } : {}), rot: Math.round((+t.rot || 0) * 100) / 100, ...(typeof t.color === "string" && /^#[0-9a-f]{6}$/i.test(t.color) ? { color: t.color.toUpperCase() } : {}) }, stack: !!f.stack, file: typeof f.file === "string" ? f.file : "", texts: ftNorm(f.texts) };
   });
   if (!project.fields.length) project.fields = [freshField(0)];
   project.fieldCur = clampI(d.fieldCur, project.fields.length);
@@ -78,6 +78,22 @@ function loadFieldState(d, raw) {
     return o;
   };
   project.tz = { fields: boolMap(tz.fields), masks: boolMap(tz.masks), overview: tz.overview == null ? true : !!tz.overview, projZip: tz.projZip !== false, svgMasks: tz.svgMasks === true, volMask: tz.volMask === true, volCom: tz.volCom !== false, vol3d: tz.vol3d !== false, volInfo: tz.volInfo !== false, adrMadrix: tz.adrMadrix === true, adrMadshow: tz.adrMadshow === true, adrTd: tz.adrTd === true, imgPer: Math.max(0, Math.min(3, pint(tz.imgPer, 0))), maskPer: Math.max(0, Math.min(10, pint(tz.maskPer, 0))), maskPerS: (() => { const o = {}, src = tz.maskPerS && typeof tz.maskPerS === "object" ? tz.maskPerS : {}; for (const kk of Object.keys(src)) { const v = pint(src[kk], 0); if (/^\d+$/.test(kk) && v >= 1 && v <= 10) o[kk] = v; } return o; })(), evenSize: tz.evenSize !== false, lab: (() => { const l = tz.lab && typeof tz.lab === "object" ? tz.lab : {}; return { res: l.res !== false, name: l.name !== false, phys: l.phys !== false, file: l.file === true }; })(), maskGrid: /^\d+x\d+$/.test(tz.maskGrid || "") ? tz.maskGrid : "", req: strMap(tz.req), notes: strMap(tz.notes), pos: posMap(tz.pos), mpos: mposMap(tz.mpos) };
+  // 3.0.80: сводка по экранам — включена, контроллер, вес и мощность типов кабинетов
+  {
+    const q = tz.sum && typeof tz.sum === "object" ? tz.sum : {}, ty = {};
+    if (q.types && typeof q.types === "object") for (const [k, v] of Object.entries(q.types)) {
+      if (!v || typeof v !== "object") continue;
+      const o = {};
+      for (const f of ["kg", "wmax", "wavg"]) if (+v[f] > 0) o[f] = +v[f];
+      if (Object.keys(o).length) ty[String(k).slice(0, 120)] = o;
+    }
+    project.tz.sum = { on: q.on === true, ctrl: typeof q.ctrl === "string" ? q.ctrl : "MCTRL4K", types: ty };
+  }
+  // 3.0.88: тестовые видео к ТЗ
+  {
+    const q = tz.tv && typeof tz.tv === "object" ? tz.tv : {};
+    project.tz.tv = { on: q.on === true, dur: [5, 10, 15, 20, 25, 30].indexOf(q.dur) >= 0 ? q.dur : 5, fps: q.fps === 50 ? 50 : 25, gen: typeof q.gen === "string" ? q.gen : "logocab" };
+  }
   // 2.0.114: порядок листов ТЗ и выбранный тип ТЗ — раньше при открытии сбрасывались
   if (Array.isArray(tz.order)) project.tz.order = tz.order.filter((k) => typeof k === "string" && /^[fmco]:/.test(k));
   // 3.0.9: первый лист Resolume, D3 и MP4 — два блока вместо десяти; правки старых блоков к ним не подходят — сбрасываем
@@ -177,7 +193,10 @@ function fieldTitleLines(f, rs, b, s) {
   const name = f.name || "Общее поле", si = clampI(f.title.size, INSC.length), ph = fieldPhys(rs, b);
   const size = si ? Math.max(6, Math.min(900, pfloat(INSC[si]))) : autoSize(b.w, b.h, name);
   const s1 = Math.max(10, size) * s, s2 = Math.max(8, size * 0.55) * s, s3 = Math.max(4, Math.max(8, size * 0.55) * 0.5) * s;
-  const lines = [["".concat(b.w, "×").concat(b.h), s1], [name, s2]];
+  // 3.0.77: строки основного текста — каждая со своей галочкой «показ», как у маски
+  const lines = [];
+  if (f.title.l1 !== false) lines.push(["".concat(b.w, "×").concat(b.h), s1]);
+  if (f.title.l2 !== false) lines.push([name, s2]);
   if (ph && f.title.meters) lines.push(["".concat(compactM(ph.w), "х").concat(compactM(ph.h), " м"), s3]);
   return lines;
 }
@@ -234,10 +253,11 @@ function paintField(ctx, f, s) {
   }
   if (f.title.on) {
     const [tx, ty] = fieldTitleCenter(f, b);
-    ctx.fillStyle = "#fff";
+    ctx.fillStyle = f.title.color || "#fff";
     ctx.textBaseline = "alphabetic";
-    drawBlock(ctx, fieldTitleLines(f, rs, b, s), TITLE_GAP * s, (tx - b.x) * s, (ty - b.y) * s, 0);
+    drawBlock(ctx, fieldTitleLines(f, rs, b, s), TITLE_GAP * s, (tx - b.x) * s, (ty - b.y) * s, +f.title.rot || 0, f.title.sty);
   }
+  ftDrawAll(ctx, f, b, s, 0, 0); // 3.0.75: тексты поля
 }
 async function renderFieldPNG(f, onBand) {
   const b = fieldBBox(fieldRects(f));
@@ -259,7 +279,7 @@ function thumb(r) {
 }
 const FX = (x) => FV.ox + x * FV.s, FY = (y) => FV.oy + y * FV.s;
 function fieldTitleFrame(f, rs, b) {
-  const bs = blockSize(fieldTitleLines(f, rs, b, FV.s), TITLE_GAP * FV.s), [cx, cy] = fieldTitleCenter(f, b);
+  const bs = withSty(f.title.sty, () => blockSize(fieldTitleLines(f, rs, b, FV.s), TITLE_GAP * FV.s)), [cx, cy] = fieldTitleCenter(f, b);
   return { cx: FX(cx), cy: FY(cy), w: bs.w, h: bs.h };
 }
 function fitField() {
@@ -331,10 +351,10 @@ function drawField() {
   }
   if (f.title.on) {
     const [tx, ty] = fieldTitleCenter(f, b);
-    c.fillStyle = "#fff";
+    c.fillStyle = f.title.color || "#fff";
     c.textBaseline = "alphabetic";
-    drawBlock(c, fieldTitleLines(f, rs, b, FV.s), TITLE_GAP * FV.s, FX(tx), FY(ty), 0);
-    if (fld.titleHover || fld.drag && fld.drag.kind === "title") {
+    drawBlock(c, fieldTitleLines(f, rs, b, FV.s), TITLE_GAP * FV.s, FX(tx), FY(ty), +f.title.rot || 0, f.title.sty);
+    if (fld.titleHover || fld.tmode === 0 || fld.drag && fld.drag.kind === "title") {
       const fr = fieldTitleFrame(f, rs, b);
       c.strokeStyle = "#ffdb0d";
       c.lineWidth = 1.5;
@@ -343,6 +363,9 @@ function drawField() {
       c.setLineDash([]);
     }
   }
+  // 3.0.75: тексты поля и рамка выбранного
+  ftDrawAll(c, f, b, FV.s, FX(b.x), FY(b.y));
+  ftDrawSel(c, f, b);
   c.font = "600 12px ".concat(FONT);
   c.textBaseline = "top";
   for (const r of order) {
@@ -524,7 +547,10 @@ pv.addEventListener("pointerdown", (e) => {
     return;
   }
   if (fld.pointers.size > 2) return;
+  if (ftDown(p, e)) return; // 3.0.75: текст поля
   if (titleHit(p)) {
+    ftSetMode(0); // 3.0.77: щелчок по надписи поля — «Основной текст» в панели «Текст»
+    refreshFieldPanel();
     const t = CF().title;
     fld.drag = { kind: "title", sx: p[0], sy: p[1], x0: t.x, y0: t.y };
     requestDraw();
@@ -535,6 +561,10 @@ pv.addEventListener("pointerdown", (e) => {
     fld.drag = { kind: "rot", uid: rh.uid, cx: rh.x + rh.w / 2, cy: rh.y + rh.h / 2, w0: rh.w0, h0: rh.h0 };
     requestDraw();
     return;
+  }
+  if (fld.tmode !== -1) {
+    ftSetMode(-1);
+    refreshFieldPanel();
   }
   const hit = fieldHit(p);
   if (hit) {
@@ -563,6 +593,7 @@ pv.addEventListener("pointermove", (e) => {
     return;
   }
   const g = fld.drag;
+  if (g && g.kind && g.kind.indexOf("ft") === 0) return ftMove(g, p, e);
   if (!g) {
     const th = titleHit(p);
     if (th !== !!fld.titleHover) {
@@ -689,6 +720,7 @@ pv.addEventListener("dblclick", (e) => {
     return;
   }
   if (ui.page !== "field") return;
+  if (ftDbl(local(e))) return; // 3.0.75: двойное нажатие по тексту поля — правка
   const hit = fieldHit(local(e));
   if (!hit) return;
   project.cur = hit.i;
@@ -827,6 +859,7 @@ function refreshFieldPanel() {
   $("fTitleSize").value = clampI(f.title.size, INSC.length);
   $("fDelete").disabled = project.fields.length <= 1;
   updateFieldInfo();
+  ftSync();
 }
 function updateFieldInfo() {
   if (ui.page !== "field") return;

@@ -20,9 +20,9 @@ function normOut(o, k) {
     src: typeof s.src === "string" ? s.src : "",
     ix: Math.round(+s.ix || 0), iy: Math.round(+s.iy || 0), iw: Math.max(1, Math.round(+s.iw || 1)), ih: Math.max(1, Math.round(+s.ih || 1)),
     ox: Math.round(+s.ox || 0), oy: Math.round(+s.oy || 0), ow: Math.max(0, Math.min(65536, Math.round(+s.ow || 0))), oh: Math.max(0, Math.min(65536, Math.round(+s.oh || 0))),
-    keep: s.keep !== false, grp: s.grp ? String(s.grp) : "", rot: [0, 90, 180, 270].includes(+s.rot) ? +s.rot : 0, ra: isFinite(+s.ra) ? Math.max(-180, Math.min(180, Math.round(+s.ra * 100) / 100)) : 0, fh: !!s.fh, fv: !!s.fv, on: s.on !== false
+    keep: s.keep !== false, ikeep: !!s.ikeep, grp: s.grp ? String(s.grp) : "", rot: [0, 90, 180, 270].includes(+s.rot) ? +s.rot : 0, ra: isFinite(+s.ra) ? Math.max(-180, Math.min(180, Math.round(+s.ra * 100) / 100)) : 0, fh: !!s.fh, fv: !!s.fv, on: s.on !== false
   }, s));
-  return keepRest({ id: typeof q.id === "string" && q.id ? q.id : d.id, name: typeof q.name === "string" && q.name ? q.name.slice(0, 60) : d.name, src: typeof q.src === "string" ? q.src : "", screens, scr: ids.has(q.scr) ? q.scr : screens[0].id, slices, labels: q.labels !== false, view: ["in", "out", "both"].includes(q.view) ? q.view : "both" }, q);
+  return keepRest({ id: typeof q.id === "string" && q.id ? q.id : d.id, name: typeof q.name === "string" && q.name ? q.name.slice(0, 60) : d.name, src: typeof q.src === "string" ? q.src : "", screens, scr: ids.has(q.scr) ? q.scr : screens[0].id, slices, labels: q.labels !== false, posLbl: q.posLbl !== false, resLbl: q.resLbl !== false, view: ["in", "out", "both"].includes(q.view) ? q.view : "both" }, q);
 }
 const OC = () => project.outs[Math.max(0, Math.min(project.outs.length - 1, project.outCur || 0))];
 const outScr = (o) => o.screens.find((s) => s.id === o.scr) || o.screens[0];
@@ -366,6 +366,7 @@ function paintSlice(ctx, srcC, sl, k) {
   } else ctx.drawImage(srcC.cv, sl.ix * s, sl.iy * s, sl.iw * s, sl.ih * s, -dw * k / 2, -dh * k / 2, dw * k, dh * k);
   ctx.restore();
 }
+const outLblMode = (o) => o.labels ? true : o.posLbl !== false ? "pos" : false;
 function paintOutScreen(ctx, o, scr, k, srcC, labels) {
   ctx.save();
   ctx.beginPath();
@@ -378,21 +379,32 @@ function paintOutScreen(ctx, o, scr, k, srcC, labels) {
     const sc = typeof srcC === "function" ? srcC(sliceSrc(o, sl)) : srcC;
     if (sc) paintSlice(ctx, sc, sl, k);
   }
+  // labels: true — рамки и названия (+ положение, если включено), "pos" — только положение, false — ничего
+  const posOn = !!labels && o.posLbl !== false;
   if (labels) {
     const fs = Math.max(9, Math.min(48, scr.h * 0.018)) * k;
     for (const sl of list) {
       const [ow, oh] = sliceOutWH(sl);
       ctx.save();
+      let h1 = 0;
+      if (labels === true) {
       ctx.strokeStyle = "rgba(255,213,74,0.95)";
       ctx.lineWidth = Math.max(1, 2 * k);
       ctx.strokeRect(sl.ox * k + ctx.lineWidth / 2, sl.oy * k + ctx.lineWidth / 2, ow * k - ctx.lineWidth, oh * k - ctx.lineWidth);
       const t = "".concat(sl.name, "  ").concat(sl.iw, "×").concat(sl.ih).concat(sliceScaled(sl) ? " → " + ow + "×" + oh : "").concat(sl.rot ? "  ↻" + angS(sl.rot) + "°" : "").concat(+sl.ra ? "  ∠" + angS(sl.ra) + "°" : "").concat(sl.fh ? " ⇋" : "").concat(sl.fv ? " ⇵" : "");
-      pill(ctx, t, sl.ox * k + fs * 0.4, sl.oy * k + fs * 0.4, fs, "left", "rgba(0,0,0,0.75)", "#FFD54A", ow * k - fs * 0.8);
+      h1 = pill(ctx, t, sl.ox * k + fs * 0.4, sl.oy * k + fs * 0.4, fs, "left", "rgba(0,0,0,0.75)", "#FFD54A", ow * k - fs * 0.8) + fs * 0.25;
+      }
+      // 3.0.75: «Положение слайсов» — где слайс на поле (маске, нарезке) и где на выходе; другим цветом
+      if (posOn) {
+        const sk = sliceSrc(o, sl), wh = sk.indexOf("f:") === 0 ? "поле" : sk.indexOf("c:") === 0 ? "нарезка" : "маска";
+        const t2 = "".concat(wh, " X ").concat(sl.ix, " Y ").concat(sl.iy, "  →  выход X ").concat(sl.ox, " Y ").concat(sl.oy);
+        pill(ctx, t2, sl.ox * k + fs * 0.4, sl.oy * k + fs * 0.4 + h1, fs, "left", "rgba(0,0,0,0.75)", "#5CE1FF", ow * k - fs * 0.8);
+      }
       ctx.restore();
     }
   }  ctx.restore();
 }
 async function renderOutPNG(o, scr, onBand) {
   const srcOf = outSrcFactory(32e3);
-  return renderBands(scr.w, scr.h, (ctx) => paintOutScreen(ctx, o, scr, 1, srcOf, o.labels), onBand);
+  return renderBands(scr.w, scr.h, (ctx) => paintOutScreen(ctx, o, scr, 1, srcOf, outLblMode(o)), onBand);
 }

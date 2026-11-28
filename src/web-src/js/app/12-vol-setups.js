@@ -239,7 +239,7 @@ async function exportTZ(label) {
       await tick();
       const r = it.kind === "out" ? await renderOutPNG(it.m, it.scr) : it.kind === "cut" ? await renderCutPNG(it.c) : it.kind === "cutsrc" ? await renderBands(it.w, it.h, (ctx) => paintCutSrc(ctx, it.c, 1)) : it.kind === "field" ? await renderFieldPNG(it.f) : it.kind === "volcom" || it.kind === "vol3d" ? await renderBands(it.w, it.h, (ctx) => volItemPaint(ctx, it)) : await renderPNG(it.st);
       const base = it.kind === "out" ? outFileName(it.m, it.scr).replace(/\.png$/, "") : it.kind === "cut" ? cutFileBase(it.c) : it.kind === "cutsrc" ? cutFileBase(it.c) + "-source" : it.kind === "field" ? fieldFileBase(it.f) : it.kind === "volcom" || it.kind === "vol3d" ? "".concat(safeFile(it.st.name || "volumetric", "volumetric"), it.kind === "volcom" ? it.com ? "-wiring-top" : "-bottom-view" : "-3D") : maskFileBase(it.st);
-      pngs.push({ ...r, w: r.w || it.w, h: r.h || it.h, file: "".concat(folder).concat(uniq(base), ".png"), label: it.label, key: it.key, info: it.info, noFile: it.kind === "cutsrc" });
+      pngs.push({ ...r, w: r.w || it.w, h: r.h || it.h, file: "".concat(folder).concat(uniq(base), ".png"), label: it.label, key: it.key, info: it.info, noFile: it.kind === "cutsrc", geo: it.kind === "out" ? { kind: "out", m: it.m, scr: it.scr } : it.kind === "field" ? { kind: "field", f: it.f } : ["cut", "cutsrc", "volcom", "vol3d"].indexOf(it.kind) < 0 ? { kind: "mask", st: it.st } : null });
     }
     // 3.0.4: в документ — уменьшенные копии больших картинок (иначе часть iPhone показывает лист мешаниной)
     busy("Подготовка картинок для PPTX и PDF…");
@@ -256,6 +256,8 @@ async function exportTZ(label) {
     busy("Упаковка ZIP…");
     await tick();
     const files = [{ name: "".concat(folder).concat(project_, "_ТЗ_").concat(tag).concat(verSfx(), ".pptx"), data: pptBytes }, { name: "".concat(folder).concat(project_, "_ТЗ_").concat(tag).concat(verSfx(), ".pdf"), data: pdfBytes }, ...pngs.filter((p) => !p.noFile).map((p) => ({ name: p.file, data: p.png }))];
+    // 3.0.80: сводка по экранам — таблица CSV (Excel)
+    if (!/^Vol/.test(label) && typeof sumCfg === "function" && sumCfg().on === true) files.push({ name: "".concat(folder).concat(project_, "_summary").concat(verSfx(), ".csv"), data: new TextEncoder().encode(sumCsv(sumData())) });
     // 3.0.39: папка SVG — маски и поля вектором (галочка «SVG-маски в архив», по умолчанию выключена; не для волюметрика)
     if (project.tz.svgMasks === true && !/^Vol/.test(label)) {
       const sv = pngs.filter((p) => !p.noFile && p.vec);
@@ -264,6 +266,16 @@ async function exportTZ(label) {
         await tick();
         const svg = svgVecRecord(sv[n].vec);
         if (svg) files.push({ name: sv[n].file.replace(folder, folder + "SVG/").replace(/\.png$/, ".svg"), data: enc.encode(svg) });
+      }
+      busy("Упаковка ZIP…");
+      await tick();
+    }
+    // 3.0.88: тестовые видео (галочка в «Формировании ТЗ») — кодек и разрешение как в ТЗ, папка test-video
+    if (typeof tvCfg === "function" && tvCfg().on === true && tvCodec(label)) {
+      try {
+        files.push(...await tvForTZ(pngs, folder, label));
+      } catch (e) {
+        status("Тестовые видео не сделаны: " + (e && e.message || e) + ". ТЗ собирается без них.", true);
       }
       busy("Упаковка ZIP…");
       await tick();

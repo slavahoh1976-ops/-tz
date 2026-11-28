@@ -18,7 +18,20 @@ window.addEventListener("resize", () => {
 $("fbFont").innerHTML = TX_FONTS.map(([v, n]) => '<option value="'.concat(xmlEsc(v), '"').concat(v ? ' style="font-family:'.concat(xmlEsc(v), '"') : "", ">").concat(xmlEsc(n), "</option>")).join("");
 $("fbSize").innerHTML = $("txSize").innerHTML;
 // ---- текст: цели — выбранные доп. тексты или основной текст
+// 3.0.81: на «Общем поле» та же строка правит текст поля (выбранный доп. текст или надпись поля)
+const fbFieldText = () => document.documentElement.dataset.page === "field" && typeof fld !== "undefined" && fld.tmode >= 0;
 function fbTargets() {
+  if (fbFieldText()) {
+    const f = CF(), t = fld.tmode > 0 ? (f.texts || [])[fld.tsel] : null;
+    if (t) return [{ get: () => t.sty, set: (v) => {
+      if (v) t.sty = v;
+      else delete t.sty;
+    }, extra: true }];
+    return [{ get: () => f.title.sty, set: (v) => {
+      if (v) f.title.sty = v;
+      else delete f.title.sty;
+    }, extra: false }];
+  }
   const st = S();
   if (txExtra()) return selExtras().map((i) => ({ get: () => st.extraLabels[i].sty, set: (v) => {
     if (v) st.extraLabels[i].sty = v;
@@ -28,6 +41,13 @@ function fbTargets() {
 }
 function fbSet(patch) {
   for (const t of fbTargets()) t.set(normSty({ ...t.get() || {}, ...patch }));
+  if (fbFieldText()) {
+    fieldChanged(false);
+    scheduleHistory();
+    ftSync();
+    fbSync();
+    return;
+  }
   changed();
   fbSync();
 }
@@ -51,16 +71,17 @@ $("fbOc").oninput = (e) => {
   fbSet({ oc: e.target.value, ow: cur.ow || 4 });
 };
 $("fbOp").onchange = (e) => fbSet({ op: +e.target.value });
+// на поле — те же кнопки раздела «Текст» поля (ft…), на маске — маски (tx…)
+const fbT = (id) => fbFieldText() ? "ft" + id.slice(2) : id;
 $("fbSize").onchange = (e) => {
-  fbFire("txSize", e.target.value, "change");
+  fbFire(fbT("txSize"), e.target.value, "change");
   fbSync();
 };
-$("fbSzMinus").onclick = fbClick("txMinus");
-$("fbSzPlus").onclick = fbClick("txPlus");
-$("fbColor").oninput = (e) => fbFire("txColor", e.target.value, "input");
-$("fbRotCCW").onclick = fbClick("txRotCCW");
-$("fbRotCW").onclick = fbClick("txRotCW");
-$("fbRot0").onclick = fbClick("txRot0");
+for (const [b, id] of [["fbSzMinus", "txMinus"], ["fbSzPlus", "txPlus"], ["fbRotCCW", "txRotCCW"], ["fbRotCW", "txRotCW"], ["fbRot0", "txRot0"]]) $(b).onclick = () => {
+  $(fbT(id)).click();
+  fbSync();
+};
+$("fbColor").oninput = (e) => fbFire(fbT("txColor"), e.target.value, "input");
 // ---- фигура
 // линия: нет / сплошная / пунктир (3.0.21)
 $("fbLine").onchange = (e) => {
@@ -271,7 +292,8 @@ function fbSync() {
   if (!document.documentElement.classList.contains("pc")) return;
   if (document.documentElement.dataset.page === "field") return fbSyncField();
   if (document.documentElement.dataset.page === "tz") return fbSyncTz();
-  for (const id of ["fbT", "fbTT", "fbTI"]) $(id).hidden = true;
+  if (document.documentElement.dataset.page === "out") return fbSyncOut();
+  for (const id of ["fbT", "fbTT", "fbTI", "fbO", "fbOS"]) $(id).hidden = true;
   if (document.documentElement.dataset.page !== "mask") return;
   for (const id of ["fbF", "fbFM"]) $(id).hidden = true;
   const st = S();
@@ -571,7 +593,28 @@ function fbPickMirror(id) {
   setVal(a, b.value);
 }
 function fbSyncField() {
-  for (const id of ["fbNone", "fbText", "fbShape", "fbCab", "fbT", "fbTT", "fbTI"]) $(id).hidden = true;
+  for (const id of ["fbNone", "fbText", "fbShape", "fbCab", "fbT", "fbTT", "fbTI", "fbO", "fbOS"]) $(id).hidden = true;
+  // 3.0.81: выбран текст поля — строка «Текст», как у маски
+  if (fbFieldText()) {
+    $("fbF").hidden = $("fbFM").hidden = true;
+    $("fbText").hidden = false;
+    const t = fbTargets(), sty = t[0].get() || {};
+    setTxt($("fbWho"), t[0].extra ? "Доп. текст ".concat(fld.tsel + 1) : "Основной текст поля");
+    setVal($("fbFont"), sty.font || "");
+    $("fbBold").setAttribute("aria-pressed", String(!!sty.b));
+    $("fbItal").setAttribute("aria-pressed", String(!!sty.i));
+    setVal($("fbSize"), $("ftSize").value);
+    setVal($("fbColor"), $("ftColor").value);
+    const al = sty.al || "c";
+    document.querySelectorAll("#fbAlign button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.al === al)));
+    $("fbAlign").hidden = false;
+    document.querySelector(".fb-alsep").hidden = false;
+    setTxt($("fbRotVal"), $("ftRotVal").textContent);
+    fbOpt($("fbOw"), sty.ow || 0);
+    setVal($("fbOc"), (sty.oc || "#000000").toLowerCase());
+    fbOpt($("fbOp"), sty.op || 100);
+    return;
+  }
   const f = CF(), sel = fld.sel && f.items.find((it) => it.uid === fld.sel);
   $("fbF").hidden = !!sel;
   $("fbFM").hidden = !sel;
@@ -646,7 +689,7 @@ for (const [id, src] of [["fbTGrid", "tMaskGrid"], ["fbTImgPer", "tImgPer"]]) $(
   fbSync();
 };
 function fbSyncTz() {
-  for (const id of ["fbNone", "fbText", "fbShape", "fbCab", "fbF", "fbFM"]) $(id).hidden = true;
+  for (const id of ["fbNone", "fbText", "fbShape", "fbCab", "fbF", "fbFM", "fbO", "fbOS"]) $(id).hidden = true;
   const pick = ui.tzPick || "", txt = ui.tzEdit ? ui.tzEdit.pk : fbTzText;
   // что изменилось последним — то и показываем
   if (pick && pick !== fbTzPrev.pick) fbTzCtx = "item";
@@ -696,3 +739,81 @@ function fbSyncTz() {
 }
 // выбор строки в списке ТЗ не перерисовывает лист — обновляем панель сами
 $("tList").addEventListener("click", () => setTimeout(fbQueue, 0));
+
+// ---- 3.0.87: мэппинг — общая строка и строка выбранного слайса (зеркало панели слева)
+function fbSyncOut() {
+  for (const id of ["fbNone", "fbText", "fbShape", "fbCab", "fbF", "fbFM", "fbT", "fbTT", "fbTI"]) $(id).hidden = true;
+  const o = OC();
+  $("fbO").hidden = false;
+  if ($("fbOSel").innerHTML !== $("oSel").innerHTML) $("fbOSel").innerHTML = $("oSel").innerHTML;
+  setVal($("fbOSel"), $("oSel").value);
+  const live = !!o;
+  for (const id of ["fbOScr", "fbOScrAdd", "fbOScrDel", "fbOAddSl", "fbOSmart", "fbOPack", "fbOMag", "fbOPNG", "fbOXml"]) $(id).disabled = !live;
+  document.querySelectorAll("#fbOView button").forEach((b) => {
+    b.disabled = !live;
+    b.setAttribute("aria-pressed", String(!!o && b.dataset.v === o.view));
+  });
+  const s = live ? curSlice() : null;
+  $("fbOS").hidden = !s;
+  if (!live) return;
+  const html = o.screens.map((q, i) => '<option value="' + xmlEsc(q.id) + '">' + (i + 1) + ". " + xmlEsc(q.name || "Output") + "</option>").join("");
+  if ($("fbOScr").dataset.h !== html) {
+    $("fbOScr").innerHTML = html;
+    $("fbOScr").dataset.h = html;
+  }
+  setVal($("fbOScr"), o.scr);
+  const sc = o.screens.find((q) => q.id === o.scr);
+  setTxt($("fbOScrWH"), sc ? sc.w + "×" + sc.h : "");
+  $("fbOScrDel").disabled = $("oScrDel").disabled || o.screens.length <= 1;
+  $("fbOMag").setAttribute("aria-pressed", String(!!$("oMagOn").checked));
+  if (!s) return;
+  const n = outSelIds(o).size;
+  setTxt($("fbOSWho"), n > 1 ? "Слайсов: " + n : s.name || "Слайс");
+  for (const [id, src] of FB_O_NUM) if (document.activeElement !== $(id)) $(id).value = $(src).value;
+  $("fbOIKeep").setAttribute("aria-pressed", String(!!$("oSlIKeep").checked));
+  $("fbOKeep").setAttribute("aria-pressed", String(!!$("oSlKeep").checked));
+  $("fbO11").disabled = $("oSl11").disabled;
+  document.querySelectorAll("#fbORot button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.r === (s.rot || 0))));
+  $("fbOFH").setAttribute("aria-pressed", String(!!s.fh));
+  $("fbOFV").setAttribute("aria-pressed", String(!!s.fv));
+  $("fbOOn").setAttribute("aria-pressed", String(s.on !== false));
+}
+const FB_O_NUM = [["fbOIW", "oSl_iw"], ["fbOIH", "oSl_ih"], ["fbOOW", "oSl_ow"], ["fbOOH", "oSl_oh"]];
+for (const [id, src] of FB_O_NUM) $(id).addEventListener("change", (e) => {
+  fbFire(src, e.target.value, "change");
+  fbSync();
+});
+for (const [id, src] of [["fbOAdd", "oAdd"], ["fbOScrAdd", "oScrAdd"], ["fbOScrDel", "oScrDel"], ["fbOAddSl", "oAddSlice"], ["fbOSmart", "oMapSmart"], ["fbOPack", "oPack"], ["fbOPNG", "oPNG"], ["fbOXml", "oResolume"], ["fbO11", "oSl11"], ["fbOFH", "oSlFH"], ["fbOFV", "oSlFV"], ["fbODup", "oSlDup"], ["fbOSplit", "oSlSplit"], ["fbODel", "oSlDel"]]) $(id).onclick = fbClick(src);
+for (const [id, src] of [["fbOIKeep", "oSlIKeep"], ["fbOKeep", "oSlKeep"], ["fbOMag", "oMagOn"]]) $(id).onclick = () => {
+  fbFire(src, !$(src).checked, "change");
+  fbSync();
+};
+$("fbOSel").onchange = (e) => {
+  fbFire("oSel", e.target.value, "change");
+  fbSync();
+};
+$("fbOScr").onchange = (e) => {
+  const o = OC();
+  if (!o) return;
+  o.scr = e.target.value;
+  refreshOutPanel();
+  requestDraw();
+};
+document.querySelectorAll("#fbOView button").forEach((b) => b.onclick = () => {
+  const src = document.querySelector('#oView button[data-v="' + b.dataset.v + '"]');
+  if (src) src.click();
+  fbSync();
+});
+document.querySelectorAll("#fbORot button").forEach((b) => b.onclick = () => {
+  const src = document.querySelector('#oSlRot button[data-r="' + b.dataset.r + '"]');
+  if (src) src.click();
+  fbSync();
+});
+$("fbOOn").onclick = () => {
+  const o = OC(), s = curSlice();
+  if (!o || !s) return;
+  const L2 = outSelIds(o).size > 1 ? outSelList(o) : [s], on = !L2.every((q) => q.on !== false);
+  for (const q of L2) q.on = on;
+  outChanged(false);
+  fbSync();
+};

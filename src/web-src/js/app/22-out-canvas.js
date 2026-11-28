@@ -85,7 +85,14 @@ function drawOutPane(c, o, P, srcOf) {
       c.lineWidth = sel ? 2.5 : 1.2;
       c.strokeRect(s.ix * P.k + 0.5, s.iy * P.k + 0.5, s.iw * P.k - 1, s.ih * P.k - 1);
       c.restore();
-      if (s.iw * P.k > 40) pill(c, "".concat(s.name, " → ").concat(o.screens[scrI] ? o.screens[scrI].name : "?"), s.ix * P.k + 4, s.iy * P.k + 4, 11, "left", "rgba(0,0,0,0.7)", s.on ? "#fff" : "#888", s.iw * P.k - 8);
+      if (s.iw * P.k > 40) {
+        const ph = pill(c, "".concat(s.name, " → ").concat(o.screens[scrI] ? o.screens[scrI].name : "?"), s.ix * P.k + 4, s.iy * P.k + 4, 11, "left", "rgba(0,0,0,0.7)", s.on ? "#fff" : "#888", s.iw * P.k - 8);
+        // 3.0.79: разрешение слайса на входе — жёлтым (галочка «разрешение слайсов на входе», по умолчанию вкл.)
+        let py = s.iy * P.k + 4 + ph + 2;
+        if (o.resLbl !== false && s.ih * P.k > py - s.iy * P.k + ph + 4) py += pill(c, "".concat(s.iw, "×").concat(s.ih), s.ix * P.k + 4, py, 11, "left", "rgba(0,0,0,0.7)", s.on ? "#FFD54A" : "#888", s.iw * P.k - 8) + 2;
+        // 3.0.75: положение слайса на поле — голубым
+        if (o.posLbl !== false && s.ih * P.k > py - s.iy * P.k + ph + 4) pill(c, "X ".concat(s.ix, " Y ").concat(s.iy), s.ix * P.k + 4, py, 11, "left", "rgba(0,0,0,0.7)", s.on ? "#5CE1FF" : "#888", s.iw * P.k - 8);
+      }
       if (sel) {
         c.fillStyle = "#19C5B5";
         for (const [hx, hy] of [[s.ix, s.iy], [s.ix + s.iw, s.iy], [s.ix, s.iy + s.ih], [s.ix + s.iw, s.iy + s.ih]]) c.fillRect(hx * P.k - 5, hy * P.k - 5, 10, 10);
@@ -422,7 +429,28 @@ function outPointer(e, type) {
       ui_out.V.y = d.y0 + py - d.py;
     } else if (d.kind === "new") d.snap = outInRect(o, d.x0, d.y0, x, y, e, P, null);
     else if (d.kind === "resize") {
-      const r = outInRect(o, d.ax, d.ay, x, y, e, P, d.s);
+      // 3.0.74: галочка «Пропорции» у входа — угол тянется с сохранением пропорций (Shift — свободно)
+      const kp = d.s.ikeep && !e.shiftKey && d.ar > 0;
+      let tx = x, ty = y;
+      if (kp) {
+        let w = Math.abs(x - d.ax), h = Math.abs(y - d.ay);
+        if (w / Math.max(1e-6, h) > d.ar) h = w / d.ar;
+        else w = h * d.ar;
+        tx = d.ax + (x < d.ax ? -w : w);
+        ty = d.ay + (y < d.ay ? -h : h);
+      }
+      const r = outInRect(o, d.ax, d.ay, tx, ty, e, P, d.s);
+      if (r && kp) {
+        // после прилипания к кабинетам — точная пропорция по стороне, которая тянется сильнее
+        const byW = Math.abs(tx - d.ax) / Math.max(1e-6, Math.abs(ty - d.ay)) >= d.ar;
+        if (byW) {
+          r.h = Math.max(1, Math.round(r.w / d.ar));
+          r.y = ty < d.ay ? Math.round(d.ay) - r.h : Math.round(d.ay);
+        } else {
+          r.w = Math.max(1, Math.round(r.h * d.ar));
+          r.x = tx < d.ax ? Math.round(d.ax) - r.w : Math.round(d.ax);
+        }
+      }
       if (r) Object.assign(d.s, { ix: r.x, iy: r.y, iw: r.w, ih: r.h });
       syncOutSel();
     } else if (d.kind === "oresize") {

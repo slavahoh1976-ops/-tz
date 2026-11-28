@@ -131,6 +131,17 @@ if (QS.get("diag")) {
   window.addEventListener("error", (e) => lg("ERR " + e.message));
 }
 // Ручки выбранной фигуры (в пикселях холста, с учётом поворота)
+let SHAPE_SIDE = null;
+function shapeSideOn() {
+  if (SHAPE_SIDE == null) {
+    try {
+      SHAPE_SIDE = localStorage.getItem("ledmask.shapeSide") !== "0"; // по умолчанию включено
+    } catch (e) {
+      SHAPE_SIDE = true;
+    }
+  }
+  return SHAPE_SIDE;
+}
 function shapeHandles(c, cx, cy, s) {
   const rx = c.w / 2 * s, ry = c.h / 2 * s, P = (lx, ly) => {
     const [X, Y] = rotPt(c, lx, ly);
@@ -142,7 +153,12 @@ function shapeHandles(c, cx, cy, s) {
     const rr = (shapeR(c) || 0) * s;
     out.push({ k: "rad", p: P(rx - Math.max(rr, 10), c.t === "round" ? -ry : ry + 18) });
   }
-  out.push({ k: "size", m: "wh", p: P(rx, ry) }, { k: "size", m: "w", p: P(rx, 0) }, { k: "size", m: "h", p: P(0, ry) });
+  // 3.0.75: «Тянуть в сторону ручки» — 8 ручек (углы и стороны), противоположный край стоит на месте
+  if (shapeSideOn()) {
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) out.push({ k: "size", m: "wh", sx, sy, p: P(sx * rx, sy * ry) });
+    for (const sx of [-1, 1]) out.push({ k: "size", m: "w", sx, sy: 0, p: P(sx * rx, 0) });
+    for (const sy of [-1, 1]) out.push({ k: "size", m: "h", sx: 0, sy, p: P(0, sy * ry) });
+  } else out.push({ k: "size", m: "wh", p: P(rx, ry) }, { k: "size", m: "w", p: P(rx, 0) }, { k: "size", m: "h", p: P(0, ry) });
   return out;
 }
 // Точки своей фигуры: A — узел, I/O — ручки выбранного узла
@@ -421,6 +437,12 @@ function trapLocal(c, rx, ry) {
   return [sk > 0 ? -tw + off : tw + off, c.flip ? ry : -ry];
 }
 function mmPerPx(st) {
+  // 3.0.75: не LED (проекция, ТВ, pixel drop, кольцо…) — сантиметры по физическому размеру самой маски:
+  // проекция 4×4 м — фигура 4×4 м ровно во всю проекцию (раньше считалось по кабинету LED, которого тут нет)
+  if (st.kind && st.kind !== "led") {
+    const [pw, ph, ok] = physM(st), [W, H] = dims(st);
+    if (ok && pw > 0 && ph > 0 && W > 0 && H > 0) return [pw * 1e3 / W, ph * 1e3 / H];
+  }
   const [w, h] = typeMM(st);
   return [w / Math.max(1, st.cabWpx), h / Math.max(1, st.cabHpx)];
 }
@@ -438,7 +460,7 @@ function syncShapes() {
     if (document.activeElement !== $(id)) setVal($(id), c ? Math.round(c[k]) : "");
     $(id).disabled = !c;
   }
-  $("shapeLock").checked = c ? !!c.lock : true;
+  $("shapeLock").checked = c ? !!c.lock : false;
   $("shapeLock").disabled = !c;
   {
     // 3.0.3: заливка цветом — у выбранной фигуры (ничего не выбрано — показываем первую, меняются все)
@@ -536,7 +558,7 @@ $("shapeAdd").onclick = () => {
     y0 = Math.min(y0, H - ys[p[1] + 1]);
     y1 = Math.max(y1, H - ys[p[1]]);
   }
-  const c = isFinite(x0) ? { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: Math.min(x1 - x0, y1 - y0), h: Math.min(x1 - x0, y1 - y0), lock: true, inv: false } : { x: W / 2, y: H / 2, w: Math.round(Math.min(W, H) / 3), h: Math.round(Math.min(W, H) / 3), lock: true, inv: false };
+  const c = isFinite(x0) ? { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: Math.min(x1 - x0, y1 - y0), h: Math.min(x1 - x0, y1 - y0), lock: false, inv: false } : { x: W / 2, y: H / 2, w: Math.round(Math.min(W, H) / 3), h: Math.round(Math.min(W, H) / 3), lock: false, inv: false }; // 3.0.75: по умолчанию без «Пропорции 1:1»
   // первая фигура экрана: прежнее затемнение по умолчанию (35%) → новое 45%
   if (!(st.cacheShapes || []).length && (st.cacheDim == null || +st.cacheDim === 35)) st.cacheDim = 45;
   Object.assign(c, { dimOnly: true, rot: 0, t: ui.shapeType, r: Math.round(Math.min(c.w, c.h) * (ui.shapeType === "round" ? 0.2 : 0.06)), frame: false });
@@ -612,16 +634,22 @@ function shapeAt(st, x, y) {
   return -1;
 }
 function ctxShape(e, i) {
-  const st = S();
   ui.selShape = i;
   syncShapes();
   requestDraw();
+  const nf = { disabled: false };
   showCtx(e.clientX, e.clientY, [
     { label: "Копировать", fn: shapeCopySel },
     { label: "Вставить", disabled: !ui.shapeClip, fn: () => shapePaste(ui.shapeClip) },
     { label: "Дублировать", fn: shapeDup },
     { sep: true },
-    { label: "Удалить", danger: true, fn: () => $("shapeDel").click() }
+    cSub("Поворот", [cB("⟲ 15°", "shapeRotCCW", nf), cB("0°", "shapeRot0", nf), cB("⟳ 15°", "shapeRotCW", nf)]),
+    cT("Заливка", "shapeFill"),
+    cT("Инверсия", "shapeInv"),
+    cT("Перевернуть", "shapeFlip"),
+    cT("Пропорции 1:1", "shapeLock"),
+    { sep: true },
+    cB("Удалить", "shapeDel", { danger: true, disabled: false })
   ]);
 }
 // 3.0.3: заливка — выбранной фигуры или всех, если ни одна не выбрана
@@ -733,3 +761,15 @@ for (const [id, d] of [["shapeRotCCW", -15], ["shapeRot0", 0], ["shapeRotCW", 15
   syncShapes();
   changed();
 };
+
+// 3.0.75: галочка «Тянуть в сторону ручки» (запоминается в программе)
+if ($("shapeSide")) {
+  $("shapeSide").checked = shapeSideOn();
+  $("shapeSide").addEventListener("change", (e) => {
+    SHAPE_SIDE = e.target.checked;
+    try {
+      localStorage.setItem("ledmask.shapeSide", SHAPE_SIDE ? "1" : "0");
+    } catch (er) {}
+    requestDraw();
+  });
+}
