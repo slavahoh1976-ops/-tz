@@ -200,11 +200,13 @@ async function exportVolSetup() {
     status("Ошибка: " + e.message, true);
   }
 }
-async function exportTZ(label) {
+async function exportTZ(label, noCheck) {
   if (!TPL[label]) {
     status("Шаблон для этого ТЗ ещё не добавлен", true);
     return;
   }
+  // 3.1.14: проверка проекта перед ТЗ
+  if (!noCheck && !await tzPreCheckAsk(label)) return;
   // 2.0.115: проект в архиве ТЗ и следующее «Сохранить» — с этим типом ТЗ
   project.tz.tpl = label;
   const items = tzItems();

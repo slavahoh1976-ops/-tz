@@ -780,6 +780,10 @@ function tvLit(c, o, q, a, boost) {
     tvCabImg(c, o, q);
     b2 -= 1;
   }
+  // 3.1.8: мягкое белое осветление — на тёмной маске кабинет явно светится, цвет маски сохраняется
+  c.globalAlpha = 1;
+  c.fillStyle = "rgba(255,255,255," + (0.1 * Math.min(1, a) * Math.min(3.5, 0.6 + (boost || 0))).toFixed(3) + ")";
+  c.fillRect(-q.w / 2 - 1, -q.h / 2 - 1, q.w + 2, q.h + 2);
   c.restore();
 }
 const TV_DIM = 0; // 3.1.3: маску не приглушаем
@@ -820,18 +824,18 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
       a = a * a * (3 - 2 * a);
       const q = cabs[e[1]];
       if (!q) continue;
-      tvLit(c, o, q, a, 0.5);
+      // 3.1.8: значок на чёрной плашке во весь кабинет — не смешивается с номером кабинета
+      c.save();
+      tvCabPath(c, q, 1, 1);
+      c.clip();
+      c.globalAlpha = a;
+      c.fillStyle = "#000";
+      c.fillRect(-q.w / 2 - 1, -q.h / 2 - 1, q.w + 2, q.h + 2);
       if (o.logo) {
-        const s2 = Math.min(q.w, q.h) * 0.8 * (0.92 + 0.08 * a);
-        c.save();
-        tvCabPath(c, q, 1, 1);
-        c.clip();
-        c.globalAlpha = a;
-        c.shadowColor = "rgba(0,0,0,0.6)";
-        c.shadowBlur = s2 * 0.06;
+        const s2 = Math.min(q.w, q.h) * 0.82 * (0.9 + 0.1 * a);
         c.drawImage(o.logo, -s2 / 2, -s2 / 2, s2, s2);
-        c.restore();
       }
+      c.restore();
     }
   } else if (g === "cabchase") {
     // обход змейкой: кабинеты маски загораются по очереди, хвост гаснет
@@ -901,22 +905,13 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
     // волна переворачивает кабинеты: на обороте — цвет и номер; во второй половине — обратно
     for (let j = 0; j < n; j++) {
       // угол непрерывен по всему циклу: первая половина 0→π, вторая π→2π; каждый кабинет успевает довернуться
-      const q = cabs[j], p = q.cx / w * 0.6 + q.cy / h * 0.15, uh = u < 0.5 ? u * 2 : (u - 0.5) * 2, ph = Math.min(1, Math.max(0, uh * 1.8 - p * (0.8 / 0.75) * 1)), ang = (u < 0.5 ? ph : 1 + ph) * Math.PI;
+      const q = cabs[j], p = q.cx / w * 0.6 + q.cy / h * 0.15, uh = u < 0.5 ? u * 2 : (u - 0.5) * 2, ph = Math.min(1, Math.max(0, (uh * 1.8 - p * (0.8 / 0.75)) * 3)), ang = (u < 0.5 ? ph : 1 + ph) * Math.PI;
       const sx = Math.cos(ang), back = sx < 0;
-      // 3.1.3: без чёрных провалов (под кабинетом — маска); кабинет при перевороте светится,
-      // номер кабинета не зеркалится и не подменяется — сжимается и разжимается тот же кабинет маски
-      const turning = Math.abs(sx) < 0.999;
-      if (!turning && !back) continue;
-      // кабинет не сжимаем (номер на месте, не двоится и не зеркалится): светлая полоса по форме поворачивающегося кабинета
-      const kx = Math.max(0.02, Math.abs(sx));
-      c.save();
-      tvCabPath(c, q, kx, 1);
-      c.clip();
-      c.scale(1 / kx, 1);
-      c.globalCompositeOperation = "lighter";
-      c.globalAlpha = back ? 0.8 : 0.55;
-      tvCabImg(c, o, q);
-      c.restore();
+      // 3.1.8: чисто, без полос и линий — узкая волна: кабинет вспыхивает «ребром», оборот мягко подсвечен;
+      // номер кабинета на месте (картинка маски не сжимается и не зеркалится)
+      const edge = Math.sin(ang % Math.PI), lit = (1 - sx) / 2 * 0.55 + edge * edge * 0.75;
+      if (lit < 0.01) continue;
+      tvLit(c, o, q, Math.min(1, lit), 0.4 + edge * 1.2);
     }
   } else if (g === "glitch") {
     // «глюк приёмной карты»: каждые 3 кадра — новые сбойные кабинеты
@@ -1425,7 +1420,7 @@ function tvPacDraw(c, w, h, o, i, N) {
       // светлые цифры номера внутри точки ярче (тёмный фон добавляет почти ничего, белое остаётся белым)
       c.clip();
       c.globalCompositeOperation = "lighter";
-      c.globalAlpha = 0.9;
+      c.globalAlpha = 0.9 * env; // вместе с плавным появлением/исчезновением игры — петля без рывка
       c.drawImage(o.bg, 0, 0, w, h);
     }
     c.restore();
@@ -1650,12 +1645,15 @@ function tvWorker(c, x, fy, H, face, pose, ph, logo) {
   c.save();
   c.translate(x, fy);
   c.scale(face || 1, 1);
+  // 3.1.8: мягкий светлый ореол — фигура читается на тёмной маске
+  c.shadowColor = "rgba(255,255,255,0.55)";
+  c.shadowBlur = Math.max(2, H * 0.025);
   c.lineCap = "round";
   c.lineJoin = "round";
   const lw = H * 0.085, hip = -0.4 * H, sh = -0.68 * H;
   const run = pose === "run" || pose === "carry" || pose === "climb", sw = run ? Math.sin(ph) * (pose === "climb" ? 0.45 : 1) : 0;
   // ноги
-  c.strokeStyle = "#1d2a44";
+  c.strokeStyle = "#5d6573";
   c.lineWidth = lw;
   const leg = (a, tuck) => {
     const kx = Math.sin(a) * 0.2 * H, ky = hip + 0.2 * H * (tuck ? 0.7 : 1), fx2 = Math.sin(a * 1.2) * 0.26 * H, fy2 = tuck ? hip + 0.3 * H : 0;
@@ -2446,7 +2444,7 @@ function tvGeoCab(c, w, h, i, N, o) {
     c.save();
     tvCabPath(c, cb, 1, 1);
     c.globalCompositeOperation = "lighter";
-    c.fillStyle = "rgba(" + Math.round(r / a) + "," + Math.round(gg / a) + "," + Math.round(b / a) + "," + Math.min(1, a / cnt * 0.9).toFixed(3) + ")";
+    c.fillStyle = "rgba(" + Math.round(r / a) + "," + Math.round(gg / a) + "," + Math.round(b / a) + "," + Math.min(1, a / cnt * 2.2).toFixed(3) + ")";
     c.fill();
     c.restore();
   }
@@ -2805,7 +2803,7 @@ async function tvCapLayer(png, geo) {
     }
     if (!any) return null;
     c.putImageData(im, 0, 0);
-    return cv;
+    return { cap: cv, clean: b };
   } catch (e) {
     return null;
   }
@@ -2823,7 +2821,9 @@ async function tvMakeOne(png, w, h, name, label, onFrame, cabs, geo) {
     }
   }
   const o = { bg, gen: cfg.gen, fps: cfg.fps, name, codec: cd.name, logo, cabs: cabs || null };
-  const cap = await tvCapLayer(png, geo);
+  // генерации — по маске без главной надписи; надпись одна, поверх (нигде не дублируется обрывками)
+  const L = await tvCapLayer(png, geo), cap = L ? L.cap : null;
+  if (L && L.clean) o.bg = L.clean;
   const paint = (c, i) => {
     tvPaint(c, w, h, i, N, o);
     if (cap) c.drawImage(cap, 0, 0, w, h); // главная надпись — поверх генерации

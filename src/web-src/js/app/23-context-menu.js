@@ -189,7 +189,7 @@ function ctxSlices(e, o) {
 }
 function ctxPasteSlice(o) {
   if (!ui.clipSlice) return;
-  const scr = outScr(o), c = { ...ui.clipSlice, id: newUid(), name: ui.clipSlice.name + " (вставка)", scr: scr.id, ox: (ui.clipSlice.ox | 0) + 40, oy: (ui.clipSlice.oy | 0) + 40 };
+  const scr = outScr(o), c = { ...ui.clipSlice, id: newUid(), name: outNextName(o.slices.map((z) => z.name), ui.clipSlice.name), scr: scr.id, ox: (ui.clipSlice.ox | 0) + 40, oy: (ui.clipSlice.oy | 0) + 40 };
   o.slices.push(c);
   ui_out.sel = c.id;
   outChanged(true);
@@ -403,12 +403,22 @@ window.addEventListener("keydown", (e) => {
     requestDraw();
     return;
   }
-  if (!o || !s) return;
-  if (e.key === "Delete" || e.key === "Backspace") {
+  if (!o) return;
+  // 3.1.14: Ctrl+D (Cmd+D) — дублировать выбранный слайс, а если слайс не выбран — текущий выход
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === "KeyD" || /^[dв]$/i.test(e.key))) {
     e.preventDefault();
-    outSelDelete(o);
+    if (s) $("oSlDup").click();
+    else copyOutScreen();
     return;
   }
+  // Delete — удалить выбранные слайсы, а если слайс не выбран — текущий выход вместе с его слайсами
+  if (e.key === "Delete" || e.key === "Backspace") {
+    e.preventDefault();
+    if (s) outSelDelete(o);
+    else $("oScrDel").click();
+    return;
+  }
+  if (!s) return;
   // 2.0.196: стрелки двигают все выбранные слайсы (1 px, с Shift — 10 px) — на входе или на выходе, где работали мышью
   const d = e.shiftKey ? 10 : 1, mv = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
   if (!mv || e.ctrlKey || e.metaKey) return;

@@ -266,7 +266,16 @@ function slDragStart(e, o, s) {
   try {
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", s.name || "slice");
+    // 3.1.15: за курсором — аккуратная плашка с именем, а не полупрозрачная копия строки поверх списка
+    const n = slDnD.ids.size, chip = document.createElement("div");
+    chip.className = "sldragchip";
+    chip.textContent = n > 1 ? n + (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? " слайса" : n % 10 === 1 && n % 100 !== 11 ? " слайс" : " слайсов") : s.name || "Slice";
+    document.body.appendChild(chip);
+    if (e.dataTransfer.setDragImage) e.dataTransfer.setDragImage(chip, 14, 14);
+    setTimeout(() => chip.remove(), 0);
   } catch (x) {}
+  const row = e.currentTarget;
+  setTimeout(() => row && row.classList && row.classList.add("dragsrc"), 0);
   // список перерисуем после начала перетаскивания (иначе браузер отменит его)
   setTimeout(() => $("oSliceList").classList.add("dragging"), 0);
 }
@@ -317,6 +326,7 @@ document.addEventListener("dragend", () => {
   slDropClear();
   const ll = $("oSliceList");
   if (ll) ll.classList.remove("dragging");
+  for (const el of document.querySelectorAll(".dragsrc")) el.classList.remove("dragsrc");
 });
 
 // ---- тестовые картинки: шаблон для композиции (по слоям) + эталон каждого выхода
