@@ -1,13 +1,13 @@
 {
- "version": "3.1.1",
- "notes": "Тестовые видео: Pac-Man по кабинетам; все генерации строго по кабинетам и бесшовной петлёй; тетрис собирается до конца. Частота кадров ТЗ: 25/50 или 30/60. «Техническая информация» — отдельный PDF и CSV: выходы 4K, серверы Resolume Arena / disguise d3, поток контента. Исправления для Mac.",
+ "version": "3.1.4",
+ "notes": "Тестовые видео: маска не затемняется; новые генерации — «Ремонтник чинит кабинеты», «Танчики», «Змейки (несколько)»; «Кабинет выпал» — монтажник ставит кабинеты на место; Pac-Man с крупными точками и номерами. Программа легче на 2 МБ и работает без интернета (встроенный шрифт).",
  "mac": {
   "url": "https://slavahoh1976-ops.github.io/-tz/download/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "587052fc3e361236e73ee15c5ddf17c0b53d91c945c15cc688f1554c91a5ce3c"
+  "sha256": "c5145372c7621895f17d5a30debad1244d44e0101c9cdc01a81e0a61c24ec644"
  },
  "windows": {
   "url": "https://slavahoh1976-ops.github.io/-tz/download/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "6fae48719c13e8f6ab88dcd5ac045b0cbab4fc3d3c3825e0d11ca3ab08ef9d3f"
+  "sha256": "dbf1d163cbb2902906acd13287fe49aa977360b49166e9d17b8519da8b2943d6"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"

@@ -1046,8 +1046,10 @@ function drawTZ() {
   slides.forEach((sl, si) => {
     const x = x0 + si % cols * (sw + gap), y = y0 + Math.floor(si / cols) * (sh + gap + 16);
     const blocks = tplCache[ui.tzTpl + "@all"], ipPk = ui.tzEdit ? ui.tzEdit.pk : null, editedTitle = sl.kind === "title" && blocks && (blocks.some(reqDraw) || !!ipPk && ipPk.startsWith("req:"));
+    // 3.1.2: Resolume / D3 / MP4 — первый лист всегда как в PDF: пустой фон + текст требований вектором (полные JPEG не нужны)
+    const vecTitle = !/^Vol/.test(ui.tzTpl) && !!PDF_BG[bgKey("bare", ui.tzTpl)];
     const fullKey = PDF_BG[ui.tzTpl] ? ui.tzTpl : "Resolume";
-    const bg = bgImg(sl.kind !== "title" ? bgKey("masks", ui.tzTpl) : editedTitle ? bgKey("bare", ui.tzTpl) : fullKey);
+    const bg = bgImg(sl.kind !== "title" ? bgKey("masks", ui.tzTpl) : editedTitle || vecTitle ? bgKey("bare", ui.tzTpl) : fullKey);
     c.fillStyle = "#fff";
     c.fillRect(x, y, sw, sh);
     if (bg) c.drawImage(bg, x, y, sw, sh);
@@ -1064,7 +1066,7 @@ function drawTZ() {
     }
     const kp = k * PT;
     if (sl.kind === "title" && blocks) {
-      const full = editedTitle ? bgImg(fullKey) : null, clips = PDF_CLIPS[ui.tzTpl] || [], selBlock = isReqSel(ui.tzSel) ? selBk() : null;
+      const full = editedTitle || vecTitle ? null : bgImg(fullKey), clips = PDF_CLIPS[ui.tzTpl] || [], selBlock = isReqSel(ui.tzSel) ? selBk() : null;
       for (const info of blocks) {
         const r = reqRect(info), tx = x + (r.x + info.ins.l) * k, ty = y + (r.y + info.ins.t) * k, tw = (r.w - 2 * info.ins.l) / PT;
         const ip = ipPk === "req:" + info.label, ed = reqDraw(info);
@@ -1072,7 +1074,7 @@ function drawTZ() {
         c.save();
         c.beginPath();
         if (ip) ; // правится на листе — текст показывает редактор поверх
-        else if (ed) {
+        else if (ed || vecTitle) {
           c.rect(x, y, sw, sh);
           c.clip();
           th = rtPaint(c, reqParas(info, reqTextOr(info)), tx, ty, tw, kp, info.baseSz, info.baseColor, reqCols(info)).h * kp;
@@ -1949,7 +1951,7 @@ function renderStrip() {
     b1.title = "Новый экран";
     b1.onclick = () => $("btnAddScreen").click();
     b2.className = "copy";
-    b2.textContent = "copy";
+    b2.textContent = "копия";
     b2.title = "Копия текущего экрана со всеми настройками (номер — автоматически)";
     b2.onclick = copyScreen;
     add.append(b1, b2);
@@ -2025,7 +2027,7 @@ function renderFieldStrip() {
   b1.title = "Новое общее поле";
   b1.onclick = () => $("fAdd").click();
   b2.className = "copy";
-  b2.textContent = "copy";
+  b2.textContent = "копия";
   b2.title = "Копия текущего поля со всеми экранами и их положением";
   b2.onclick = copyField;
   add.append(b1, b2);
@@ -2184,7 +2186,7 @@ function renderCutStrip() {
   b1.title = "Новая нарезка";
   b1.onclick = addCut;
   b2.className = "copy";
-  b2.textContent = "copy";
+  b2.textContent = "копия";
   b2.title = "Копия текущей нарезки со всеми настройками";
   b2.onclick = copyCut;
   b2.disabled = !project.cuts.length;

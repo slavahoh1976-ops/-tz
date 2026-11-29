@@ -15,15 +15,17 @@ body {
   --export: #b8100b;
   --export-hi: #dc1a12;
   --stage: #1d1f21;
+  /* 3.1.2: шрифт интерфейса — встроенный (Manrope, «LMG Mask MR»), без загрузки из интернета: одинаково везде, и офлайн */
   --font-ui:
+    "LMG Mask MR",
     "Onest",
     "Segoe UI",
     system-ui,
     -apple-system,
     sans-serif;
   --font-num:
-    "JetBrains Mono",
     ui-monospace,
+    "JetBrains Mono",
     "SF Mono",
     Menlo,
     Consolas,
