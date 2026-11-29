@@ -218,7 +218,7 @@ async function runSelfTest() {
     L2("field png ".concat(fp.w, "x").concat(fp.h, " even=").concat(fp.w % 2 === 0 && fp.h % 2 === 0));
     await save("".concat(fieldFileBase(f), ".png"), new Blob([fp.png], { type: "image/png" }));
     for (const t of ["Resolume", "D3", "MP4"]) {
-      await exportTZ(t);
+      await exportTZ(t, true);
       L2("tz ".concat(t, " done"));
     }
     await save("Selftest.ledmask", toPlist(ledmaskData()));

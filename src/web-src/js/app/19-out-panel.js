@@ -63,10 +63,10 @@ function outThumb(m, scr) {
 function copyOutScreen() {
   const o = OC();
   if (!o) return;
-  const s0 = outScr(o), s = { ...s0, id: newUid(), name: s0.name + " (копия)" };
+  const s0 = outScr(o), s = { ...s0, id: newUid(), name: outNextName(o.screens.map((z) => z.name), s0.name) };
   delete s.auto;
   o.screens.splice(o.screens.indexOf(s0) + 1, 0, s);
-  for (const q of o.slices.filter((z) => z.scr === s0.id)) o.slices.push({ ...q, id: newUid(), name: q.name + " (копия)", scr: s.id });
+  for (const q of o.slices.filter((z) => z.scr === s0.id)) o.slices.push({ ...q, id: newUid(), name: outNextName(o.slices.map((z) => z.name), q.name), scr: s.id });
   o.scr = s.id;
   if (o.view === "in") o.view = "out";
   outChanged(true);
@@ -147,6 +147,46 @@ function refreshOutPanel() {
 const SL_PAGE = 200;
 let slSelIds = /* @__PURE__ */ new Set();
 const slUi = { open: new Map(), more: new Map(), find: "", lastSel: "", outKey: null };
+// 3.1.14: переименование двойным кликом прямо в строке (как в Resolume). Двойной клик ловим сами:
+// первый клик перерисовывает список, и обычный dblclick до новой строки может не дойти
+function slDbl(key) {
+  const t = Date.now(), d = slUi.lc && slUi.lc.k === key && t - slUi.lc.t < 450;
+  slUi.lc = d ? null : { k: key, t };
+  return d;
+}
+function slRename(sel, obj) {
+  const el = $("oSliceList").querySelector(sel), nm = el && el.querySelector(".nm");
+  if (!nm) return;
+  const inp = document.createElement("input");
+  inp.type = "text";
+  inp.className = "slren-in";
+  inp.value = obj.name || "";
+  inp.spellcheck = false;
+  inp.autocomplete = "off";
+  nm.replaceWith(inp);
+  let done = false;
+  const fin = (ok) => {
+    if (done) return;
+    done = true;
+    const v = inp.value.trim().slice(0, 60);
+    if (ok && v && v !== obj.name) {
+      obj.name = v;
+      outChanged(true);
+    } else refreshOutPanel();
+  };
+  inp.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") fin(true);
+    if (e.key === "Escape") fin(false);
+  };
+  inp.onblur = () => fin(true);
+  ["click", "mousedown", "dblclick"].forEach((ev) => inp.addEventListener(ev, (e) => e.stopPropagation()));
+  inp.draggable = false;
+  setTimeout(() => {
+    inp.focus();
+    inp.select();
+  }, 0);
+}
 function sliceRow(o, s, srcName) {
   // как в Resolume: в строке галочка и имя; у выбранного слайса справа «X» — удалить
   const r = document.createElement("div"), cb = document.createElement("input");
@@ -170,12 +210,12 @@ function sliceRow(o, s, srcName) {
   const nm = document.createElement("span");
   nm.className = "nm";
   nm.textContent = s.name;
-  r.title = s.name + (srcName ? "\n" + srcName : "") + "\nУчасток " + s.iw + "×" + s.ih;
+  r.title = s.name + (srcName ? "\n" + srcName : "") + "\nУчасток " + s.iw + "×" + s.ih + "\nДвойной клик — переименовать";
   r.append(cb, nm);
   if (isSel && slSelIds.size < 2) {
     const x = document.createElement("button");
     x.className = "slx";
-    x.textContent = "X";
+    x.textContent = "✕";
     x.title = "Удалить слайс";
     x.onclick = (e) => {
       e.stopPropagation();
@@ -203,8 +243,10 @@ function sliceRow(o, s, srcName) {
       o.src = sliceSrc(o, s);
     }
     if (o.view !== "in") o.scr = s.scr;
+    const dbl = !e.ctrlKey && !e.metaKey && !e.shiftKey && slDbl("s:" + s.id);
     refreshOutPanel();
     requestDraw();
+    if (dbl) slRename('.slrow[data-id="' + s.id + '"]', s);
   };
   r.oncontextmenu = (e) => {
     e.preventDefault();
@@ -244,6 +286,7 @@ function renderSliceList(o) {
   const total = o.slices.length, q = slUi.find.trim().toLowerCase();
   $("oSlCount").textContent = total ? String(total) : "";
   $("oSlFind").hidden = total < 8 && !q;
+  $("oSlTools").hidden = $("oSlFind").hidden;
   if (!total) {
     const p0 = document.createElement("p");
     p0.className = "hint";
@@ -268,7 +311,7 @@ function renderSliceList(o) {
     const isOpen = q ? true : slUi.open.has(sid) ? slUi.open.get(sid) : !many;
     const g = document.createElement("div"), top = document.createElement("div"), sub = document.createElement("div");
     const cb = document.createElement("input"), t = document.createElement("span");
-    g.className = "slgrp" + (isOpen ? " open" : "") + (sc && sc.id === o.scr ? " cur" : "");
+    g.className = "slgrp" + (isOpen ? " open" : "") + (sc && sc.id === o.scr && !sel ? " cur" : "");
     cb.type = "checkbox";
     const on = arr.filter((s) => s.on !== false).length;
     cb.checked = arr.length > 0 && on === arr.length;
@@ -283,16 +326,41 @@ function renderSliceList(o) {
     t.className = "nm";
     t.textContent = sc ? sc.name : "Без выхода";
     top.className = "sltop";
-    top.title = "Сделать выход текущим";
+    top.title = "Сделать выход текущим · двойной клик — переименовать";
     top.append(cb, t);
+    // как в Resolume: у текущего выхода справа тёмная кнопка «✕» — удалить выход
+    if (sc && sc.id === o.scr && !sel && o.screens.length > 1) {
+      const x = document.createElement("button");
+      x.className = "slx";
+      x.textContent = "✕";
+      x.title = "Удалить выход вместе с его слайсами";
+      x.onclick = (e) => {
+        e.stopPropagation();
+        $("oScrDel").click();
+      };
+      top.appendChild(x);
+    }
+    g.dataset.scr = sid;
     top.onclick = () => {
       if (!sc) return;
       o.scr = sc.id;
+      // как в Resolume: выбран выход — выбор слайса снимается
+      ui_out.sel = "";
+      ui_out.more = new Set();
+      if (slDbl("o:" + sc.id)) setTimeout(() => slRename('.slgrp[data-scr="' + sc.id + '"] .sltop', sc), 0);
       if (o.view === "in") o.view = "out";
       outChanged(true);
     };
     sub.className = "slsub";
-    sub.textContent = (isOpen ? "▾ " : "▸ ") + (sc ? sc.w + "×" + sc.h : "") + " · " + (q ? "найдено " + arr.length : arr.length + " сл.");
+    // как в Resolume: «▼ Virtual Output (3840x2160)»; число слайсов — справа, мелко
+    const sv = document.createElement("span"), sn = document.createElement("span");
+    const tri = document.createElement("i");
+    tri.className = "sltri";
+    tri.textContent = isOpen ? "▼" : "▶";
+    sv.append(tri, "Virtual Output" + (sc ? " (" + sc.w + "x" + sc.h + ")" : ""));
+    sn.className = "sln";
+    sn.textContent = q ? "найдено " + arr.length : arr.length + " сл.";
+    sub.append(sv, sn);
     sub.title = isOpen ? "Свернуть" : "Развернуть";
     sub.onclick = () => {
       slUi.open.set(sid, !isOpen);
@@ -334,7 +402,9 @@ function renderSliceList(o) {
     const el = ll.querySelector('.slrow[data-id="' + sel.id + '"]');
     if (el) {
       const top = el.offsetTop - ll.offsetTop, h = ll.clientHeight;
-      if (top < ll.scrollTop || top + el.offsetHeight > ll.scrollTop + h) ll.scrollTop = Math.max(0, top - h / 3);
+      // сверху закреплена строка выхода — слайс не должен уходить под неё
+      const g0 = ll.querySelector(".slgrp"), hd = g0 ? g0.offsetHeight : 0;
+      if (top < ll.scrollTop + hd || top + el.offsetHeight > ll.scrollTop + h) ll.scrollTop = Math.max(0, top - Math.max(hd + 4, h / 3));
     }
   }
   slUi.lastSel = sel ? sel.id : "";
@@ -343,6 +413,28 @@ $("oSlFind").addEventListener("input", () => {
   slUi.find = $("oSlFind").value;
   const o = OC();
   if (o) renderSliceList(o);
+});
+// «+ ▾» в шапке — меню Screen / Slice, как в Resolume
+function slMenuShow(on) {
+  $("oSlMenu").hidden = !on;
+  $("oSlPlus").classList.toggle("on", on);
+}
+$("oSlPlus").onclick = (e) => {
+  e.stopPropagation();
+  slMenuShow($("oSlMenu").hidden);
+};
+$("oSlMenu").onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  e.stopPropagation();
+  slMenuShow(false);
+  $(b.dataset.a === "scr" ? "oScrAdd" : "oAddSlice").click();
+};
+document.addEventListener("mousedown", (e) => {
+  if (!$("oSlMenu").hidden && !e.target.closest("#oSlMenu, #oSlPlus")) slMenuShow(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("oSlMenu").hidden) slMenuShow(false);
 });
 $("oSlOpenAll").onclick = () => {
   const o = OC();
@@ -430,7 +522,13 @@ function addOut() {
   project.outCur = project.outs.length - 1;
   ui_out.sel = "";
   ui_out.V = { z: 1, x: 0, y: 0 };
-  outChanged(true);
+  // 3.1.10: как в Resolume — у нового мэппинга сразу Output 1 и в нём Slice 1
+  if (o.src && outSrc(o)) {
+    outAddSlice(o);
+    ui_out.sel = "";
+    refreshOutPanel();
+    requestDraw();
+  } else outChanged(true);
 }
 $("oAdd").onclick = addOut;
 $("oAdd2").onclick = addOut;
@@ -472,7 +570,9 @@ document.querySelectorAll("#oView button").forEach((b) => b.onclick = () => {
 function outAddSlice(o, r) {
   const S0 = outSrc(o);
   if (!S0) return status("Сначала выберите источник", true);
-  const scr = outScr(o);
+  // как в Resolume: слайс добавляется в тот выход, где мы сейчас (выход выбранного слайса или выбранный выход)
+  const cs = o.slices.find((q) => q.id === ui_out.sel);
+  const scr = (cs && o.screens.find((q) => q.id === cs.scr)) || outScr(o);
   if (!r) {
     // следующий свободный участок источника: правее последнего слайса (или с начала)
     const last = o.slices[o.slices.length - 1];
@@ -499,16 +599,9 @@ function outAddSlice(o, r) {
   }
   s.ox = x2;
   s.oy = y2;
-  if (mine.length && y2 + s.ih > scr.h) {
-    // на этом выходе места нет — следующий выход (пустой), при необходимости новый
-    let nx = o.screens.slice(o.screens.indexOf(scr) + 1).find((q) => !o.slices.some((z) => z.scr === q.id));
-    if (!nx) {
-      nx = { id: newUid(), name: "Output ".concat(o.screens.length + 1), w: scr.w, h: scr.h, auto: true };
-      o.screens.push(nx);
-    }
-    s.scr = nx.id;
-    s.ox = s.oy = 0;
-  }
+  // на выходе места нет — новый выход НЕ создаём (как в Resolume): кладём в левый верхний угол этого же выхода
+  if (mine.length && y2 + s.ih > scr.h) s.ox = s.oy = 0;
+  o.scr = scr.id;
   o.slices.push(s);
   ui_out.sel = s.id;
   outChanged(true);
@@ -573,7 +666,14 @@ $("oScrAdd").onclick = () => {
   const o = OC(), s0 = outScr(o), s = { id: newUid(), name: "Output ".concat(o.screens.length + 1), w: s0.w, h: s0.h };
   o.screens.push(s);
   o.scr = s.id;
-  outChanged(true);
+  // как в Resolume: новый экран сразу с одним слайсом; выделен сам экран
+  if (o.src && outSrc(o)) {
+    ui_out.sel = "";
+    outAddSlice(o);
+    ui_out.sel = "";
+    refreshOutPanel();
+    requestDraw();
+  } else outChanged(true);
 };
 $("oScrDel").onclick = () => {
   const o = OC();
@@ -581,9 +681,14 @@ $("oScrDel").onclick = () => {
   const s = outScr(o), i = o.screens.indexOf(s);
   o.screens.splice(i, 1);
   const to = o.screens[Math.max(0, i - 1)];
-  for (const q of o.slices) if (q.scr === s.id) q.scr = to.id;
+  // 3.1.13: как в Resolume — удаляется выход вместе со своими слайсами
+  const gone = o.slices.filter((q) => q.scr === s.id).length;
+  o.slices = o.slices.filter((q) => q.scr !== s.id);
+  if (ui_out.sel && !o.slices.some((q) => q.id === ui_out.sel)) ui_out.sel = "";
+  ui_out.more = new Set();
   o.scr = to.id;
   outChanged(true);
+  status("Удалён " + s.name + (gone ? " и его слайсы: " + gone : ""), true);
 };
 $("oScrRename").onclick = async () => {
   const s = outScr(OC()), v = await ask("Название выхода", "", s.name, "OK");
@@ -933,7 +1038,7 @@ $("oSlFV").onclick = () => {
 $("oSlDup").onclick = () => {
   const o = OC(), s = curSlice();
   if (!s) return;
-  const c = { ...s, id: newUid(), name: s.name + " (копия)", ox: s.ox + 40, oy: s.oy + 40 };
+  const c = { ...s, id: newUid(), name: outNextName(o.slices.map((z) => z.name), s.name), ox: s.ox + 40, oy: s.oy + 40 };
   o.slices.splice(o.slices.indexOf(s) + 1, 0, c);
   ui_out.sel = c.id;
   outChanged(true);

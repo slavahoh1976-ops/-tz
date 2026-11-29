@@ -180,8 +180,8 @@
       <div class="btns"><button class="b" id="oAddSlice" title="Новый слайс по кабинетам (размером под выход) — потом тяните за углы или двигайте">+ Слайс</button></div>
       <p class="hint">Или протяните мышью по маске в Input — слайс прилипнет к краям кабинетов; углы выбранного слайса тянутся.</p>
       <div class="slwell" id="oSlWell">
-        <div class="slhd"><span>Готовые слайсы</span><span class="slcnt" id="oSlCount"></span><button class="slfold" id="oSlOpenAll" title="Развернуть все выходы">▾ все</button><button class="slfold" id="oSlCloseAll" title="Свернуть все выходы">▸ все</button></div>
-        <div class="sltools"><input type="search" id="oSlFind" class="slfind" placeholder="Поиск слайса по имени" autocomplete="off" spellcheck="false"><button class="b" id="oSlRename" title="Переименовать по шаблону: выбранные слайсы или все">✎ Имена</button></div>
+        <div class="slhd"><button class="slplus" id="oSlPlus" title="Добавить выход или слайс" aria-haspopup="true"><b>+</b><i>▾</i></button><div class="slmenu" id="oSlMenu" hidden><button data-a="scr">Screen</button><button data-a="sl">Slice</button></div><span class="sltitle"></span><button class="slfold slren" id="oSlRename" title="Переименовать по шаблону: выбранные слайсы или все">✎ Имена</button><span class="slcnt" id="oSlCount"></span><button class="slfold" id="oSlOpenAll" title="Развернуть все выходы">▼</button><button class="slfold" id="oSlCloseAll" title="Свернуть все выходы">▶</button></div>
+        <div class="sltools" id="oSlTools"><input type="search" id="oSlFind" class="slfind" placeholder="Поиск слайса по имени" autocomplete="off" spellcheck="false"></div>
         <div class="sllist" id="oSliceList"></div>
       </div>
       <div id="oSlBox">

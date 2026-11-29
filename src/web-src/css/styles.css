@@ -1957,39 +1957,62 @@ html[data-kind=ring] .cache-sec .refFit [data-f="cab"] { display: none !importan
 #modalText { white-space: pre-line; }
 
 /* 2.0.195: список готовых слайсов — как в окне Advanced Output у Resolume */
-.slwell { border: 1px solid var(--accent); border-radius: 10px; background: #2a2d30; margin: 6px 0 12px; overflow: hidden; }
-.slhd { display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 10px; background: rgba(25,197,181,.14); color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
-.slhd > span:first-child { flex: 1; }
-.slcnt { font-family: var(--font-num); font-weight: 400; font-size: 11.5px; background: var(--accent); color: var(--accent-ink); border-radius: 9px; padding: 0 7px; }
+.slwell { border: 1px solid #1a1a1a; border-radius: 4px; background: #2b2b2b; margin: 6px 0 12px; overflow: visible; position: relative; font-family: Arial, "Helvetica Neue", Helvetica, var(--font-ui); }
+/* 3.1.9: окно слайсов один в один как список Screens/Slices в Resolume (Advanced Output) */
+.slhd { display: flex; align-items: center; gap: 4px; padding: 0 6px 0 0; height: 34px; background: #4b5552; color: #e8ecea; font-size: 12px; position: relative; border-radius: 4px 4px 0 0; }
+.slplus { display: flex; align-items: center; gap: 3px; height: 34px; padding: 0 10px; border: 0; background: none; color: #fff; cursor: pointer; border-radius: 4px 0 0 0; }
+.slplus b { font: 400 26px/1 Arial, sans-serif; margin-top: -2px; }
+.slplus i { font-style: normal; font-size: 9px; opacity: .85; }
+.slplus:hover, .slplus.on { background: #5c6763; }
+.slmenu { position: absolute; left: 0; top: 34px; z-index: 30; min-width: 120px; background: #4b5552; border: 1px solid #1f2422; box-shadow: 0 6px 16px rgba(0,0,0,.5); display: flex; flex-direction: column; }
+.slmenu[hidden] { display: none; }
+.slmenu button { border: 0; border-top: 1px solid #333a37; background: none; color: #fff; text-align: left; padding: 8px 14px; font: 13px Arial, sans-serif; cursor: pointer; }
+.slmenu button:first-child { border-top: 0; }
+.slmenu button:hover { background: #7dffcf; color: #000; }
+.sltitle { flex: 1; color: #b9c2be; font-size: 11px; }
+.slcnt { font-family: var(--font-num); font-size: 11px; background: #2b2b2b; color: #cfd6d3; border-radius: 3px; padding: 1px 6px; }
 .slcnt:empty { display: none; }
-.slfold { border: 1px solid transparent; background: none; color: var(--accent); font: inherit; font-size: 11px; text-transform: none; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
-.slfold:hover { border-color: var(--accent); }
-.sltools { display: flex; gap: 6px; padding: 6px; align-items: center; }
-.sltools .slfind { flex: 1; min-width: 0; margin: 0; width: auto; }
-.sltools .slfind[hidden] { display: none; }
+.slfold { border: 0; background: none; color: #cfd6d3; font-size: 9px; padding: 4px 5px; border-radius: 3px; cursor: pointer; }
+.slfold:hover { background: #5c6763; color: #fff; }
+.sltools { display: flex; gap: 4px; padding: 4px; align-items: center; background: #2b2b2b; border-bottom: 1px solid #1a1a1a; }
+.sltools .slfind { flex: 1; min-width: 0; margin: 0; width: auto; height: 24px; background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #ddd; font-size: 12px; }
+.sltools[hidden], .sltools .slfind[hidden] { display: none; }
+.slren { font-size: 11.5px; }
 .sltools .slfind[hidden] + .b { margin-left: auto; }
-.sltools .b { flex: none; padding: 5px 9px; font-size: 12px; }
-.sllist { max-height: 380px; min-height: 60px; overflow: auto; resize: vertical; }
-.sllist > .hint { padding: 8px 10px; margin: 0; }
-.slgrp { background: #46494d; border-top: 1px solid #1b1d1f; position: sticky; top: 0; z-index: 1; }
-.sltop { display: flex; align-items: center; gap: 8px; padding: 7px 10px 2px; cursor: pointer; }
-.sltop .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; color: #f2f2f2; }
-.slgrp.cur .sltop .nm { color: var(--accent); }
-.slsub { padding: 0 10px 7px 34px; font-size: 11.5px; color: #c9cdd1; cursor: pointer; user-select: none; }
+.sltools .b { flex: none; padding: 3px 9px; font-size: 12px; background: #3d3d3d; border: 1px solid #1a1a1a; color: #e6e6e6; border-radius: 3px; }
+.sltools .b:hover { background: #4a4a4a; }
+.sllist { max-height: 380px; min-height: 60px; overflow: auto; resize: vertical; background: #2b2b2b; border-radius: 0 0 4px 4px; }
+.sllist > .hint { padding: 8px 10px; margin: 0; color: #aaa; }
+.sllist input[type=checkbox] { -webkit-appearance: none; appearance: none; flex: none; width: 17px; height: 17px; margin: 0; border-radius: 4px; background: transparent; border: 2px solid #8a8a8a; cursor: pointer; position: relative; box-sizing: border-box; }
+.sllist input[type=checkbox]:checked::after { content: ""; position: absolute; left: 2px; top: 2px; right: 2px; bottom: 2px; border-radius: 2px; background: #8a8a8a; }
+.sllist input[type=checkbox]:indeterminate::after { content: ""; position: absolute; left: 2px; right: 2px; top: 5px; height: 3px; background: #8a8a8a; }
+.sllist input[type=checkbox]:disabled { opacity: .5; }
+.slgrp.cur input[type=checkbox], .slrow.sel input[type=checkbox] { border-color: #6b6b6b; }
+.slgrp.cur input[type=checkbox]::after, .slrow.sel input[type=checkbox]::after { background: #6b6b6b; }
+.sltri { font-style: normal; color: #8a8a8a; font-size: 10px; margin: 0 9px 0 -1px; }
+.slgrp.cur .sltri { color: #6b6b6b; }
+.slgrp { background: #4a4a4a; border-top: 1px solid #1f1f1f; position: sticky; top: 0; z-index: 1; color: #fff; }
+.slgrp.cur { background: #7dffcf; color: #000; }
+.sltop { display: flex; align-items: center; gap: 8px; padding: 7px 8px 1px 10px; cursor: pointer; min-height: 22px; }
+.sltop .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; color: inherit; }
+.slsub { display: flex; gap: 8px; padding: 1px 10px 7px 33px; font-size: 12px; color: #d4d4d4; cursor: pointer; user-select: none; }
+.slsub > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slsub .sln { flex: none; font-size: 11px; opacity: .6; }
 .slsub:hover { color: #fff; }
-.slrow { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px 0 34px; background: #3a3d40; border-top: 1px solid #1b1d1f; cursor: pointer; }
-.slrow:hover { background: #43474b; }
+.slgrp.cur .slsub { color: #1a1a1a; }
+.slrow { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px 0 33px; background: #3a3a3a; border-top: 1px solid #1f1f1f; cursor: pointer; }
+.slrow:hover { background: #444; }
 .slrow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #f0f0f0; }
-.slrow.sel { background: #7ff5d2; }
-.slrow.sel .nm { color: #10241e; font-weight: 600; }
-.slrow.off .nm { color: #8c9196; }
-.slrow.sel.off .nm { color: #4d6b62; text-decoration: line-through; }
-.slx { flex: none; width: 24px; height: 22px; border: 0; border-radius: 4px; background: #2a2d30; color: #fff; font: 600 12px var(--font-ui); cursor: pointer; padding: 0; }
+.slrow.sel { background: #7dffcf; }
+.slrow.sel .nm { color: #000; font-weight: 400; }
+.slrow.off .nm { color: #8c8c8c; }
+.slrow.sel.off .nm { color: #3d6b5c; text-decoration: line-through; }
+.slx { flex: none; width: 26px; height: 22px; border: 0; border-radius: 5px; background: #2f2f2f; color: #fff; font: 400 13px/22px Arial, sans-serif; cursor: pointer; padding: 0; text-align: center; }
 .slx:hover { background: #b8100b; }
 .slmore { display: block; width: calc(100% - 16px); margin: 6px 8px; font-size: 12px; }
 
 /* 2.0.196: несколько выбранных слайсов, перетаскивание */
-.slrow.msel { background: #2f6f61; }
+.slrow.msel { background: #3f8f76; }
 .slrow.msel .nm { color: #eafff8; }
 .slrow.drop-above { box-shadow: inset 0 3px 0 #ffd54a; }
 .slrow.drop-below { box-shadow: inset 0 -3px 0 #ffd54a; }
@@ -2656,3 +2679,9 @@ html[data-page=out] .fbar .fb-ins {
 /* 3.0.92: длительность тестовых видео — шесть кнопок в одну строку */
 #tTvDur { flex-wrap: nowrap; }
 #tTvDur button { padding-left: 7px; padding-right: 7px; min-width: 0; }
+/* 3.1.14: переименование в строке списка слайсов */
+.slren-in { flex: 1; min-width: 0; height: 22px; margin: -2px 0; padding: 0 6px; border: 1px solid #7dffcf; border-radius: 3px; background: #1e1e1e; color: #fff; font: inherit; font-size: 13px; outline: none; }
+.sltop .slren-in { font-size: 14px; font-weight: 700; }
+/* 3.1.15: перетаскивание слайса — плашка у курсора и потускневшая исходная строка */
+.sldragchip { position: fixed; left: -1000px; top: -1000px; z-index: 9999; padding: 5px 12px; border-radius: 4px; background: #7dffcf; color: #000; font: 13px Arial, sans-serif; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.5); pointer-events: none; }
+.slrow.dragsrc { opacity: .35; }

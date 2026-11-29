@@ -1971,39 +1971,62 @@ html[data-kind=ring] .cache-sec .refFit [data-f="cab"] { display: none !importan
 #modalText { white-space: pre-line; }
 
 /* 2.0.195: список готовых слайсов — как в окне Advanced Output у Resolume */
-.slwell { border: 1px solid var(--accent); border-radius: 10px; background: #2a2d30; margin: 6px 0 12px; overflow: hidden; }
-.slhd { display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 10px; background: rgba(25,197,181,.14); color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
-.slhd > span:first-child { flex: 1; }
-.slcnt { font-family: var(--font-num); font-weight: 400; font-size: 11.5px; background: var(--accent); color: var(--accent-ink); border-radius: 9px; padding: 0 7px; }
+.slwell { border: 1px solid #1a1a1a; border-radius: 4px; background: #2b2b2b; margin: 6px 0 12px; overflow: visible; position: relative; font-family: Arial, "Helvetica Neue", Helvetica, var(--font-ui); }
+/* 3.1.9: окно слайсов один в один как список Screens/Slices в Resolume (Advanced Output) */
+.slhd { display: flex; align-items: center; gap: 4px; padding: 0 6px 0 0; height: 34px; background: #4b5552; color: #e8ecea; font-size: 12px; position: relative; border-radius: 4px 4px 0 0; }
+.slplus { display: flex; align-items: center; gap: 3px; height: 34px; padding: 0 10px; border: 0; background: none; color: #fff; cursor: pointer; border-radius: 4px 0 0 0; }
+.slplus b { font: 400 26px/1 Arial, sans-serif; margin-top: -2px; }
+.slplus i { font-style: normal; font-size: 9px; opacity: .85; }
+.slplus:hover, .slplus.on { background: #5c6763; }
+.slmenu { position: absolute; left: 0; top: 34px; z-index: 30; min-width: 120px; background: #4b5552; border: 1px solid #1f2422; box-shadow: 0 6px 16px rgba(0,0,0,.5); display: flex; flex-direction: column; }
+.slmenu[hidden] { display: none; }
+.slmenu button { border: 0; border-top: 1px solid #333a37; background: none; color: #fff; text-align: left; padding: 8px 14px; font: 13px Arial, sans-serif; cursor: pointer; }
+.slmenu button:first-child { border-top: 0; }
+.slmenu button:hover { background: #7dffcf; color: #000; }
+.sltitle { flex: 1; color: #b9c2be; font-size: 11px; }
+.slcnt { font-family: var(--font-num); font-size: 11px; background: #2b2b2b; color: #cfd6d3; border-radius: 3px; padding: 1px 6px; }
 .slcnt:empty { display: none; }
-.slfold { border: 1px solid transparent; background: none; color: var(--accent); font: inherit; font-size: 11px; text-transform: none; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
-.slfold:hover { border-color: var(--accent); }
-.sltools { display: flex; gap: 6px; padding: 6px; align-items: center; }
-.sltools .slfind { flex: 1; min-width: 0; margin: 0; width: auto; }
-.sltools .slfind[hidden] { display: none; }
+.slfold { border: 0; background: none; color: #cfd6d3; font-size: 9px; padding: 4px 5px; border-radius: 3px; cursor: pointer; }
+.slfold:hover { background: #5c6763; color: #fff; }
+.sltools { display: flex; gap: 4px; padding: 4px; align-items: center; background: #2b2b2b; border-bottom: 1px solid #1a1a1a; }
+.sltools .slfind { flex: 1; min-width: 0; margin: 0; width: auto; height: 24px; background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #ddd; font-size: 12px; }
+.sltools[hidden], .sltools .slfind[hidden] { display: none; }
+.slren { font-size: 11.5px; }
 .sltools .slfind[hidden] + .b { margin-left: auto; }
-.sltools .b { flex: none; padding: 5px 9px; font-size: 12px; }
-.sllist { max-height: 380px; min-height: 60px; overflow: auto; resize: vertical; }
-.sllist > .hint { padding: 8px 10px; margin: 0; }
-.slgrp { background: #46494d; border-top: 1px solid #1b1d1f; position: sticky; top: 0; z-index: 1; }
-.sltop { display: flex; align-items: center; gap: 8px; padding: 7px 10px 2px; cursor: pointer; }
-.sltop .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; color: #f2f2f2; }
-.slgrp.cur .sltop .nm { color: var(--accent); }
-.slsub { padding: 0 10px 7px 34px; font-size: 11.5px; color: #c9cdd1; cursor: pointer; user-select: none; }
+.sltools .b { flex: none; padding: 3px 9px; font-size: 12px; background: #3d3d3d; border: 1px solid #1a1a1a; color: #e6e6e6; border-radius: 3px; }
+.sltools .b:hover { background: #4a4a4a; }
+.sllist { max-height: 380px; min-height: 60px; overflow: auto; resize: vertical; background: #2b2b2b; border-radius: 0 0 4px 4px; }
+.sllist > .hint { padding: 8px 10px; margin: 0; color: #aaa; }
+.sllist input[type=checkbox] { -webkit-appearance: none; appearance: none; flex: none; width: 17px; height: 17px; margin: 0; border-radius: 4px; background: transparent; border: 2px solid #8a8a8a; cursor: pointer; position: relative; box-sizing: border-box; }
+.sllist input[type=checkbox]:checked::after { content: ""; position: absolute; left: 2px; top: 2px; right: 2px; bottom: 2px; border-radius: 2px; background: #8a8a8a; }
+.sllist input[type=checkbox]:indeterminate::after { content: ""; position: absolute; left: 2px; right: 2px; top: 5px; height: 3px; background: #8a8a8a; }
+.sllist input[type=checkbox]:disabled { opacity: .5; }
+.slgrp.cur input[type=checkbox], .slrow.sel input[type=checkbox] { border-color: #6b6b6b; }
+.slgrp.cur input[type=checkbox]::after, .slrow.sel input[type=checkbox]::after { background: #6b6b6b; }
+.sltri { font-style: normal; color: #8a8a8a; font-size: 10px; margin: 0 9px 0 -1px; }
+.slgrp.cur .sltri { color: #6b6b6b; }
+.slgrp { background: #4a4a4a; border-top: 1px solid #1f1f1f; position: sticky; top: 0; z-index: 1; color: #fff; }
+.slgrp.cur { background: #7dffcf; color: #000; }
+.sltop { display: flex; align-items: center; gap: 8px; padding: 7px 8px 1px 10px; cursor: pointer; min-height: 22px; }
+.sltop .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; color: inherit; }
+.slsub { display: flex; gap: 8px; padding: 1px 10px 7px 33px; font-size: 12px; color: #d4d4d4; cursor: pointer; user-select: none; }
+.slsub > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slsub .sln { flex: none; font-size: 11px; opacity: .6; }
 .slsub:hover { color: #fff; }
-.slrow { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px 0 34px; background: #3a3d40; border-top: 1px solid #1b1d1f; cursor: pointer; }
-.slrow:hover { background: #43474b; }
+.slgrp.cur .slsub { color: #1a1a1a; }
+.slrow { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px 0 33px; background: #3a3a3a; border-top: 1px solid #1f1f1f; cursor: pointer; }
+.slrow:hover { background: #444; }
 .slrow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #f0f0f0; }
-.slrow.sel { background: #7ff5d2; }
-.slrow.sel .nm { color: #10241e; font-weight: 600; }
-.slrow.off .nm { color: #8c9196; }
-.slrow.sel.off .nm { color: #4d6b62; text-decoration: line-through; }
-.slx { flex: none; width: 24px; height: 22px; border: 0; border-radius: 4px; background: #2a2d30; color: #fff; font: 600 12px var(--font-ui); cursor: pointer; padding: 0; }
+.slrow.sel { background: #7dffcf; }
+.slrow.sel .nm { color: #000; font-weight: 400; }
+.slrow.off .nm { color: #8c8c8c; }
+.slrow.sel.off .nm { color: #3d6b5c; text-decoration: line-through; }
+.slx { flex: none; width: 26px; height: 22px; border: 0; border-radius: 5px; background: #2f2f2f; color: #fff; font: 400 13px/22px Arial, sans-serif; cursor: pointer; padding: 0; text-align: center; }
 .slx:hover { background: #b8100b; }
 .slmore { display: block; width: calc(100% - 16px); margin: 6px 8px; font-size: 12px; }
 
 /* 2.0.196: несколько выбранных слайсов, перетаскивание */
-.slrow.msel { background: #2f6f61; }
+.slrow.msel { background: #3f8f76; }
 .slrow.msel .nm { color: #eafff8; }
 .slrow.drop-above { box-shadow: inset 0 3px 0 #ffd54a; }
 .slrow.drop-below { box-shadow: inset 0 -3px 0 #ffd54a; }
@@ -2670,6 +2693,12 @@ html[data-page=out] .fbar .fb-ins {
 /* 3.0.92: длительность тестовых видео — шесть кнопок в одну строку */
 #tTvDur { flex-wrap: nowrap; }
 #tTvDur button { padding-left: 7px; padding-right: 7px; min-width: 0; }
+/* 3.1.14: переименование в строке списка слайсов */
+.slren-in { flex: 1; min-width: 0; height: 22px; margin: -2px 0; padding: 0 6px; border: 1px solid #7dffcf; border-radius: 3px; background: #1e1e1e; color: #fff; font: inherit; font-size: 13px; outline: none; }
+.sltop .slren-in { font-size: 14px; font-weight: 700; }
+/* 3.1.15: перетаскивание слайса — плашка у курсора и потускневшая исходная строка */
+.sldragchip { position: fixed; left: -1000px; top: -1000px; z-index: 9999; padding: 5px 12px; border-radius: 4px; background: #7dffcf; color: #000; font: 13px Arial, sans-serif; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.5); pointer-events: none; }
+.slrow.dragsrc { opacity: .35; }
 </style>
 
 </head>
@@ -2838,8 +2867,8 @@ html[data-page=out] .fbar .fb-ins {
       <div class="btns"><button class="b" id="oAddSlice" title="Новый слайс по кабинетам (размером под выход) — потом тяните за углы или двигайте">+ Слайс</button></div>
       <p class="hint">Или протяните мышью по маске в Input — слайс прилипнет к краям кабинетов; углы выбранного слайса тянутся.</p>
       <div class="slwell" id="oSlWell">
-        <div class="slhd"><span>Готовые слайсы</span><span class="slcnt" id="oSlCount"></span><button class="slfold" id="oSlOpenAll" title="Развернуть все выходы">▾ все</button><button class="slfold" id="oSlCloseAll" title="Свернуть все выходы">▸ все</button></div>
-        <div class="sltools"><input type="search" id="oSlFind" class="slfind" placeholder="Поиск слайса по имени" autocomplete="off" spellcheck="false"><button class="b" id="oSlRename" title="Переименовать по шаблону: выбранные слайсы или все">✎ Имена</button></div>
+        <div class="slhd"><button class="slplus" id="oSlPlus" title="Добавить выход или слайс" aria-haspopup="true"><b>+</b><i>▾</i></button><div class="slmenu" id="oSlMenu" hidden><button data-a="scr">Screen</button><button data-a="sl">Slice</button></div><span class="sltitle"></span><button class="slfold slren" id="oSlRename" title="Переименовать по шаблону: выбранные слайсы или все">✎ Имена</button><span class="slcnt" id="oSlCount"></span><button class="slfold" id="oSlOpenAll" title="Развернуть все выходы">▼</button><button class="slfold" id="oSlCloseAll" title="Свернуть все выходы">▶</button></div>
+        <div class="sltools" id="oSlTools"><input type="search" id="oSlFind" class="slfind" placeholder="Поиск слайса по имени" autocomplete="off" spellcheck="false"></div>
         <div class="sllist" id="oSliceList"></div>
       </div>
       <div id="oSlBox">
@@ -3370,7 +3399,7 @@ html[data-page=out] .fbar .fb-ins {
         <button data-tool="black" aria-pressed="false">Гашение</button>
         <button data-tool="pan" aria-pressed="false">Рука</button>
       </div>
-      <div class="undo"><button class="b sq" id="btnUndo" title="Отменить (Ctrl/⌘+Z)" aria-label="Отменить шаг" disabled>↶</button><button class="b sq" id="btnRedo" title="Вернуть (Ctrl/⌘+Shift+Z, Ctrl+Y)" aria-label="Вернуть шаг" disabled>↷</button><button class="b sq" id="btnHelpTop" title="Как пользоваться" aria-label="Как пользоваться">?</button><button class="b verbtn" id="btnVer" title="Обновить"><span class="vic" aria-hidden="true">⟳</span><span class="vno" id="btnVerNo">3.1.7</span></button></div>
+      <div class="undo"><button class="b sq" id="btnUndo" title="Отменить (Ctrl/⌘+Z)" aria-label="Отменить шаг" disabled>↶</button><button class="b sq" id="btnRedo" title="Вернуть (Ctrl/⌘+Shift+Z, Ctrl+Y)" aria-label="Вернуть шаг" disabled>↷</button><button class="b sq" id="btnHelpTop" title="Как пользоваться" aria-label="Как пользоваться">?</button><button class="b verbtn" id="btnVer" title="Обновить"><span class="vic" aria-hidden="true">⟳</span><span class="vno" id="btnVerNo">3.1.15</span></button></div>
       <div class="ttools tzoom"><button class="b sq" id="tZoomPrev" title="Предыдущий лист (←)" aria-label="Предыдущий лист" hidden>◀</button><button class="b" id="tZoom" title="Один лист крупно — проверить мелкий текст и расставить маски: тянуть маску — переставить, угол — размер, Shift — свободно, без помощника и прилипания; несколько масок — Ctrl/Cmd+щелчок или рамкой, Ctrl/Cmd+A — все (или двойной щелчок по листу)">Крупно</button><button class="b sq" id="tZoomNext" title="Следующий лист (→)" aria-label="Следующий лист" hidden>▶</button><span class="num" id="tZoomNo"></span><button class="b" id="tZoomAssist" aria-pressed="true" title="Помощник расстановки: перетащите маску в ряд к другой — маски встанут рядом, одной высоты, ровно и по центру; угол меняет высоту всего ряда. Shift при перетаскивании — свободно" hidden>Помощник</button><button class="b" id="tZoomSame" title="Выделенные маски — одного размера (по последней выбранной); с помощником — ещё и ровно рядами" hidden>Одного размера</button><button class="b" id="tZoomReset" title="Вернуть маски этого листа на автоматические места" hidden>Вернуть расстановку</button></div>
       <div class="ttools" id="tSummary"></div>
       <div class="ftools"><button class="b sq" id="fzMinus" aria-label="Уменьшить">−</button><span class="num" id="fzLabel">100%</span><button class="b sq" id="fzPlus" aria-label="Увеличить">+</button><button class="b" id="fzFit">Вписать</button></div>
@@ -3533,7 +3562,7 @@ html[data-page=out] .fbar .fb-ins {
   <div class="help-card">
     <div class="help-head"><h2 id="helpTitle">Как пользоваться</h2><button class="b sq x2" id="helpClose" aria-label="Закрыть">✕</button></div>
     <nav class="help-toc" aria-label="Разделы"><a href="#help-s1" data-h="help-s1">Где открыть</a><a href="#help-s2" data-h="help-s2">Вкладка «Маска»</a><a href="#help-sm" data-h="help-sm">Режимы LED / Волюметрик</a><a href="#help-sc" data-h="help-sc">Нарезка</a><a href="#help-s3" data-h="help-s3">Вкладка «Общее поле»</a><a href="#help-so" data-h="help-so">Мэппинг выходов</a><a href="#help-sv" data-h="help-sv">Волюметрик</a><a href="#help-s4" data-h="help-s4">Вкладка «Формирование ТЗ»</a><a href="#help-s5" data-h="help-s5">Проект</a><a href="#help-s6" data-h="help-s6">Имена файлов</a><a href="#help-s7" data-h="help-s7">Клавиши и жесты</a><a href="#help-s8" data-h="help-s8">Авторы и связь</a></nav>
-    <div class="help-body" id="helpBody"><p>LED Pixel Mask Generator делает пиксельные маски LED-экранов (PNG в точном разрешении) и ТЗ для подрядчиков контента (PPTX + PDF). Инструкция обновлена по версии 3.1.7. Кроме масок и ТЗ в программе есть два режима (LED/Маски и Волюметрик), нарезка длинных экранов, мэппинг масок на выходы и генерация адресации для MADRIX, MAD-SHOW и TouchDesigner. Разрешение масок, полей, нарезок и выходов всегда чётное.</p>
+    <div class="help-body" id="helpBody"><p>LED Pixel Mask Generator делает пиксельные маски LED-экранов (PNG в точном разрешении) и ТЗ для подрядчиков контента (PPTX + PDF). Инструкция обновлена по версии 3.1.15. Кроме масок и ТЗ в программе есть два режима (LED/Маски и Волюметрик), нарезка длинных экранов, мэппинг масок на выходы и генерация адресации для MADRIX, MAD-SHOW и TouchDesigner. Разрешение масок, полей, нарезок и выходов всегда чётное.</p>
 <h2 id="help-s1">Где открыть</h2>
 <table>
 <thead>
@@ -3897,7 +3926,7 @@ html[data-page=out] .fbar .fb-ins {
 <li>Khokhryakov Viatcheslav (Вячеслав Хохряков) — <a target="_blank" rel="noopener" href="https://t.me/slavahoh">@slavahoh</a></li>
 <li>Nikonov Konstantin (Константин Никонов) — <a target="_blank" rel="noopener" href="https://t.me/NKNVOFFICIAL">@NKNVOFFICIAL</a></li>
 </ul>
-<p>© 2026 Khokhryakov Viatcheslav, Nikonov Konstantin · LED Pixel Mask Generator, версия 3.1.7</p></div>
+<p>© 2026 Khokhryakov Viatcheslav, Nikonov Konstantin · LED Pixel Mask Generator, версия 3.1.15</p></div>
   </div>
 </div>
 <div class="busy" id="busy" hidden><div id="busyText">Экспорт…</div></div>
@@ -5184,8 +5213,8 @@ if (typeof String !== "undefined" && !String.prototype.matchAll) {
 }
 const ICON_B64 = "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";
 const STANDALONE = true;
-const APP_VERSION = "3.1.7";
-const BUILD_STAMP = "29.11 17:15";
+const APP_VERSION = "3.1.15";
+const BUILD_STAMP = "29.11 19:24";
 const UPDATE_URL = "https://slavahoh1976-ops.github.io/-tz/download/version.json";
 const QS = new URLSearchParams(location.search);
 let PLATFORM = window.AndroidBridge ? "android" : window.LEDMASK_PLATFORM || QS.get("platform") || (window.pywebview ? "windows" : "web");
@@ -15057,11 +15086,13 @@ async function exportVolSetup() {
     status("Ошибка: " + e.message, true);
   }
 }
-async function exportTZ(label) {
+async function exportTZ(label, noCheck) {
   if (!TPL[label]) {
     status("Шаблон для этого ТЗ ещё не добавлен", true);
     return;
   }
+  // 3.1.14: проверка проекта перед ТЗ
+  if (!noCheck && !await tzPreCheckAsk(label)) return;
   // 2.0.115: проект в архиве ТЗ и следующее «Сохранить» — с этим типом ТЗ
   project.tz.tpl = label;
   const items = tzItems();
@@ -17749,6 +17780,21 @@ function freshOut(k) {
   const s = { id: newUid(), name: "Output 1", w: OUT_W, h: OUT_H };
   return { id: newUid(), name: "Мэппинг ".concat(k + 1), src: "", screens: [s], scr: s.id, slices: [], labels: true, view: "both" };
 }
+// 3.1.12: имя копии — как в Resolume, просто следующий свободный номер: «Slice 2» → «Slice 7» (без «(копия)»)
+function outNextName(names, name) {
+  const used = new Set(names);
+  const clean = String(name || "").replace(/( \((копия|вставка)( \d+)?\))+$/, "").trim();
+  const base = clean.replace(/ \d+$/, "").trim() || "Slice";
+  const re = new RegExp("^" + base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " (\\d+)$");
+  let n = base === clean ? 1 : 0;
+  for (const x of names) {
+    const m = re.exec(x);
+    if (m) n = Math.max(n, +m[1]);
+  }
+  let nm = base + " " + (n + 1);
+  while (used.has(nm)) nm = base + " " + ++n;
+  return nm;
+}
 function normOut(o, k) {
   const d = freshOut(k), q = o && typeof o === "object" ? o : {};
   const screens = (Array.isArray(q.screens) ? q.screens : []).filter((s) => s && typeof s === "object").map((s, i) => keepRest({ id: typeof s.id === "string" && s.id ? s.id : newUid(), name: typeof s.name === "string" && s.name ? s.name.slice(0, 60).replace(/^Screen (\d+)$/, "Output $1") : "Output ".concat(i + 1), w: Math.max(16, Math.min(16384, pint(s.w, OUT_W))), h: Math.max(16, Math.min(16384, pint(s.h, OUT_H))) }, s));
@@ -18769,10 +18815,10 @@ function outThumb(m, scr) {
 function copyOutScreen() {
   const o = OC();
   if (!o) return;
-  const s0 = outScr(o), s = { ...s0, id: newUid(), name: s0.name + " (копия)" };
+  const s0 = outScr(o), s = { ...s0, id: newUid(), name: outNextName(o.screens.map((z) => z.name), s0.name) };
   delete s.auto;
   o.screens.splice(o.screens.indexOf(s0) + 1, 0, s);
-  for (const q of o.slices.filter((z) => z.scr === s0.id)) o.slices.push({ ...q, id: newUid(), name: q.name + " (копия)", scr: s.id });
+  for (const q of o.slices.filter((z) => z.scr === s0.id)) o.slices.push({ ...q, id: newUid(), name: outNextName(o.slices.map((z) => z.name), q.name), scr: s.id });
   o.scr = s.id;
   if (o.view === "in") o.view = "out";
   outChanged(true);
@@ -18853,6 +18899,46 @@ function refreshOutPanel() {
 const SL_PAGE = 200;
 let slSelIds = /* @__PURE__ */ new Set();
 const slUi = { open: new Map(), more: new Map(), find: "", lastSel: "", outKey: null };
+// 3.1.14: переименование двойным кликом прямо в строке (как в Resolume). Двойной клик ловим сами:
+// первый клик перерисовывает список, и обычный dblclick до новой строки может не дойти
+function slDbl(key) {
+  const t = Date.now(), d = slUi.lc && slUi.lc.k === key && t - slUi.lc.t < 450;
+  slUi.lc = d ? null : { k: key, t };
+  return d;
+}
+function slRename(sel, obj) {
+  const el = $("oSliceList").querySelector(sel), nm = el && el.querySelector(".nm");
+  if (!nm) return;
+  const inp = document.createElement("input");
+  inp.type = "text";
+  inp.className = "slren-in";
+  inp.value = obj.name || "";
+  inp.spellcheck = false;
+  inp.autocomplete = "off";
+  nm.replaceWith(inp);
+  let done = false;
+  const fin = (ok) => {
+    if (done) return;
+    done = true;
+    const v = inp.value.trim().slice(0, 60);
+    if (ok && v && v !== obj.name) {
+      obj.name = v;
+      outChanged(true);
+    } else refreshOutPanel();
+  };
+  inp.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") fin(true);
+    if (e.key === "Escape") fin(false);
+  };
+  inp.onblur = () => fin(true);
+  ["click", "mousedown", "dblclick"].forEach((ev) => inp.addEventListener(ev, (e) => e.stopPropagation()));
+  inp.draggable = false;
+  setTimeout(() => {
+    inp.focus();
+    inp.select();
+  }, 0);
+}
 function sliceRow(o, s, srcName) {
   // как в Resolume: в строке галочка и имя; у выбранного слайса справа «X» — удалить
   const r = document.createElement("div"), cb = document.createElement("input");
@@ -18876,12 +18962,12 @@ function sliceRow(o, s, srcName) {
   const nm = document.createElement("span");
   nm.className = "nm";
   nm.textContent = s.name;
-  r.title = s.name + (srcName ? "\n" + srcName : "") + "\nУчасток " + s.iw + "×" + s.ih;
+  r.title = s.name + (srcName ? "\n" + srcName : "") + "\nУчасток " + s.iw + "×" + s.ih + "\nДвойной клик — переименовать";
   r.append(cb, nm);
   if (isSel && slSelIds.size < 2) {
     const x = document.createElement("button");
     x.className = "slx";
-    x.textContent = "X";
+    x.textContent = "✕";
     x.title = "Удалить слайс";
     x.onclick = (e) => {
       e.stopPropagation();
@@ -18909,8 +18995,10 @@ function sliceRow(o, s, srcName) {
       o.src = sliceSrc(o, s);
     }
     if (o.view !== "in") o.scr = s.scr;
+    const dbl = !e.ctrlKey && !e.metaKey && !e.shiftKey && slDbl("s:" + s.id);
     refreshOutPanel();
     requestDraw();
+    if (dbl) slRename('.slrow[data-id="' + s.id + '"]', s);
   };
   r.oncontextmenu = (e) => {
     e.preventDefault();
@@ -18950,6 +19038,7 @@ function renderSliceList(o) {
   const total = o.slices.length, q = slUi.find.trim().toLowerCase();
   $("oSlCount").textContent = total ? String(total) : "";
   $("oSlFind").hidden = total < 8 && !q;
+  $("oSlTools").hidden = $("oSlFind").hidden;
   if (!total) {
     const p0 = document.createElement("p");
     p0.className = "hint";
@@ -18974,7 +19063,7 @@ function renderSliceList(o) {
     const isOpen = q ? true : slUi.open.has(sid) ? slUi.open.get(sid) : !many;
     const g = document.createElement("div"), top = document.createElement("div"), sub = document.createElement("div");
     const cb = document.createElement("input"), t = document.createElement("span");
-    g.className = "slgrp" + (isOpen ? " open" : "") + (sc && sc.id === o.scr ? " cur" : "");
+    g.className = "slgrp" + (isOpen ? " open" : "") + (sc && sc.id === o.scr && !sel ? " cur" : "");
     cb.type = "checkbox";
     const on = arr.filter((s) => s.on !== false).length;
     cb.checked = arr.length > 0 && on === arr.length;
@@ -18989,16 +19078,41 @@ function renderSliceList(o) {
     t.className = "nm";
     t.textContent = sc ? sc.name : "Без выхода";
     top.className = "sltop";
-    top.title = "Сделать выход текущим";
+    top.title = "Сделать выход текущим · двойной клик — переименовать";
     top.append(cb, t);
+    // как в Resolume: у текущего выхода справа тёмная кнопка «✕» — удалить выход
+    if (sc && sc.id === o.scr && !sel && o.screens.length > 1) {
+      const x = document.createElement("button");
+      x.className = "slx";
+      x.textContent = "✕";
+      x.title = "Удалить выход вместе с его слайсами";
+      x.onclick = (e) => {
+        e.stopPropagation();
+        $("oScrDel").click();
+      };
+      top.appendChild(x);
+    }
+    g.dataset.scr = sid;
     top.onclick = () => {
       if (!sc) return;
       o.scr = sc.id;
+      // как в Resolume: выбран выход — выбор слайса снимается
+      ui_out.sel = "";
+      ui_out.more = new Set();
+      if (slDbl("o:" + sc.id)) setTimeout(() => slRename('.slgrp[data-scr="' + sc.id + '"] .sltop', sc), 0);
       if (o.view === "in") o.view = "out";
       outChanged(true);
     };
     sub.className = "slsub";
-    sub.textContent = (isOpen ? "▾ " : "▸ ") + (sc ? sc.w + "×" + sc.h : "") + " · " + (q ? "найдено " + arr.length : arr.length + " сл.");
+    // как в Resolume: «▼ Virtual Output (3840x2160)»; число слайсов — справа, мелко
+    const sv = document.createElement("span"), sn = document.createElement("span");
+    const tri = document.createElement("i");
+    tri.className = "sltri";
+    tri.textContent = isOpen ? "▼" : "▶";
+    sv.append(tri, "Virtual Output" + (sc ? " (" + sc.w + "x" + sc.h + ")" : ""));
+    sn.className = "sln";
+    sn.textContent = q ? "найдено " + arr.length : arr.length + " сл.";
+    sub.append(sv, sn);
     sub.title = isOpen ? "Свернуть" : "Развернуть";
     sub.onclick = () => {
       slUi.open.set(sid, !isOpen);
@@ -19040,7 +19154,9 @@ function renderSliceList(o) {
     const el = ll.querySelector('.slrow[data-id="' + sel.id + '"]');
     if (el) {
       const top = el.offsetTop - ll.offsetTop, h = ll.clientHeight;
-      if (top < ll.scrollTop || top + el.offsetHeight > ll.scrollTop + h) ll.scrollTop = Math.max(0, top - h / 3);
+      // сверху закреплена строка выхода — слайс не должен уходить под неё
+      const g0 = ll.querySelector(".slgrp"), hd = g0 ? g0.offsetHeight : 0;
+      if (top < ll.scrollTop + hd || top + el.offsetHeight > ll.scrollTop + h) ll.scrollTop = Math.max(0, top - Math.max(hd + 4, h / 3));
     }
   }
   slUi.lastSel = sel ? sel.id : "";
@@ -19049,6 +19165,28 @@ $("oSlFind").addEventListener("input", () => {
   slUi.find = $("oSlFind").value;
   const o = OC();
   if (o) renderSliceList(o);
+});
+// «+ ▾» в шапке — меню Screen / Slice, как в Resolume
+function slMenuShow(on) {
+  $("oSlMenu").hidden = !on;
+  $("oSlPlus").classList.toggle("on", on);
+}
+$("oSlPlus").onclick = (e) => {
+  e.stopPropagation();
+  slMenuShow($("oSlMenu").hidden);
+};
+$("oSlMenu").onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  e.stopPropagation();
+  slMenuShow(false);
+  $(b.dataset.a === "scr" ? "oScrAdd" : "oAddSlice").click();
+};
+document.addEventListener("mousedown", (e) => {
+  if (!$("oSlMenu").hidden && !e.target.closest("#oSlMenu, #oSlPlus")) slMenuShow(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("oSlMenu").hidden) slMenuShow(false);
 });
 $("oSlOpenAll").onclick = () => {
   const o = OC();
@@ -19136,7 +19274,13 @@ function addOut() {
   project.outCur = project.outs.length - 1;
   ui_out.sel = "";
   ui_out.V = { z: 1, x: 0, y: 0 };
-  outChanged(true);
+  // 3.1.10: как в Resolume — у нового мэппинга сразу Output 1 и в нём Slice 1
+  if (o.src && outSrc(o)) {
+    outAddSlice(o);
+    ui_out.sel = "";
+    refreshOutPanel();
+    requestDraw();
+  } else outChanged(true);
 }
 $("oAdd").onclick = addOut;
 $("oAdd2").onclick = addOut;
@@ -19178,7 +19322,9 @@ document.querySelectorAll("#oView button").forEach((b) => b.onclick = () => {
 function outAddSlice(o, r) {
   const S0 = outSrc(o);
   if (!S0) return status("Сначала выберите источник", true);
-  const scr = outScr(o);
+  // как в Resolume: слайс добавляется в тот выход, где мы сейчас (выход выбранного слайса или выбранный выход)
+  const cs = o.slices.find((q) => q.id === ui_out.sel);
+  const scr = (cs && o.screens.find((q) => q.id === cs.scr)) || outScr(o);
   if (!r) {
     // следующий свободный участок источника: правее последнего слайса (или с начала)
     const last = o.slices[o.slices.length - 1];
@@ -19205,16 +19351,9 @@ function outAddSlice(o, r) {
   }
   s.ox = x2;
   s.oy = y2;
-  if (mine.length && y2 + s.ih > scr.h) {
-    // на этом выходе места нет — следующий выход (пустой), при необходимости новый
-    let nx = o.screens.slice(o.screens.indexOf(scr) + 1).find((q) => !o.slices.some((z) => z.scr === q.id));
-    if (!nx) {
-      nx = { id: newUid(), name: "Output ".concat(o.screens.length + 1), w: scr.w, h: scr.h, auto: true };
-      o.screens.push(nx);
-    }
-    s.scr = nx.id;
-    s.ox = s.oy = 0;
-  }
+  // на выходе места нет — новый выход НЕ создаём (как в Resolume): кладём в левый верхний угол этого же выхода
+  if (mine.length && y2 + s.ih > scr.h) s.ox = s.oy = 0;
+  o.scr = scr.id;
   o.slices.push(s);
   ui_out.sel = s.id;
   outChanged(true);
@@ -19279,7 +19418,14 @@ $("oScrAdd").onclick = () => {
   const o = OC(), s0 = outScr(o), s = { id: newUid(), name: "Output ".concat(o.screens.length + 1), w: s0.w, h: s0.h };
   o.screens.push(s);
   o.scr = s.id;
-  outChanged(true);
+  // как в Resolume: новый экран сразу с одним слайсом; выделен сам экран
+  if (o.src && outSrc(o)) {
+    ui_out.sel = "";
+    outAddSlice(o);
+    ui_out.sel = "";
+    refreshOutPanel();
+    requestDraw();
+  } else outChanged(true);
 };
 $("oScrDel").onclick = () => {
   const o = OC();
@@ -19287,9 +19433,14 @@ $("oScrDel").onclick = () => {
   const s = outScr(o), i = o.screens.indexOf(s);
   o.screens.splice(i, 1);
   const to = o.screens[Math.max(0, i - 1)];
-  for (const q of o.slices) if (q.scr === s.id) q.scr = to.id;
+  // 3.1.13: как в Resolume — удаляется выход вместе со своими слайсами
+  const gone = o.slices.filter((q) => q.scr === s.id).length;
+  o.slices = o.slices.filter((q) => q.scr !== s.id);
+  if (ui_out.sel && !o.slices.some((q) => q.id === ui_out.sel)) ui_out.sel = "";
+  ui_out.more = new Set();
   o.scr = to.id;
   outChanged(true);
+  status("Удалён " + s.name + (gone ? " и его слайсы: " + gone : ""), true);
 };
 $("oScrRename").onclick = async () => {
   const s = outScr(OC()), v = await ask("Название выхода", "", s.name, "OK");
@@ -19639,7 +19790,7 @@ $("oSlFV").onclick = () => {
 $("oSlDup").onclick = () => {
   const o = OC(), s = curSlice();
   if (!s) return;
-  const c = { ...s, id: newUid(), name: s.name + " (копия)", ox: s.ox + 40, oy: s.oy + 40 };
+  const c = { ...s, id: newUid(), name: outNextName(o.slices.map((z) => z.name), s.name), ox: s.ox + 40, oy: s.oy + 40 };
   o.slices.splice(o.slices.indexOf(s) + 1, 0, c);
   ui_out.sel = c.id;
   outChanged(true);
@@ -20822,6 +20973,10 @@ function tvLit(c, o, q, a, boost) {
     tvCabImg(c, o, q);
     b2 -= 1;
   }
+  // 3.1.8: мягкое белое осветление — на тёмной маске кабинет явно светится, цвет маски сохраняется
+  c.globalAlpha = 1;
+  c.fillStyle = "rgba(255,255,255," + (0.1 * Math.min(1, a) * Math.min(3.5, 0.6 + (boost || 0))).toFixed(3) + ")";
+  c.fillRect(-q.w / 2 - 1, -q.h / 2 - 1, q.w + 2, q.h + 2);
   c.restore();
 }
 const TV_DIM = 0; // 3.1.3: маску не приглушаем
@@ -20862,18 +21017,18 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
       a = a * a * (3 - 2 * a);
       const q = cabs[e[1]];
       if (!q) continue;
-      tvLit(c, o, q, a, 0.5);
+      // 3.1.8: значок на чёрной плашке во весь кабинет — не смешивается с номером кабинета
+      c.save();
+      tvCabPath(c, q, 1, 1);
+      c.clip();
+      c.globalAlpha = a;
+      c.fillStyle = "#000";
+      c.fillRect(-q.w / 2 - 1, -q.h / 2 - 1, q.w + 2, q.h + 2);
       if (o.logo) {
-        const s2 = Math.min(q.w, q.h) * 0.8 * (0.92 + 0.08 * a);
-        c.save();
-        tvCabPath(c, q, 1, 1);
-        c.clip();
-        c.globalAlpha = a;
-        c.shadowColor = "rgba(0,0,0,0.6)";
-        c.shadowBlur = s2 * 0.06;
+        const s2 = Math.min(q.w, q.h) * 0.82 * (0.9 + 0.1 * a);
         c.drawImage(o.logo, -s2 / 2, -s2 / 2, s2, s2);
-        c.restore();
       }
+      c.restore();
     }
   } else if (g === "cabchase") {
     // обход змейкой: кабинеты маски загораются по очереди, хвост гаснет
@@ -20943,22 +21098,13 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
     // волна переворачивает кабинеты: на обороте — цвет и номер; во второй половине — обратно
     for (let j = 0; j < n; j++) {
       // угол непрерывен по всему циклу: первая половина 0→π, вторая π→2π; каждый кабинет успевает довернуться
-      const q = cabs[j], p = q.cx / w * 0.6 + q.cy / h * 0.15, uh = u < 0.5 ? u * 2 : (u - 0.5) * 2, ph = Math.min(1, Math.max(0, uh * 1.8 - p * (0.8 / 0.75) * 1)), ang = (u < 0.5 ? ph : 1 + ph) * Math.PI;
+      const q = cabs[j], p = q.cx / w * 0.6 + q.cy / h * 0.15, uh = u < 0.5 ? u * 2 : (u - 0.5) * 2, ph = Math.min(1, Math.max(0, (uh * 1.8 - p * (0.8 / 0.75)) * 3)), ang = (u < 0.5 ? ph : 1 + ph) * Math.PI;
       const sx = Math.cos(ang), back = sx < 0;
-      // 3.1.3: без чёрных провалов (под кабинетом — маска); кабинет при перевороте светится,
-      // номер кабинета не зеркалится и не подменяется — сжимается и разжимается тот же кабинет маски
-      const turning = Math.abs(sx) < 0.999;
-      if (!turning && !back) continue;
-      // кабинет не сжимаем (номер на месте, не двоится и не зеркалится): светлая полоса по форме поворачивающегося кабинета
-      const kx = Math.max(0.02, Math.abs(sx));
-      c.save();
-      tvCabPath(c, q, kx, 1);
-      c.clip();
-      c.scale(1 / kx, 1);
-      c.globalCompositeOperation = "lighter";
-      c.globalAlpha = back ? 0.8 : 0.55;
-      tvCabImg(c, o, q);
-      c.restore();
+      // 3.1.8: чисто, без полос и линий — узкая волна: кабинет вспыхивает «ребром», оборот мягко подсвечен;
+      // номер кабинета на месте (картинка маски не сжимается и не зеркалится)
+      const edge = Math.sin(ang % Math.PI), lit = (1 - sx) / 2 * 0.55 + edge * edge * 0.75;
+      if (lit < 0.01) continue;
+      tvLit(c, o, q, Math.min(1, lit), 0.4 + edge * 1.2);
     }
   } else if (g === "glitch") {
     // «глюк приёмной карты»: каждые 3 кадра — новые сбойные кабинеты
@@ -21467,7 +21613,7 @@ function tvPacDraw(c, w, h, o, i, N) {
       // светлые цифры номера внутри точки ярче (тёмный фон добавляет почти ничего, белое остаётся белым)
       c.clip();
       c.globalCompositeOperation = "lighter";
-      c.globalAlpha = 0.9;
+      c.globalAlpha = 0.9 * env; // вместе с плавным появлением/исчезновением игры — петля без рывка
       c.drawImage(o.bg, 0, 0, w, h);
     }
     c.restore();
@@ -21692,12 +21838,15 @@ function tvWorker(c, x, fy, H, face, pose, ph, logo) {
   c.save();
   c.translate(x, fy);
   c.scale(face || 1, 1);
+  // 3.1.8: мягкий светлый ореол — фигура читается на тёмной маске
+  c.shadowColor = "rgba(255,255,255,0.55)";
+  c.shadowBlur = Math.max(2, H * 0.025);
   c.lineCap = "round";
   c.lineJoin = "round";
   const lw = H * 0.085, hip = -0.4 * H, sh = -0.68 * H;
   const run = pose === "run" || pose === "carry" || pose === "climb", sw = run ? Math.sin(ph) * (pose === "climb" ? 0.45 : 1) : 0;
   // ноги
-  c.strokeStyle = "#1d2a44";
+  c.strokeStyle = "#5d6573";
   c.lineWidth = lw;
   const leg = (a, tuck) => {
     const kx = Math.sin(a) * 0.2 * H, ky = hip + 0.2 * H * (tuck ? 0.7 : 1), fx2 = Math.sin(a * 1.2) * 0.26 * H, fy2 = tuck ? hip + 0.3 * H : 0;
@@ -22488,7 +22637,7 @@ function tvGeoCab(c, w, h, i, N, o) {
     c.save();
     tvCabPath(c, cb, 1, 1);
     c.globalCompositeOperation = "lighter";
-    c.fillStyle = "rgba(" + Math.round(r / a) + "," + Math.round(gg / a) + "," + Math.round(b / a) + "," + Math.min(1, a / cnt * 0.9).toFixed(3) + ")";
+    c.fillStyle = "rgba(" + Math.round(r / a) + "," + Math.round(gg / a) + "," + Math.round(b / a) + "," + Math.min(1, a / cnt * 2.2).toFixed(3) + ")";
     c.fill();
     c.restore();
   }
@@ -22847,7 +22996,7 @@ async function tvCapLayer(png, geo) {
     }
     if (!any) return null;
     c.putImageData(im, 0, 0);
-    return cv;
+    return { cap: cv, clean: b };
   } catch (e) {
     return null;
   }
@@ -22865,7 +23014,9 @@ async function tvMakeOne(png, w, h, name, label, onFrame, cabs, geo) {
     }
   }
   const o = { bg, gen: cfg.gen, fps: cfg.fps, name, codec: cd.name, logo, cabs: cabs || null };
-  const cap = await tvCapLayer(png, geo);
+  // генерации — по маске без главной надписи; надпись одна, поверх (нигде не дублируется обрывками)
+  const L = await tvCapLayer(png, geo), cap = L ? L.cap : null;
+  if (L && L.clean) o.bg = L.clean;
   const paint = (c, i) => {
     tvPaint(c, w, h, i, N, o);
     if (cap) c.drawImage(cap, 0, 0, w, h); // главная надпись — поверх генерации
@@ -23849,7 +24000,16 @@ function slDragStart(e, o, s) {
   try {
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", s.name || "slice");
+    // 3.1.15: за курсором — аккуратная плашка с именем, а не полупрозрачная копия строки поверх списка
+    const n = slDnD.ids.size, chip = document.createElement("div");
+    chip.className = "sldragchip";
+    chip.textContent = n > 1 ? n + (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? " слайса" : n % 10 === 1 && n % 100 !== 11 ? " слайс" : " слайсов") : s.name || "Slice";
+    document.body.appendChild(chip);
+    if (e.dataTransfer.setDragImage) e.dataTransfer.setDragImage(chip, 14, 14);
+    setTimeout(() => chip.remove(), 0);
   } catch (x) {}
+  const row = e.currentTarget;
+  setTimeout(() => row && row.classList && row.classList.add("dragsrc"), 0);
   // список перерисуем после начала перетаскивания (иначе браузер отменит его)
   setTimeout(() => $("oSliceList").classList.add("dragging"), 0);
 }
@@ -23900,6 +24060,7 @@ document.addEventListener("dragend", () => {
   slDropClear();
   const ll = $("oSliceList");
   if (ll) ll.classList.remove("dragging");
+  for (const el of document.querySelectorAll(".dragsrc")) el.classList.remove("dragsrc");
 });
 
 // ---- тестовые картинки: шаблон для композиции (по слоям) + эталон каждого выхода
@@ -24221,7 +24382,7 @@ function ctxSlices(e, o) {
 }
 function ctxPasteSlice(o) {
   if (!ui.clipSlice) return;
-  const scr = outScr(o), c = { ...ui.clipSlice, id: newUid(), name: ui.clipSlice.name + " (вставка)", scr: scr.id, ox: (ui.clipSlice.ox | 0) + 40, oy: (ui.clipSlice.oy | 0) + 40 };
+  const scr = outScr(o), c = { ...ui.clipSlice, id: newUid(), name: outNextName(o.slices.map((z) => z.name), ui.clipSlice.name), scr: scr.id, ox: (ui.clipSlice.ox | 0) + 40, oy: (ui.clipSlice.oy | 0) + 40 };
   o.slices.push(c);
   ui_out.sel = c.id;
   outChanged(true);
@@ -24435,12 +24596,22 @@ window.addEventListener("keydown", (e) => {
     requestDraw();
     return;
   }
-  if (!o || !s) return;
-  if (e.key === "Delete" || e.key === "Backspace") {
+  if (!o) return;
+  // 3.1.14: Ctrl+D (Cmd+D) — дублировать выбранный слайс, а если слайс не выбран — текущий выход
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === "KeyD" || /^[dв]$/i.test(e.key))) {
     e.preventDefault();
-    outSelDelete(o);
+    if (s) $("oSlDup").click();
+    else copyOutScreen();
     return;
   }
+  // Delete — удалить выбранные слайсы, а если слайс не выбран — текущий выход вместе с его слайсами
+  if (e.key === "Delete" || e.key === "Backspace") {
+    e.preventDefault();
+    if (s) outSelDelete(o);
+    else $("oScrDel").click();
+    return;
+  }
+  if (!s) return;
   // 2.0.196: стрелки двигают все выбранные слайсы (1 px, с Shift — 10 px) — на входе или на выходе, где работали мышью
   const d = e.shiftKey ? 10 : 1, mv = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
   if (!mv || e.ctrlKey || e.metaKey) return;
@@ -27827,6 +27998,39 @@ if ($("sumSavePdf")) {
   $("sumSavePdf").onclick = () => sumSaveFile("pdf");
   $("sumSaveCsv").onclick = () => sumSaveFile("csv");
 }
+// ---- 3.1.14: проверка проекта перед ТЗ — одно окно со списком проблем; можно вернуться и исправить или сохранить как есть
+function tzPreCheck(label) {
+  const L = [], volOnly = /^Vol/.test(label || "");
+  const q = (s) => "«" + (s || "—") + "»";
+  const few = (a, f) => a.slice(0, 4).map(f).join(", ") + (a.length > 4 ? " и ещё " + (a.length - 4) : "");
+  // маски, которых в ТЗ не будет нигде: не отмечены и не входят ни в общее поле, ни в нарезку
+  const lost = project.screens.filter((st) => {
+    const isVol = st.kind === "vol" && st.vol;
+    if (!!isVol !== volOnly) return false;
+    return !tzMaskOn(st) && !inAnyField(st.uid) && !inAnyCut(st.uid);
+  });
+  if (lost.length) L.push("Не отмечены в ТЗ (в ТЗ их не будет): " + few(lost, (st) => q(st.name || "screen")));
+  if (!volOnly) for (const m of project.outs || []) {
+    if (!tzOutOn(m)) continue;
+    if (!outSrc(m)) {
+      L.push("Мэппинг " + q(m.name) + ": не выбран источник — в ТЗ не попадёт");
+      continue;
+    }
+    const empty = m.screens.filter((sc) => !m.slices.some((s) => s.on !== false && s.scr === sc.id));
+    if (empty.length) L.push("Мэппинг " + q(m.name) + ": пустые выходы (без включённых слайсов) — " + few(empty, (sc) => q(sc.name)));
+    const I = outIssues(m);
+    for (const t of outIssueLines(I)) L.push("Мэппинг " + q(m.name) + ": " + t.charAt(0).toLowerCase() + t.slice(1));
+  }
+  return L;
+}
+// true — можно сохранять; false — пользователь вернулся исправлять
+async function tzPreCheckAsk(label) {
+  const L = tzPreCheck(label);
+  if (!L.length) return true;
+  const p = ask("Проверьте проект перед ТЗ", L.map((t) => "• " + t).join("\n"), "", "Сохранить как есть", false);
+  $("modalCancel").textContent = "Вернуться и исправить";
+  return !!await p;
+}
 function copyCut() {
   const src = CC();
   if (!src) return;
@@ -28047,7 +28251,7 @@ async function runSelfTest() {
     L2("field png ".concat(fp.w, "x").concat(fp.h, " even=").concat(fp.w % 2 === 0 && fp.h % 2 === 0));
     await save("".concat(fieldFileBase(f), ".png"), new Blob([fp.png], { type: "image/png" }));
     for (const t of ["Resolume", "D3", "MP4"]) {
-      await exportTZ(t);
+      await exportTZ(t, true);
       L2("tz ".concat(t, " done"));
     }
     await save("Selftest.ledmask", toPlist(ledmaskData()));

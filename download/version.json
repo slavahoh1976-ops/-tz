@@ -1,13 +1,13 @@
 {
- "version": "3.1.7",
- "notes": "«Техническая информация» — только для себя, в ТЗ не входит: выходы 4K, контроллеры NovaStar MCTRL4K, кабинеты по типам; сохраняется отдельно в PDF и CSV. Тестовые видео: по умолчанию Pac-Man.",
+ "version": "3.1.15",
+ "notes": "3.1.9–3.1.15: окно выходов и слайсов как в Resolume (меню «+» Screen/Slice, Virtual Output, мятная подсветка, ✕); новый мэппинг сразу с Output 1 и Slice 1; Slice добавляется в текущий выход; новый выход — сразу со слайсом; удаление выхода удаляет его слайсы; копии — следующий номер без «(копия)»; переименование двойным кликом; Delete и Ctrl+D; проверка проекта перед ТЗ; аккуратное перетаскивание слайсов",
  "mac": {
   "url": "https://slavahoh1976-ops.github.io/-tz/download/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "d2ec73a609931c6717a1d6a6d019833e95adf74e9b17547d53ec7cd6fadca1ea"
+  "sha256": "04f229b746ad79fe88d91e4fa6cd755e4135ea7267211afae463ddb394fb287a"
  },
  "windows": {
   "url": "https://slavahoh1976-ops.github.io/-tz/download/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "bfecb9e2940d4bd177d9bdd30b0356c2c0202ed7fb8af9ce519a2e4a213304a2"
+  "sha256": "119489640645231c31d6686584f302d1f60ba2ce68111b2a4ae1f476b8958727"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"

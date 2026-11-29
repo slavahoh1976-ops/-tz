@@ -8,6 +8,21 @@ function freshOut(k) {
   const s = { id: newUid(), name: "Output 1", w: OUT_W, h: OUT_H };
   return { id: newUid(), name: "Мэппинг ".concat(k + 1), src: "", screens: [s], scr: s.id, slices: [], labels: true, view: "both" };
 }
+// 3.1.12: имя копии — как в Resolume, просто следующий свободный номер: «Slice 2» → «Slice 7» (без «(копия)»)
+function outNextName(names, name) {
+  const used = new Set(names);
+  const clean = String(name || "").replace(/( \((копия|вставка)( \d+)?\))+$/, "").trim();
+  const base = clean.replace(/ \d+$/, "").trim() || "Slice";
+  const re = new RegExp("^" + base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " (\\d+)$");
+  let n = base === clean ? 1 : 0;
+  for (const x of names) {
+    const m = re.exec(x);
+    if (m) n = Math.max(n, +m[1]);
+  }
+  let nm = base + " " + (n + 1);
+  while (used.has(nm)) nm = base + " " + ++n;
+  return nm;
+}
 function normOut(o, k) {
   const d = freshOut(k), q = o && typeof o === "object" ? o : {};
   const screens = (Array.isArray(q.screens) ? q.screens : []).filter((s) => s && typeof s === "object").map((s, i) => keepRest({ id: typeof s.id === "string" && s.id ? s.id : newUid(), name: typeof s.name === "string" && s.name ? s.name.slice(0, 60).replace(/^Screen (\d+)$/, "Output $1") : "Output ".concat(i + 1), w: Math.max(16, Math.min(16384, pint(s.w, OUT_W))), h: Math.max(16, Math.min(16384, pint(s.h, OUT_H))) }, s));
