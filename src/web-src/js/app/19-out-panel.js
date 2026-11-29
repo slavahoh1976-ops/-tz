@@ -41,7 +41,7 @@ function renderOutStrip() {
   b1.title = "Новый выход";
   b1.onclick = () => $("oScrAdd").click();
   b2.className = "copy";
-  b2.textContent = "copy";
+  b2.textContent = "копия";
   b2.title = "Копия текущего выхода вместе с его слайсами";
   b2.onclick = copyOutScreen;
   add.append(b1, b2);

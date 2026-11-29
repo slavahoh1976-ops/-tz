@@ -364,7 +364,7 @@ function tvMuxer(opt) {
 }
 // ---- настройки (project.tz.tv): вкл, длительность, кадров/с, генерация, подпись с таймкодом
 const TV_DURS = [5, 10, 15, 20, 25, 30];
-const TV_GENS = [["logocab", "Значок VIDEO LAND в кабинетах"], ["logocabtz", "Значок «СРОЧНОЕ ТЗ» в кабинетах"], ["cabchase", "Кабинеты: обход змейкой"], ["cabframes", "Кабинеты: бегущие рамки"], ["cabmosaic", "Кабинеты: мозаика"], ["cabwave", "Кабинеты: волна"], ["cabfall", "Кабинет выпал"], ["tetris", "Тетрис из кабинетов"], ["domino", "Домино"], ["glitch", "Глюк карты"], ["snake", "Змейка как в Nokia"], ["pacman", "Pac-Man"], ["comets", "Кометы (цвета логотипа)"], ["orbs", "Светящиеся шары"], ["rings", "Кольца из центра"], ["radar", "Радар"], ["stripes", "Диагональные полосы"], ["wave", "Цветная волна"], ["sweep", "Бегущие полосы"]];
+const TV_GENS = [["logocab", "Значок VIDEO LAND в кабинетах"], ["logocabtz", "Значок «СРОЧНОЕ ТЗ» в кабинетах"], ["cabchase", "Кабинеты: обход змейкой"], ["cabmosaic", "Кабинеты: мозаика"], ["cabwave", "Кабинеты: волна"], ["cabfall", "Кабинет выпал"], ["tetris", "Тетрис из кабинетов"], ["domino", "Домино"], ["glitch", "Глюк карты"], ["snake", "Змейка как в Nokia"], ["snakes", "Змейки (несколько)"], ["pacman", "Pac-Man"], ["fixer", "Ремонтник чинит кабинеты"], ["tanks", "Танчики"], ["comets", "Кометы (цвета логотипа)"], ["orbs", "Светящиеся шары"], ["rings", "Кольца из центра"], ["radar", "Радар"], ["stripes", "Диагональные полосы"], ["wave", "Цветная волна"], ["sweep", "Бегущие полосы"]];
 // пара частот кадров ТЗ: 25 → «25 или 50 FPS», 30 → «30 или 60 FPS»
 function tzFpsSet() {
   const t = project.tz || (project.tz = {});
@@ -782,12 +782,14 @@ function tvLit(c, o, q, a, boost) {
   }
   c.restore();
 }
-const TV_DIM = 0.45; // насколько приглушаем маску вокруг горящих кабинетов
+const TV_DIM = 0; // 3.1.3: маску не приглушаем
 function tvCabPaint(c, w, h, u0, o, N, i) {
-  const K = (sec) => tvK(o, N, sec), per = { cabchase: 0, cabframes: 4, cabmosaic: 8, cabwave: 6, cabfall: 7, tetris: 14, domino: 7, smile: 6 }[o.gen];
+  const K = (sec) => tvK(o, N, sec), per = { cabchase: 0, cabframes: 4, cabmosaic: 8, cabwave: 6, cabfall: 10, fixer: 12, tetris: 14, domino: 7, smile: 6 }[o.gen];
   const kk = per ? K(per) : 1, u = per ? tvFr(u0 * kk) : u0, cyc = per ? Math.floor(u0 * kk) : 0;
   const g = o.gen, cabs = o.cabs, n = cabs.length, m = Math.min(w, h), TAU = Math.PI * 2, lwid = Math.max(2, m * 0.006);
+  // 3.1.3: маску не затемняем — генерация светлее на фоне маски
   const dimAll = () => {
+    if (!TV_DIM) return;
     c.fillStyle = "rgba(0,0,0," + TV_DIM + ")";
     c.fillRect(0, 0, w, h);
   };
@@ -842,21 +844,6 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
       if (d > trail) continue;
       tvLit(c, o, S[j], 1 - d / trail, d < 1 ? 0.5 * (1 - d) : 0);
     }
-  } else if (g === "cabframes") {
-    // бегущий пунктир по контуру каждого кабинета — видно всю геометрию
-    c.fillStyle = "rgba(0,0,0,0.15)";
-    c.fillRect(0, 0, w, h);
-    for (let j = 0; j < n; j++) {
-      const q = cabs[j], per = (q.w + q.h) * 2, col = TV_BRAND[(q.c + q.r) % 3];
-      c.save();
-      tvCabPath(c, q, 0.94, 0.94);
-      c.setLineDash([per / 12, per / 24]);
-      c.lineDashOffset = -u * per;
-      c.lineWidth = lwid * 1.6;
-      c.strokeStyle = "rgb(" + col + ")";
-      c.stroke();
-      c.restore();
-    }
   } else if (g === "cabmosaic") {
     // каждый кабинет маски мерцает в своём ритме
     dimAll();
@@ -872,68 +859,18 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
       tvLit(c, o, q, a2 * a2, a2 > 0.9 ? 0.35 : 0);
     }
   } else if (g === "cabfall") {
-    // кабинет выпал: шатается, падает с кувырком и отскоком, «ОЙ!» на месте дыры, потом перемотка назад
-    const cnt = Math.max(1, Math.min(6, Math.round(n / 14))), pick = [];
-    for (let j = 0; pick.length < cnt && j < n * 3; j++) {
-      const k = Math.floor(tvHash(j * 3.1 + 5 + cyc * 17.7) * n);
-      if (pick.indexOf(k) < 0) pick.push(k);
-    }
-    pick.forEach((k, j) => {
-      const q = cabs[k], t0 = j / cnt * 0.15, t = Math.min(1, Math.max(0, (u - t0) / 0.85));
-      let dy = 0, rot = 0, dx = 0;
-      const floor = h - q.cy - q.h / 2;
-      if (t < 0.2) rot = Math.sin(t / 0.2 * TAU * 3) * 4 * (t / 0.2); // шатается
-      else if (t < 0.45) {
-        const f = (t - 0.2) / 0.25;
-        dy = Math.min(floor, f * f * floor * 1.25);
-        rot = f * 95 * (j % 2 ? -1 : 1);
-        dx = f * q.w * 0.6 * (j % 2 ? -1 : 1);
-        if (f * f * 1.25 > 1) dy = floor - Math.abs(Math.sin((f - 0.9) * 18)) * q.h * 0.3; // отскок
-      } else if (t < 0.7) {
-        dy = floor;
-        rot = 95 * (j % 2 ? -1 : 1);
-        dx = q.w * 0.6 * (j % 2 ? -1 : 1);
-      } else {
-        const f = 1 - (t - 0.7) / 0.3, e = f * f * (3 - 2 * f);
-        dy = floor * e;
-        rot = 95 * e * (j % 2 ? -1 : 1);
-        dx = q.w * 0.6 * e * (j % 2 ? -1 : 1);
-      }
-      const out = dy > 1 || Math.abs(rot) > 0.5 || Math.abs(dx) > 1;
-      if (out && t >= 0.2) {
-        tvHole(c, q);
-        c.save();
-        c.fillStyle = "#ffdb0d";
-        c.font = "bold " + Math.round(Math.min(q.w, q.h) * 0.32) + "px " + (typeof FONT !== "undefined" ? FONT : "sans-serif");
-        c.textAlign = "center";
-        c.textBaseline = "middle";
-        c.fillText(t < 0.7 ? "ОЙ!" : "<<", q.cx, q.cy);
-        c.restore();
-      }
-      if (t >= 0.7 && t < 1) {
-        // полосы «перемотки» поверх кабинета
-        c.save();
-        c.fillStyle = "rgba(255,255,255,0.18)";
-        for (let s2 = 0; s2 < 4; s2++) c.fillRect(0, (u * 7 + s2 / 4) % 1 * h, w, Math.max(2, m * 0.01));
-        c.restore();
-      }
-      c.save();
-      tvCabPath(c, q, 1, 1, dx, dy, rot);
-      c.clip();
-      tvCabImg(c, o, q);
-      c.restore();
-      c.save();
-      tvCabPath(c, q, 1, 1, dx, dy, rot);
-      c.lineWidth = lwid;
-      c.strokeStyle = out ? "#ffdb0d" : "rgba(0,0,0,0)";
-      c.stroke();
-      c.restore();
-    });
+    // 3.1.4: кабинеты выпадают, прибегает монтажник и ставит их на место
+    const P = o.cf && o.cf.cyc === cyc ? o.cf : o.cf = tvFallPlan(cabs, w, h, cyc);
+    tvFallDraw(c, o, P, u, w, h, m);
+  } else if (g === "fixer") {
+    const P = o.fx && o.fx.cyc === cyc ? o.fx : o.fx = tvFixPlan(cabs, w, h, cyc);
+    tvFixDraw(c, o, P, u, w, h, i);
+  } else if (g === "tanks") {
+    tvTanksDraw(c, w, h, o, i, N);
   } else if (g === "tetris") {
     // кабинеты падают сверху и собирают экран снизу вверх; потом ряды вспыхивают и сгорают
     const S = o.tet || (o.tet = cabs.slice().sort((a, b) => b.cy - a.cy || a.cx - b.cx)), fillT = 0.75, fallD = Math.max(1, n * 0.06), k = Math.min(1, u / fillT) * (n + fallD); // 3.1.0: +время полёта — последний кабинет успевает сесть
-    c.fillStyle = "#000";
-    c.fillRect(0, 0, w, h);
+    // 3.1.3: без чёрного фона — маска видна, падающие и уложенные кабинеты светятся ярче неё
     const flash = u > 0.8 && u < 0.9 ? 0.25 * (0.5 - 0.5 * Math.cos((u - 0.8) / 0.1 * TAU * 2)) : 0, gone = u >= 0.9 ? 0.5 - 0.5 * Math.cos(Math.PI * (u - 0.9) / 0.1) : 0;
     for (let j = 0; j < n; j++) {
       const q = S[j], f = k - j;
@@ -943,6 +880,11 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
       tvCabPath(c, q, 1 - gone, 1 - gone, 0, dy, 0);
       c.clip();
       tvCabImg(c, o, q);
+      c.globalCompositeOperation = "lighter";
+      c.globalAlpha = land < 1 ? 0.9 : 0.45;
+      tvCabImg(c, o, q);
+      c.globalCompositeOperation = "source-over";
+      c.globalAlpha = 1;
       if (flash) {
         c.fillStyle = "rgba(255,255,255," + 0.7 * flash + ")";
         c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
@@ -961,24 +903,19 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
       // угол непрерывен по всему циклу: первая половина 0→π, вторая π→2π; каждый кабинет успевает довернуться
       const q = cabs[j], p = q.cx / w * 0.6 + q.cy / h * 0.15, uh = u < 0.5 ? u * 2 : (u - 0.5) * 2, ph = Math.min(1, Math.max(0, uh * 1.8 - p * (0.8 / 0.75) * 1)), ang = (u < 0.5 ? ph : 1 + ph) * Math.PI;
       const sx = Math.cos(ang), back = sx < 0;
+      // 3.1.3: без чёрных провалов (под кабинетом — маска); кабинет при перевороте светится,
+      // номер кабинета не зеркалится и не подменяется — сжимается и разжимается тот же кабинет маски
+      const turning = Math.abs(sx) < 0.999;
+      if (!turning && !back) continue;
+      // кабинет не сжимаем (номер на месте, не двоится и не зеркалится): светлая полоса по форме поворачивающегося кабинета
+      const kx = Math.max(0.02, Math.abs(sx));
       c.save();
-      tvHole(c, q);
-      tvCabPath(c, q, Math.max(0.02, Math.abs(sx)), 1);
+      tvCabPath(c, q, kx, 1);
       c.clip();
-      if (back) {
-        // оборот — тот же кабинет маски, ярче, с номером по порядку
-        tvCabImg(c, o, q);
-        c.globalCompositeOperation = "lighter";
-        c.globalAlpha = 0.6;
-        tvCabImg(c, o, q);
-        c.globalCompositeOperation = "source-over";
-        c.globalAlpha = 1;
-        c.fillStyle = "#fff";
-        c.font = "bold " + Math.round(Math.min(q.w, q.h) * 0.3) + "px " + (typeof FONT !== "undefined" ? FONT : "sans-serif");
-        c.textAlign = "center";
-        c.textBaseline = "middle";
-        c.fillText(String(j + 1), 0, 0);
-      } else tvCabImg(c, o, q);
+      c.scale(1 / kx, 1);
+      c.globalCompositeOperation = "lighter";
+      c.globalAlpha = back ? 0.8 : 0.55;
+      tvCabImg(c, o, q);
       c.restore();
     }
   } else if (g === "glitch") {
@@ -990,9 +927,11 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
       tvCabPath(c, q, 1, 1);
       c.clip();
       if (kind === 0) {
-        c.fillStyle = "#000";
-        c.fillRect(q.cx - q.w, q.cy - q.h, q.w * 2, q.h * 2);
-        c.setTransform(1, 0, 0, 1, 0, 0);
+        // 3.1.3: «засвет» кабинета вместо чёрного
+        tvCabImg(c, o, q);
+        c.globalCompositeOperation = "lighter";
+        c.fillStyle = "rgba(255,255,255,0.55)";
+        c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
       } else if (kind === 1) {
         const o2 = cabs[Math.floor(tvHash(b * 5 + z) * n)];
         tvCabImg(c, o, o2);
@@ -1019,6 +958,8 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
       }
       c.restore();
     }
+  } else if (g === "snakes") {
+    tvSnakesDraw(c, w, h, o, i, N);
   } else if (g === "pacman") {
     tvPacDraw(c, w, h, o, i, N);
   } else if (g === "snake") {
@@ -1443,8 +1384,7 @@ function tvPacDraw(c, w, h, o, i, N) {
   c.save();
   c.globalAlpha = env;
   // как в игре: тёмный лабиринт (маска видна), синие стены
-  c.fillStyle = "rgba(0,0,0,0.45)";
-  c.fillRect(0, 0, w, h);
+  // 3.1.3: маску не затемняем
   const cell = cabs.reduce((s2, q) => s2 + Math.min(q.w, q.h), 0) / cabs.length;
   const flashMaze = A.phase === "clear" && Math.floor(sec * 4) % 2 === 0;
   c.strokeStyle = flashMaze ? "#ffffff" : "#2121ff";
@@ -1468,14 +1408,22 @@ function tvPacDraw(c, w, h, o, i, N) {
   c.shadowBlur = 0;
   // точки и энерджайзеры (мигают)
   const blink = Math.floor(sec * 4) % 2 === 0;
-  c.fillStyle = "#ffb8ae";
+  // 3.1.3: точки крупнее; номер кабинета виден на точке (маска внутри точки — «разницей»: светлые цифры становятся тёмными)
   for (let v = 0; v < cabs.length; v++) {
     const d = A.dots[v];
     if (!d || d === 2 && !blink && A.phase === "play") continue;
-    const q = cabs[v], r = Math.min(q.w, q.h) * (d === 2 ? 0.17 : 0.06);
+    const q = cabs[v], r = Math.min(q.w, q.h) * (d === 2 ? 0.34 : 0.24);
+    c.save();
     c.beginPath();
     c.arc(q.cx, q.cy, r, 0, Math.PI * 2);
+    c.fillStyle = "#ffb8ae";
     c.fill();
+    if (o.bg) {
+      c.clip();
+      c.globalCompositeOperation = "difference";
+      c.drawImage(o.bg, 0, 0, w, h);
+    }
+    c.restore();
   }
   // призраки
   const wob = Math.floor(sec * 7) % 2 === 0, COL = { blinky: "#ff0000", pinky: "#ffb8ff", inky: "#00ffff", clyde: "#ffb852" };
@@ -1561,16 +1509,794 @@ function tvPacDraw(c, w, h, o, i, N) {
   }
   c.restore();
 }
+// ---- 3.1.3: несколько змеек сразу. Каждая — к ближайшему яблоку обходом в ширину по соседним кабинетам,
+// чужие и своё тело — препятствия; заперлась — растворяется и появляется в свободном месте
+function tvSnakesSim(cabs, N, fps, K) {
+  const n = cabs.length, nb = tvCabNb(cabs).nb, every = Math.max(1, Math.round(fps / 5)), steps = Math.ceil(N / every) + 1, states = [];
+  let seed = 11;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const occ = (sn, skipTailOf) => {
+    const o2 = new Set();
+    sn.forEach((z, zi) => {
+      if (z.dead) return;
+      const keepTail = zi === skipTailOf ? 1 : 0;
+      z.body.slice(0, z.body.length - (z.grow || keepTail === 0 ? 0 : 1)).forEach((v) => o2.add(v));
+    });
+    return o2;
+  };
+  const freeCell = (o2) => {
+    const fr = [];
+    for (let v = 0; v < n; v++) if (!o2.has(v)) fr.push(v);
+    return fr.length ? fr[Math.floor(rnd() * fr.length)] : -1;
+  };
+  const Kn = Math.max(1, Math.min(K, Math.floor(n / 8)));
+  const sn = [], foods = [];
+  for (let k = 0; k < Kn; k++) {
+    const st = freeCell(occ(sn));
+    sn.push({ body: [st], grow: 2, dx: 1, dy: 0, dead: 0 });
+  }
+  const placeFood = () => {
+    const o2 = occ(sn);
+    foods.forEach((f) => o2.add(f));
+    const f = freeCell(o2);
+    if (f >= 0) foods.push(f);
+  };
+  for (let k = 0; k < Kn + 1; k++) placeFood();
+  const dir = (a, b) => {
+    const dx = cabs[b].cx - cabs[a].cx, dy = cabs[b].cy - cabs[a].cy;
+    return Math.abs(dx) >= Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+  };
+  for (let t = 0; t < steps; t++) {
+    states.push({ sn: sn.map((z) => ({ body: z.body.slice(), dx: z.dx, dy: z.dy, dead: z.dead })), foods: foods.slice() });
+    sn.forEach((z, zi) => {
+      if (z.dead) {
+        if (--z.dead === 0) {
+          const st = freeCell(occ(sn));
+          if (st >= 0) {
+            z.body = [st];
+            z.grow = 2;
+          } else z.dead = 3;
+        }
+        return;
+      }
+      const block = occ(sn, zi), head = z.body[0];
+      let next = -1;
+      const prev = new Map([[head, -1]]), qu = [head];
+      let hit = -1;
+      for (let qi = 0; qi < qu.length && hit < 0; qi++) for (const k of nb[qu[qi]]) if (!block.has(k) && !prev.has(k)) {
+        prev.set(k, qu[qi]);
+        qu.push(k);
+        if (foods.indexOf(k) >= 0) {
+          hit = k;
+          break;
+        }
+      }
+      if (hit >= 0) {
+        let k = hit;
+        while (prev.get(k) !== head) k = prev.get(k);
+        next = k;
+      } else {
+        const fr = nb[head].filter((k) => !block.has(k));
+        fr.sort((a, b) => {
+          const da = dir(head, a), db = dir(head, b);
+          return (db[0] === z.dx && db[1] === z.dy) - (da[0] === z.dx && da[1] === z.dy);
+        });
+        next = fr.length ? fr[0] : -1;
+      }
+      if (next < 0) {
+        z.dead = 6; // заперлась — растворяется
+        z.body = [];
+        return;
+      }
+      const d = dir(head, next);
+      z.dx = d[0];
+      z.dy = d[1];
+      z.body.unshift(next);
+      const fi = foods.indexOf(next);
+      if (fi >= 0) {
+        foods.splice(fi, 1);
+        z.grow += 2;
+        placeFood();
+      }
+      if (z.grow > 0) z.grow--;
+      else z.body.pop();
+      if (z.body.length > Math.max(6, n / (Kn * 3))) z.body.pop(); // не разрастаться на весь экран
+    });
+  }
+  return { every, states };
+}
+const TV_SNK_COL = ["rgba(40,255,60,0.6)", "rgba(255,220,0,0.6)", "rgba(255,40,200,0.6)", "rgba(255,110,0,0.6)", "rgba(0,230,255,0.6)", "rgba(170,110,255,0.6)"];
+function tvSnakesDraw(c, w, h, o, i, N) {
+  const cabs = o.cabs, P = o.snks || (o.snks = tvSnakesSim(cabs, N, o.fps || 25, 4));
+  const S2 = P.states[Math.min(P.states.length - 1, Math.floor(i / P.every))];
+  const F = Math.max(1, Math.round((o.fps || 25) * 0.8)), env = Math.max(0, Math.min(1, i / F, (N - 1 - i) / F));
+  if (env <= 0) return;
+  const blinkOn = Math.floor(i / Math.max(1, Math.round((o.fps || 25) / 2))) % 2 === 0;
+  for (const f of S2.foods) tvLit(c, o, cabs[f], env, blinkOn ? 2.2 : 0.6);
+  S2.sn.forEach((z, zi) => {
+    z.body.forEach((v, j) => {
+      const q = cabs[v];
+      tvLit(c, o, q, env, j === 0 ? 3 : 2);
+      c.save();
+      tvCabPath(c, q, 1, 1);
+      c.globalCompositeOperation = "lighter";
+      c.globalAlpha = env;
+      c.fillStyle = TV_SNK_COL[zi % TV_SNK_COL.length];
+      c.fill();
+      c.restore();
+    });
+    const hq = z.body.length ? cabs[z.body[0]] : null;
+    if (hq) {
+      c.save();
+      tvCabPath(c, hq, 1, 1);
+      c.globalAlpha = env;
+      const er = Math.min(hq.w, hq.h) * 0.1;
+      c.fillStyle = "rgba(255,255,255,0.95)";
+      c.beginPath();
+      c.arc(hq.w * 0.2 * z.dx, -hq.h * 0.2 * (z.dx ? 1 : 0) + hq.h * 0.2 * z.dy, er, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+  });
+}
+// ======== 3.1.4: монтажник (свой персонаж), «Кабинет выпал» с ремонтом, «Ремонтник», «Танчики» ========
+// монтажник: каска, жилет со светоотражающей полосой, ботинки. x — центр, fy — уровень ног, H — рост, face — ±1
+function tvWorker(c, x, fy, H, face, pose, ph, logo) {
+  c.save();
+  c.translate(x, fy);
+  c.scale(face || 1, 1);
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  const lw = H * 0.085, hip = -0.4 * H, sh = -0.68 * H;
+  const run = pose === "run" || pose === "carry" || pose === "climb", sw = run ? Math.sin(ph) * (pose === "climb" ? 0.45 : 1) : 0;
+  // ноги
+  c.strokeStyle = "#1d2a44";
+  c.lineWidth = lw;
+  const leg = (a, tuck) => {
+    const kx = Math.sin(a) * 0.2 * H, ky = hip + 0.2 * H * (tuck ? 0.7 : 1), fx2 = Math.sin(a * 1.2) * 0.26 * H, fy2 = tuck ? hip + 0.3 * H : 0;
+    c.beginPath();
+    c.moveTo(0, hip);
+    c.lineTo(kx + (tuck ? 0.08 * H : 0), ky);
+    c.lineTo(fx2 + (tuck ? 0.02 * H : 0), fy2 - lw * 0.4);
+    c.stroke();
+    c.fillStyle = "#3a2414";
+    c.fillRect(fx2 - lw * 0.5 + (tuck ? 0.02 * H : 0), fy2 - lw * 0.75, lw * 1.6, lw * 0.75);
+  };
+  const tuck = pose === "jump";
+  leg(run ? sw * 0.7 : tuck ? 0.5 : 0.08, tuck);
+  leg(run ? -sw * 0.7 : tuck ? -0.2 : -0.08, tuck);
+  // руки (дальняя — до туловища)
+  const arm = (ang, len, wrench) => {
+    const ex = Math.sin(ang) * len, ey = sh + 0.04 * H + Math.cos(ang) * len;
+    c.strokeStyle = "#2a5db0";
+    c.lineWidth = lw * 0.85;
+    c.beginPath();
+    c.moveTo(0, sh + 0.04 * H);
+    c.lineTo(ex, ey);
+    c.stroke();
+    c.fillStyle = "#f2c29b";
+    c.beginPath();
+    c.arc(ex, ey, lw * 0.5, 0, Math.PI * 2);
+    c.fill();
+    if (wrench) {
+      c.strokeStyle = "#c9ccd3";
+      c.lineWidth = lw * 0.45;
+      const wx = ex + Math.sin(ang) * H * 0.18, wy = ey + Math.cos(ang) * H * 0.18;
+      c.beginPath();
+      c.moveTo(ex, ey);
+      c.lineTo(wx, wy);
+      c.stroke();
+      c.beginPath();
+      c.arc(wx, wy, lw * 0.5, 0, Math.PI * 1.5);
+      c.stroke();
+    }
+  };
+  let aBack = 0, aFront = 0, wr = false;
+  if (pose === "carry") {
+    aBack = Math.PI * 0.92;
+    aFront = Math.PI * 1.08;
+  } else if (pose === "throw") {
+    aBack = Math.PI * 0.8;
+    aFront = Math.PI * 0.62;
+  } else if (pose === "fix") {
+    aBack = 0.3;
+    aFront = Math.PI * 0.55 + Math.sin(ph) * 0.7;
+    wr = true;
+  } else if (pose === "thumb") {
+    aBack = 0.2;
+    aFront = Math.PI * 0.5;
+  } else if (pose === "jump") {
+    aBack = Math.PI * 0.75;
+    aFront = Math.PI * 0.85;
+  } else if (pose === "climb") {
+    // по стремянке: руки вверх на перекладинах, по очереди
+    aBack = Math.PI * 0.9 + Math.sin(ph) * 0.25;
+    aFront = Math.PI * 1.1 - Math.sin(ph) * 0.25;
+  } else {
+    aBack = -sw * 0.9;
+    aFront = sw * 0.9;
+  }
+  arm(aBack, 0.27 * H, false);
+  // туловище: рубашка + жилет со светоотражающей полосой
+  c.fillStyle = "#2a5db0";
+  c.beginPath();
+  c.moveTo(-0.15 * H, sh);
+  c.lineTo(0.15 * H, sh);
+  c.lineTo(0.14 * H, hip + 0.02 * H);
+  c.lineTo(-0.14 * H, hip + 0.02 * H);
+  c.closePath();
+  c.fill();
+  c.fillStyle = "#c6ff1a";
+  c.fillRect(-0.13 * H, sh + 0.03 * H, 0.26 * H, 0.24 * H);
+  c.fillStyle = "#eef2f5";
+  c.fillRect(-0.13 * H, sh + 0.2 * H, 0.26 * H, 0.04 * H);
+  // логотип VIDEO LAND на груди — всегда читается (не зеркалится, когда бежит влево)
+  if (logo) {
+    const ls = 0.13 * H;
+    c.save();
+    c.scale(face || 1, 1);
+    c.drawImage(logo, -ls / 2, sh + 0.045 * H, ls, ls);
+    c.restore();
+  }
+  arm(aFront, 0.27 * H, wr);
+  if (pose === "thumb") {
+    c.fillStyle = "#f2c29b";
+    c.fillRect(0.27 * H - lw * 0.2, sh + 0.04 * H - lw * 1.3, lw * 0.4, lw * 0.9);
+  }
+  // голова, каска
+  const hy = -0.8 * H, hr = 0.11 * H;
+  c.fillStyle = "#f2c29b";
+  c.beginPath();
+  c.arc(0, hy, hr, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = "#111";
+  c.beginPath();
+  c.arc(hr * 0.45, hy - hr * 0.05, hr * 0.13, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = "#7a3b1d";
+  c.lineWidth = hr * 0.14;
+  c.beginPath();
+  c.arc(hr * 0.35, hy + hr * 0.3, hr * 0.32, 0.2, Math.PI * 0.8);
+  c.stroke();
+  c.fillStyle = "#ff8a00";
+  c.beginPath();
+  c.arc(0, hy - hr * 0.25, hr * 1.12, Math.PI, 0);
+  c.closePath();
+  c.fill();
+  c.fillRect(-hr * 1.1, hy - hr * 0.35, hr * 2.6, hr * 0.28);
+  c.fillStyle = "#ffd28a";
+  c.fillRect(-hr * 0.12, hy - hr * 1.3, hr * 0.24, hr * 1.0);
+  c.restore();
+}
+function tvBubble(c, x, y, text, fs, a) {
+  if (a <= 0.01) return;
+  const fnt = typeof FONT !== "undefined" ? FONT : "sans-serif";
+  c.save();
+  c.globalAlpha *= a;
+  c.font = "bold " + Math.round(fs) + "px " + fnt;
+  const tw = c.measureText(text).width, pw = tw + fs * 0.9, ph = fs * 1.5, bx = Math.max(2, Math.min(c.canvas.width - pw - 2, x - pw / 2)), by = Math.max(2, y - ph - fs * 0.5);
+  y = Math.max(by + ph + fs * 0.3, y);
+  c.fillStyle = "#ffffff";
+  c.strokeStyle = "#111";
+  c.lineWidth = Math.max(1.5, fs * 0.08);
+  c.beginPath();
+  const r = ph * 0.35;
+  c.moveTo(bx + r, by);
+  c.arcTo(bx + pw, by, bx + pw, by + ph, r);
+  c.arcTo(bx + pw, by + ph, bx, by + ph, r);
+  c.lineTo(x + fs * 0.3, by + ph);
+  c.lineTo(x, y - fs * 0.1);
+  c.lineTo(x - fs * 0.2, by + ph);
+  c.arcTo(bx, by + ph, bx, by, r);
+  c.arcTo(bx, by, bx + pw, by, r);
+  c.closePath();
+  c.fill();
+  c.stroke();
+  c.fillStyle = "#111";
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.fillText(text, bx + pw / 2, by + ph / 2);
+  c.restore();
+}
+const tvSm = (x) => {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * (3 - 2 * t);
+};
+// --- «Кабинет выпал»: план одного цикла
+function tvFallPlan(cabs, w, h, cyc) {
+  const n = cabs.length, cnt = Math.max(1, Math.min(4, Math.round(n / 20))), pick = [];
+  for (let j = 0; pick.length < cnt && j < n * 4; j++) {
+    const k = Math.floor(tvHash(j * 3.1 + 5 + cyc * 17.7) * n);
+    if (pick.indexOf(k) < 0 && pick.every((p) => Math.hypot(cabs[p].cx - cabs[k].cx, cabs[p].cy - cabs[k].cy) > Math.max(cabs[k].w, cabs[k].h) * 1.5)) pick.push(k);
+  }
+  const avgH = cabs.reduce((s, q) => s + Math.min(q.w, q.h), 0) / n, H = Math.max(Math.min(w, h) * 0.26, Math.min(Math.min(w, h) * 0.45, avgH * 2.6)); // 3.1.4: монтажник крупный
+  const items = pick.map((k, j) => {
+    const q = cabs[k], side = j % 2 ? -1 : 1, lieH = q.w, fx = Math.max(q.h / 2 + 2, Math.min(w - q.h / 2 - 2, q.cx + side * q.w * 0.7));
+    return { k, q, side, fx, fyc: h - lieH / 2, t0: 0.02 + j * 0.035 };
+  });
+  // маршрут монтажника: по порядку слева направо
+  const order = items.slice().sort((a, b) => a.fx - b.fx), seg = [];
+  let x = -H, dist = 0;
+  const acts = order.length * 0.06 + 0.05;
+  for (const it of order) {
+    dist += Math.abs(it.fx - x) + Math.abs(it.q.cx - it.fx);
+    x = it.q.cx;
+  }
+  dist += Math.abs(w + H - x);
+  const tStart = 0.3, tEnd = 0.97, v = dist / Math.max(0.1, tEnd - tStart - acts);
+  let t = tStart;
+  x = -H;
+  for (const it of order) {
+    const d1 = Math.abs(it.fx - x) / v;
+    seg.push({ a: t, b: t + d1, type: "run", x0: x, x1: it.fx });
+    t += d1;
+    seg.push({ a: t, b: t + 0.025, type: "pick", x0: it.fx, x1: it.fx, it });
+    it.tp = t;
+    t += 0.025;
+    const d2 = Math.abs(it.q.cx - it.fx) / v;
+    seg.push({ a: t, b: t + d2, type: "carry", x0: it.fx, x1: it.q.cx, it });
+    t += d2;
+    seg.push({ a: t, b: t + 0.035, type: "throw", x0: it.q.cx, x1: it.q.cx, it });
+    it.tt = t + 0.012;
+    t += 0.035;
+    x = it.q.cx;
+  }
+  seg.push({ a: t, b: t + 0.05, type: "thumb", x0: x, x1: x });
+  t += 0.05;
+  seg.push({ a: t, b: Math.max(t + 0.01, tEnd), type: "run", x0: x, x1: w + H });
+  return { cyc, items, seg, H, v };
+}
+// выпавший кабинет: светлее маски и с жёлтой рамкой — чтобы его было видно на фоне маски
+function tvLooseCab(c, o, q, cx, cy, rot) {
+  c.save();
+  tvCabPath(c, q, 1, 1, cx - q.cx, cy - q.cy, rot);
+  c.save();
+  c.clip();
+  tvCabImg(c, o, q);
+  c.globalCompositeOperation = "lighter";
+  c.globalAlpha = 0.8;
+  tvCabImg(c, o, q);
+  c.restore();
+  c.lineWidth = Math.max(2, Math.min(q.w, q.h) * 0.05);
+  c.strokeStyle = "#ffdb0d";
+  c.stroke();
+  c.restore();
+}
+function tvFallDraw(c, o, P, u, w, h, m) {
+  const fs = Math.max(12, P.H * 0.16);
+  // монтажник сейчас
+  let wx = -P.H * 2, pose = "run", face = 1, cur = null;
+  for (const s of P.seg) if (u >= s.a && u < s.b) {
+    cur = s;
+    const f = (u - s.a) / Math.max(1e-6, s.b - s.a);
+    wx = s.x0 + (s.x1 - s.x0) * f;
+    face = s.x1 < s.x0 ? -1 : s.x1 > s.x0 ? 1 : face;
+    pose = s.type === "carry" ? "carry" : s.type === "throw" ? "throw" : s.type === "thumb" ? "thumb" : s.type === "pick" ? "carry" : "run";
+  }
+  const ph = wx / (P.H * 0.22);
+  // кабинеты
+  for (const it of P.items) {
+    const q = it.q, t = (u - it.t0) / 0.2;
+    let state = "in", cx = q.cx, cy = q.cy, rot = 0;
+    if (u < it.t0) state = "in";
+    else if (it.tt != null && u >= it.tt + 0.045) state = "in";
+    else if (it.tt != null && u >= it.tt) {
+      // летит из рук на место
+      const f = tvSm((u - it.tt) / 0.045), sx = q.cx, sy = h - P.H * 1.05 - q.h / 2;
+      cx = sx + (q.cx - sx) * f;
+      cy = sy + (q.cy - sy) * f - Math.sin(f * Math.PI) * q.h * 1.2;
+      rot = (1 - f) * 360;
+      state = "fly";
+    } else if (it.tp != null && u >= it.tp) {
+      // в руках над головой
+      cx = wx;
+      cy = h - P.H * 1.02 - q.h / 2;
+      rot = (1 - tvSm((u - it.tp) / 0.025)) * 90 * it.side;
+      state = "carry";
+    } else if (t < 0.25) {
+      rot = Math.sin(t / 0.25 * Math.PI * 6) * 5 * (t / 0.25);
+      state = "wob";
+    } else {
+      const f = Math.min(1, (t - 0.25) / 0.45), e = f * f;
+      cx = q.cx + (it.fx - q.cx) * f;
+      cy = q.cy + (it.fyc - q.cy) * Math.min(1, e * 1.1) - (f > 0.9 ? Math.sin((f - 0.9) * 31) * q.h * 0.12 : 0);
+      rot = 90 * it.side * Math.min(1, f * 1.1);
+      state = "fall";
+    }
+    const away = state === "fall" || state === "carry" || state === "fly";
+    if (away) {
+      tvHole(c, q);
+      if (state === "fall" || state === "carry") {
+        c.save();
+        c.fillStyle = "#ffdb0d";
+        c.font = "bold " + Math.round(Math.min(q.w, q.h) * 0.3) + "px " + (typeof FONT !== "undefined" ? FONT : "sans-serif");
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillText("ОЙ!", q.cx, q.cy);
+        c.restore();
+      }
+    }
+    if (state !== "in" && state !== "carry") tvLooseCab(c, o, q, cx, cy, rot);
+    // встал на место — вспышка и «ЩЁЛК!»
+    if (it.tt != null && u >= it.tt + 0.045 && u < it.tt + 0.1) {
+      const f = (u - it.tt - 0.045) / 0.055;
+      tvLit(c, o, q, 1 - f, 2);
+      tvBubble(c, q.cx, q.cy - q.h * 0.3, "ЩЁЛК!", fs, 1 - f * f);
+    }
+    it._cx = cx;
+    it._cy = cy;
+    it._rot = rot;
+    it._st = state;
+  }
+  if (cur) {
+    tvWorker(c, wx, h - 2, P.H, face, pose, ph, o.logo);
+    for (const it of P.items) if (it._st === "carry") {
+      const q = it.q;
+      tvLooseCab(c, o, q, it._cx, it._cy, it._rot);
+      if (u - it.tp < 0.1) tvBubble(c, wx + P.H * 0.3, h - P.H * 1.1 - q.h, "УХ!", fs, 1);
+    }
+    const first = P.seg[0];
+    if (u < first.a + 0.07) tvBubble(c, Math.max(P.H, wx + P.H * 0.4), h - P.H * 1.05, "ЩАС ПОЧИНЮ!", fs, 1);
+    if (cur.type === "throw") tvBubble(c, wx + P.H * 0.4 * face, h - P.H * 1.05, "ОП!", fs, 1);
+    if (cur.type === "thumb") tvBubble(c, wx + P.H * 0.4, h - P.H * 1.05, "ГОТОВО!", fs, 1);
+  }
+}
+// --- «Ремонтник» (3.1.4): кабинеты ломаются; монтажник бегает по полу, у сломанного ставит стремянку,
+// залезает, чинит ключом, слезает и бежит дальше; в конце убегает за край
+function tvFixPlan(cabs, w, h, cyc) {
+  const n = cabs.length, avg = cabs.reduce((s2, q) => s2 + Math.min(q.w, q.h), 0) / n, H = Math.max(Math.min(w, h) * 0.22, Math.min(Math.min(w, h) * 0.4, avg * 2.2));
+  const per = 12, RUN = w / 3.2, CLIMB = H * 1.4, FIX = 0.8;
+  // где стоят ноги, чтобы руки были у центра кабинета (ниже пола — стоит на полу)
+  const feetY = (q) => Math.min(h - 2, q.cy + H * 0.62);
+  const cand = [];
+  for (let j = 0; j < n * 2 && cand.length < n; j++) {
+    const k = Math.floor(tvHash(j * 7.7 + cyc * 3.3 + 1) * n);
+    if (cand.indexOf(k) < 0) cand.push(k);
+  }
+  let pick = [];
+  const cost = (list) => {
+    const L = list.slice().sort((a, b) => cabs[a].cx - cabs[b].cx);
+    let T = (w + 2 * H) / RUN;
+    for (const k of L) T += 2 * (h - 2 - feetY(cabs[k])) / CLIMB + FIX + 0.2;
+    return T;
+  };
+  for (const k of cand) {
+    if (pick.length >= 5) break;
+    if (pick.some((p) => Math.abs(cabs[p].cx - cabs[k].cx) < H * 0.6)) continue;
+    if (cost(pick.concat([k])) > per - 1.2) continue;
+    pick.push(k);
+  }
+  if (!pick.length) pick = [cand[0]];
+  pick.sort((a, b) => cabs[a].cx - cabs[b].cx);
+  const tl = [], doneAt = {};
+  let t = 0.05 * per, x = -H;
+  const seg = (type, dur, x0, x1, y0, y1, k, face) => {
+    tl.push({ type, a: t / per, b: (t + dur) / per, x0, x1, y0, y1, k, face });
+    t += dur;
+  };
+  for (const k of pick) {
+    // стремянка сбоку от кабинета (слева; у левого края — справа): кабинет виден, монтажник тянется к нему ключом
+    const q = cabs[k], fy = feetY(q), off = q.w / 2 + H * 0.2, side = q.cx - off > H * 0.2 ? -1 : 1, lx = q.cx + side * off, fc = -side;
+    seg("run", Math.abs(lx - x) / RUN, x, lx, h - 2, h - 2, k);
+    seg("up", Math.max(0.05, (h - 2 - fy) / CLIMB), lx, lx, h - 2, fy, k, fc);
+    seg("fix", FIX, lx, lx, fy, fy, k, fc);
+    doneAt[k] = t / per;
+    seg("down", Math.max(0.05, (h - 2 - fy) / CLIMB), lx, lx, fy, h - 2, k, fc);
+    x = lx;
+  }
+  seg("run", Math.abs(w + H - x) / RUN, x, w + H, h - 2, h - 2, -1);
+  // если не уложились в цикл — сжать по времени
+  const end = tl[tl.length - 1].b, kk = end > 0.98 ? 0.98 / end : 1;
+  if (kk < 1) for (const s2 of tl) {
+    s2.a *= kk;
+    s2.b *= kk;
+  }
+  if (kk < 1) for (const k in doneAt) doneAt[k] *= kk;
+  return { cyc, broken: pick, tl, doneAt, H };
+}
+function tvLadder(c, x, y0, y1, H) {
+  // стремянка: две стойки и перекладины
+  const wd = H * 0.28, top = Math.min(y0, y1), bot = Math.max(y0, y1);
+  c.save();
+  c.strokeStyle = "#c9ced8";
+  c.lineWidth = Math.max(2, H * 0.035);
+  c.lineCap = "round";
+  c.beginPath();
+  c.moveTo(x - wd / 2, bot);
+  c.lineTo(x - wd * 0.38, top);
+  c.moveTo(x + wd / 2, bot);
+  c.lineTo(x + wd * 0.38, top);
+  const st = H * 0.14;
+  for (let y = bot - st * 0.6; y > top; y -= st) {
+    const f = (bot - y) / Math.max(1, bot - top), hw = wd / 2 - (wd * 0.12) * f;
+    c.moveTo(x - hw, y);
+    c.lineTo(x + hw, y);
+  }
+  c.stroke();
+  c.restore();
+}
+function tvFixDraw(c, o, P, u, w, h, i) {
+  const cabs = o.cabs, fs = Math.max(12, P.H * 0.12);
+  // сломанные кабинеты (до починки) — красный засвет, «ERR», дёргается
+  const appear = tvSm(u / 0.04);
+  for (const k of P.broken) {
+    const q = cabs[k], dn = P.doneAt[k];
+    if (u >= dn) {
+      const f = (u - dn) / 0.05;
+      if (f < 1) {
+        tvLit(c, o, q, 1 - f, 2.5);
+        tvBubble(c, q.cx, q.cy - q.h * 0.5, "OK", fs, 1 - f);
+      }
+      continue;
+    }
+    const jit = Math.sin(i * 2.3 + k) * q.w * 0.03;
+    c.save();
+    tvCabPath(c, q, 1, 1, jit, 0, 0);
+    c.clip();
+    c.globalAlpha = appear;
+    tvCabImg(c, o, q);
+    c.globalCompositeOperation = "lighter";
+    c.fillStyle = "rgba(255,40,40," + (0.35 + 0.25 * Math.abs(Math.sin(i * 0.9 + k))) + ")";
+    c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
+    for (let y = -q.h / 2; y < q.h / 2; y += q.h / 7) if (tvHash(Math.floor(i / 2) + y + k) > 0.6) {
+      c.fillStyle = "rgba(255,255,255,0.35)";
+      c.fillRect(-q.w / 2, y, q.w, q.h / 18);
+    }
+    c.globalCompositeOperation = "source-over";
+    c.fillStyle = "#ffffff";
+    c.font = "bold " + Math.round(Math.min(q.w, q.h) * 0.24) + "px " + (typeof FONT !== "undefined" ? FONT : "sans-serif");
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("ERR", 0, 0);
+    c.restore();
+  }
+  let s = null;
+  for (const x of P.tl) if (u >= x.a && u < x.b) s = x;
+  if (!s) return;
+  const f = (u - s.a) / Math.max(1e-6, s.b - s.a), x = s.x0 + (s.x1 - s.x0) * f, y = s.y0 + (s.y1 - s.y0) * f;
+  let pose = "run", ph = x / (P.H * 0.2), face = s.face || (s.x1 < s.x0 ? -1 : 1);
+  if (s.type === "up" || s.type === "down" || s.type === "fix") {
+    const q = cabs[s.k], top = Math.min(s.y0, s.y1);
+    if (top < h - 3) tvLadder(c, x, h, top + P.H * 0.02, P.H);
+    if (s.type !== "fix") {
+      pose = "climb";
+      ph = y / (P.H * 0.08);
+    } else {
+      pose = "fix";
+      ph = u * 400;
+      // искры от ключа
+      c.save();
+      c.strokeStyle = "#ffe066";
+      c.lineWidth = Math.max(1.5, P.H * 0.02);
+      const sx = q.cx - face * q.w * 0.4, sy = q.cy;
+      for (let k = 0; k < 7; k++) {
+        const a = tvHash(Math.floor(i / 2) * 9 + k) * Math.PI * 2, r1 = P.H * 0.06, r2 = P.H * (0.14 + tvHash(k + i) * 0.12);
+        c.beginPath();
+        c.moveTo(sx + Math.cos(a) * r1, sy + Math.sin(a) * r1);
+        c.lineTo(sx + Math.cos(a) * r2, sy + Math.sin(a) * r2);
+        c.stroke();
+      }
+      c.restore();
+      if (f > 0.15 && f < 0.85) tvBubble(c, x - P.H * 0.1, y - P.H * 1.02, "ДЗЫНЬ!", fs, 1);
+    }
+  }
+  tvWorker(c, x, y, P.H, face, pose, ph, o.logo);
+}
+// --- «Танчики»: свои танки (вид сверху) по кабинетам; кирпичные кабинеты, выстрелы, взрывы
+function tvTankSim(cabs, N, fps) {
+  const n = cabs.length, G = tvCabNb(cabs), nb = G.nb;
+  let seed = 5;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const step = (v, d) => {
+    let best = -1, bd = 1e18;
+    for (const k of nb[v]) {
+      const dx = cabs[k].cx - cabs[v].cx, dy = cabs[k].cy - cabs[v].cy, dd = Math.abs(dx) >= Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+      if (dd[0] === d[0] && dd[1] === d[1]) {
+        const dist = Math.abs(dx) + Math.abs(dy);
+        if (dist < bd) {
+          bd = dist;
+          best = k;
+        }
+      }
+    }
+    return best;
+  };
+  const xs = cabs.map((q) => q.cx), ys = cabs.map((q) => q.cy), X0 = Math.min.apply(null, xs), X1 = Math.max.apply(null, xs), Y0 = Math.min.apply(null, ys), Y1 = Math.max.apply(null, ys);
+  const near = (x, y) => {
+    let b = 0, bd = 1e18;
+    cabs.forEach((q, v) => {
+      const d = (q.cx - x) * (q.cx - x) + (q.cy - y) * (q.cy - y);
+      if (d < bd) {
+        bd = d;
+        b = v;
+      }
+    });
+    return b;
+  };
+  const spawns = [[near(X0 + (X1 - X0) * 0.3, Y1), 0], [near(X0 + (X1 - X0) * 0.7, Y1), 0], [near(X0, Y0), 1], [near((X0 + X1) / 2, Y0), 1], [near(X1, Y0), 1]];
+  const safe = new Set();
+  spawns.forEach(([v]) => {
+    safe.add(v);
+    nb[v].forEach((k) => safe.add(k));
+  });
+  const brick = new Int16Array(n);
+  for (let v = 0; v < n; v++) if (!safe.has(v) && rnd() < 0.28) brick[v] = 1;
+  const tanks = spawns.map(([v, team], id) => ({ id, team, v, d: team ? [0, 1] : [0, -1], dead: 0, cool: 0 }));
+  const bullets = [], fx = [];
+  const every = Math.max(1, Math.round(fps / 6)), steps = Math.ceil(N / every) + 2, states = [], RE = Math.round(10 * fps / every);
+  const regrow = new Int32Array(n);
+  for (let t = 0; t < steps; t++) {
+    states.push({ tanks: tanks.map((k) => ({ v: k.v, d: k.d.slice(), dead: k.dead, team: k.team })), bullets: bullets.map((b) => ({ v: b.v, d: b.d.slice(), team: b.team })), brick: brick.slice(), fx: fx.map((f) => f.slice()) });
+    for (let i = fx.length - 1; i >= 0; i--) if (--fx[i][2] <= 0) fx.splice(i, 1);
+    for (let v = 0; v < n; v++) if (regrow[v] && --regrow[v] === 0 && !tanks.some((k) => !k.dead && k.v === v)) brick[v] = 1;
+    // пули
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i], nx = step(b.v, b.d);
+      if (nx < 0) {
+        bullets.splice(i, 1);
+        continue;
+      }
+      if (brick[nx]) {
+        brick[nx] = 0;
+        regrow[nx] = RE;
+        fx.push([nx, 0, 3]);
+        bullets.splice(i, 1);
+        continue;
+      }
+      const hit = tanks.find((k) => !k.dead && k.v === nx && k.team !== b.team);
+      if (hit) {
+        hit.dead = 9;
+        fx.push([nx, 1, 5]);
+        bullets.splice(i, 1);
+        continue;
+      }
+      b.v = nx;
+    }
+    // танки
+    for (const k of tanks) {
+      if (k.dead) {
+        if (--k.dead === 0) {
+          k.v = spawns[k.id][0];
+          k.d = k.team ? [0, 1] : [0, -1];
+        }
+        continue;
+      }
+      if (k.cool > 0) k.cool--;
+      // враг на линии без кирпичей — развернуться и стрелять
+      let shot = false;
+      for (const d of DIRS) {
+        let v = k.v, r = 0;
+        while ((v = step(v, d)) >= 0 && r < 12) {
+          r++;
+          if (brick[v]) break;
+          if (tanks.some((e) => !e.dead && e.v === v && e.team !== k.team)) {
+            k.d = d.slice();
+            if (!k.cool && !bullets.some((b) => b.owner === k.id)) {
+              bullets.push({ v: k.v, d: d.slice(), team: k.team, owner: k.id });
+              k.cool = 4;
+            }
+            shot = true;
+            break;
+          }
+        }
+        if (shot) break;
+      }
+      if (shot || t % 2) continue;
+      let nx = step(k.v, k.d);
+      if (nx >= 0 && brick[nx] && rnd() < 0.5 && !k.cool) {
+        bullets.push({ v: k.v, d: k.d.slice(), team: k.team, owner: k.id });
+        k.cool = 4;
+        continue;
+      }
+      if (nx < 0 || brick[nx] || tanks.some((e) => e !== k && !e.dead && e.v === nx) || rnd() < 0.2) {
+        const opts = DIRS.filter((d) => {
+          const v = step(k.v, d);
+          return v >= 0 && !brick[v] && !tanks.some((e) => e !== k && !e.dead && e.v === v);
+        });
+        if (opts.length) k.d = opts[Math.floor(rnd() * opts.length)].slice();
+        nx = step(k.v, k.d);
+        if (nx < 0 || brick[nx] || tanks.some((e) => e !== k && !e.dead && e.v === nx)) continue;
+      }
+      k.v = nx;
+    }
+  }
+  return { every, states };
+}
+function tvTank(c, x, y, s, ang, col, tread) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(ang);
+  const L = s, W2 = s * 0.9;
+  // гусеницы
+  c.fillStyle = "#2b2b2b";
+  c.fillRect(-L / 2, -W2 / 2, L, W2 * 0.26);
+  c.fillRect(-L / 2, W2 / 2 - W2 * 0.26, L, W2 * 0.26);
+  c.fillStyle = "#777";
+  for (let k = 0; k < 6; k++) {
+    const tx = -L / 2 + ((k / 6 + tread) % 1) * L;
+    c.fillRect(tx, -W2 / 2, L * 0.06, W2 * 0.26);
+    c.fillRect(tx, W2 / 2 - W2 * 0.26, L * 0.06, W2 * 0.26);
+  }
+  // корпус, башня, ствол
+  c.fillStyle = col;
+  c.fillRect(-L * 0.38, -W2 * 0.28, L * 0.76, W2 * 0.56);
+  c.fillStyle = "rgba(0,0,0,0.25)";
+  c.fillRect(-L * 0.38, W2 * 0.12, L * 0.76, W2 * 0.16);
+  c.fillStyle = col;
+  c.beginPath();
+  c.arc(-L * 0.04, 0, W2 * 0.2, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = "#e8e8e8";
+  c.fillRect(L * 0.05, -W2 * 0.05, L * 0.5, W2 * 0.1);
+  c.restore();
+}
+function tvTanksDraw(c, w, h, o, i, N) {
+  const cabs = o.cabs, P = o.tnk || (o.tnk = tvTankSim(cabs, N, o.fps || 25)), ev = P.every;
+  const k = Math.min(P.states.length - 2, Math.floor(i / ev)), f = i % ev / ev, A = P.states[k], B = P.states[k + 1];
+  const F = Math.max(1, Math.round((o.fps || 25) * 0.8)), env = Math.max(0, Math.min(1, i / F, (N - 1 - i) / F));
+  if (env <= 0) return;
+  c.save();
+  c.globalAlpha = env;
+  // кирпичные кабинеты — кирпичная кладка светом поверх маски
+  for (let v = 0; v < cabs.length; v++) if (A.brick[v]) {
+    const q = cabs[v];
+    c.save();
+    tvCabPath(c, q, 1, 1);
+    c.clip();
+    c.globalCompositeOperation = "lighter";
+    c.fillStyle = "rgba(200,80,20,0.75)";
+    const bh = q.h / 4, bw = q.w / 2;
+    for (let r = 0; r < 4; r++) for (let cc = -1; cc < 3; cc++) {
+      const bx = -q.w / 2 + cc * bw + (r % 2 ? bw / 2 : 0), by = -q.h / 2 + r * bh;
+      c.fillRect(bx + bw * 0.04, by + bh * 0.08, bw * 0.92, bh * 0.84);
+    }
+    c.restore();
+  }
+  const adj = (a, b) => a === b || Math.hypot(cabs[a].cx - cabs[b].cx, cabs[a].cy - cabs[b].cy) < Math.max(cabs[a].w, cabs[a].h) * 1.6;
+  const lp = (a, b) => adj(a, b) ? [cabs[a].cx + (cabs[b].cx - cabs[a].cx) * f, cabs[a].cy + (cabs[b].cy - cabs[a].cy) * f] : [cabs[a].cx, cabs[a].cy];
+  const COL = ["#f2c230", "#5fd35f", "#c8ccd6", "#e05050", "#c8ccd6"];
+  A.tanks.forEach((t, ti) => {
+    if (t.dead) return;
+    const t2 = B.tanks[ti], [x, y] = t2.dead ? [cabs[t.v].cx, cabs[t.v].cy] : lp(t.v, t2.v), d = t2.dead ? t.d : t2.d, q = cabs[t.v];
+    const s = Math.min(q.w, q.h) * 0.78, moving = !t2.dead && t2.v !== t.v;
+    tvTank(c, x, y, s, Math.atan2(d[1], d[0]), COL[ti], moving ? f : 0);
+  });
+  // пули
+  c.fillStyle = "#ffffff";
+  for (const b of A.bullets) {
+    const q = cabs[b.v], nx = B.bullets.find((x) => x.team === b.team && (x.v !== b.v || true)), r = Math.min(q.w, q.h) * 0.07;
+    const [x, y] = [q.cx + b.d[0] * f * q.w, q.cy + b.d[1] * f * q.h];
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+    c.fill();
+  }
+  // взрывы
+  for (const e of A.fx) {
+    const q = cabs[e[0]], big = e[1], life = big ? 5 : 3, p = 1 - (e[2] - f) / life, R = Math.min(q.w, q.h) * (big ? 0.7 : 0.45) * (0.4 + p);
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    for (let r = 0; r < 3; r++) {
+      c.fillStyle = ["rgba(255,255,255,", "rgba(255,200,40,", "rgba(255,80,20,"][r] + (1 - p) * 0.9 + ")";
+      c.beginPath();
+      for (let a = 0; a < 16; a++) {
+        const rr = R * (1 - r * 0.25) * (a % 2 ? 0.55 : 1);
+        c.lineTo(q.cx + Math.cos(a / 16 * Math.PI * 2) * rr, q.cy + Math.sin(a / 16 * Math.PI * 2) * rr);
+      }
+      c.closePath();
+      c.fill();
+    }
+    c.restore();
+  }
+  c.restore();
+}
 // 3.1.0: геометрические генерации — строго по кабинетам. Эффект рисуется в маленький холст,
 // каждый кабинет заливается целиком средним цветом эффекта внутри себя (с учётом поворота); между кабинетами — маска
 const TV_GEO = ["comets", "orbs", "rings", "radar", "stripes", "wave", "sweep"];
 function tvGeoDraw(c, w, h, i, N, o) {
   let u = i / N;
   const m = Math.min(w, h), TAU = Math.PI * 2, g = o.gen, K = (sec) => tvK(o, N, sec);
-  const dim = (a) => {
-    c.fillStyle = "rgba(0,0,0," + a + ")";
-    c.fillRect(0, 0, w, h);
-  };
+  const dim = () => {}; // 3.1.3: маску не затемняем
   if (g === "comets") {
     dim(0.15);
     tvComets(c, w, h, tvFr(u * K(9)), 2.2, 1);
@@ -1715,9 +2441,11 @@ function tvGeoCab(c, w, h, i, N, o) {
       cnt++;
     }
     if (!cnt || a / cnt < 0.01) continue;
+    // 3.1.3: цвет эффекта добавляется к маске (светлее), маска под ним видна
     c.save();
     tvCabPath(c, cb, 1, 1);
-    c.fillStyle = "rgba(" + Math.round(r / a) + "," + Math.round(gg / a) + "," + Math.round(b / a) + "," + (a / cnt).toFixed(3) + ")";
+    c.globalCompositeOperation = "lighter";
+    c.fillStyle = "rgba(" + Math.round(r / a) + "," + Math.round(gg / a) + "," + Math.round(b / a) + "," + Math.min(1, a / cnt * 0.9).toFixed(3) + ")";
     c.fill();
     c.restore();
   }
@@ -1736,7 +2464,7 @@ function tvPaint(c, w, h, i, N, o) {
     c.fillRect(0, 0, w, h);
   };
   if (TV_GEO.indexOf(g) >= 0) tvGeoCab(c, w, h, i, N, o);
-  else if (/^cab|^logocab(tz)?$|^tetris$|^domino$|^glitch$|^smile$|^snake$|^pacman$/.test(g)) {
+  else if (/^cab|^logocab(tz)?$|^tetris$|^domino$|^glitch$|^smile$|^snakes?$|^pacman$|^fixer$|^tanks$/.test(g)) {
     if (!o.cabs || !o.cabs.length) o.cabs = tvFakeCabs(w, h);
     tvCabPaint(c, w, h, u, o, N, i);
   }
@@ -2039,7 +2767,7 @@ async function tvMakeOne(png, w, h, name, label, onFrame, cabs) {
   if (!cd) throw new Error("для этого типа ТЗ тестовые видео не делаются");
   const N = cfg.dur * cfg.fps, bg = png ? await tvBitmap(png) : null;
   let logo = null;
-  if (cfg.gen === "logocab" || cfg.gen === "logocabtz") {
+  if (cfg.gen === "logocab" || cfg.gen === "logocabtz" || cfg.gen === "cabfall" || cfg.gen === "fixer") {
     try {
       logo = cfg.gen === "logocabtz" ? await tvAppLogoImg() : await tvLogoImg("i"); // только значок, без надписи
     } catch (e) {

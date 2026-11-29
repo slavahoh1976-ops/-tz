@@ -12,8 +12,6 @@
 <title>LED Pixel Mask Generator</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>{{include:css/styles.css}}</style>
 
 </head>
@@ -832,7 +830,7 @@
         <span class="fb-lbl">Вход</span><input type="number" id="fbOIW" class="fb-n fb-n2" min="1" title="Ширина входа, px"><span class="fb-lbl">×</span><input type="number" id="fbOIH" class="fb-n fb-n2" min="1" title="Высота входа, px"><button class="fb-b" id="fbOIKeep" title="Пропорции входа: меняете ширину — высота меняется сама"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="9" width="10" height="8" rx="1.5"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg></button>
         <span class="fb-sep"></span><span class="fb-lbl">Выход</span><input type="number" id="fbOOW" class="fb-n fb-n2" min="1" title="Ширина на выходе, px"><span class="fb-lbl">×</span><input type="number" id="fbOOH" class="fb-n fb-n2" min="1" title="Высота на выходе, px"><button class="fb-b" id="fbOKeep" title="Пропорции выхода: меняете ширину — высота меняется сама"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="9" width="10" height="8" rx="1.5"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg></button><button class="fb-b fb-txtb" id="fbO11" title="Размер на выходе — как на входе, пиксель в пиксель">1:1</button>
         <span class="fb-sep"></span><span class="fb-seg" id="fbORot" role="group" aria-label="Поворот"><button class="fb-b fb-txtb" data-r="0" title="Без поворота">0°</button><button class="fb-b fb-txtb" data-r="90">90°</button><button class="fb-b fb-txtb" data-r="180">180°</button><button class="fb-b fb-txtb" data-r="270">270°</button></span><button class="fb-b" id="fbOFH" title="Отразить по горизонтали">⇋</button><button class="fb-b" id="fbOFV" title="Отразить по вертикали">⇵</button>
-        <span class="fb-sep"></span><button class="fb-b fb-txtb" id="fbODup" title="Копия слайса">copy</button><button class="fb-b fb-txtb" id="fbOSplit" title="Разбить по кабинетам">по каб.</button><button class="fb-b" id="fbOOn" title="Включить / выключить слайс"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v7"/><path d="M6 5.5a6 6 0 1 0 8 0"/></svg></button><button class="fb-b fb-txtb" id="fbODel" title="Удалить слайс (Delete)">✕</button>
+        <span class="fb-sep"></span><button class="fb-b fb-txtb" id="fbODup" title="Копия слайса">копия</button><button class="fb-b fb-txtb" id="fbOSplit" title="Разбить по кабинетам">по каб.</button><button class="fb-b" id="fbOOn" title="Включить / выключить слайс"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v7"/><path d="M6 5.5a6 6 0 1 0 8 0"/></svg></button><button class="fb-b fb-txtb" id="fbODel" title="Удалить слайс (Delete)">✕</button>
       </div>
       <div class="fb-pop" id="fbShapePop" hidden></div>
     </div>

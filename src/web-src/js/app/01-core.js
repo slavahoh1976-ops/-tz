@@ -96,7 +96,7 @@ const TPL = { Resolume: "{{b64:templates/Resolume.pptx}}", D3: "{{b64:templates/
 const TZ_NAME = { Resolume: "Resolume", D3: "D3", MP4: "MP4", Vol2: "Волюметрик 2 м", Vol4: "Волюметрик 4 м", Vol3: "Волюметрик 3 м" };
 const tzName = (l) => TZ_NAME[l] || l, tzTag = (l) => tzName(l).replace(/\s+/g, "_").replace("_м", "м");
 const PDF_BG = {
-  Resolume: "{{b64:pdf-backgrounds/Resolume.jpg}}", D3: "{{b64:pdf-backgrounds/D3.jpg}}", MP4: "{{b64:pdf-backgrounds/MP4.jpg}}",
+  // 3.1.2: полные фоны Resolume / D3 / MP4 убраны — первый лист и на экране, и в PDF: пустой фон + текст вектором
   bare_Resolume: "{{b64:pdf-backgrounds/Resolume-bare.jpg}}", bare_D3: "{{b64:pdf-backgrounds/D3-bare.jpg}}", bare_MP4: "{{b64:pdf-backgrounds/MP4-bare.jpg}}",
   masks_Resolume: "{{b64:pdf-backgrounds/Resolume-masks.jpg}}", masks_D3: "{{b64:pdf-backgrounds/D3-masks.jpg}}", masks_MP4: "{{b64:pdf-backgrounds/MP4-masks.jpg}}",
   Vol2: "{{b64:pdf-backgrounds/Vol2.jpg}}", Vol4: "{{b64:pdf-backgrounds/Vol4.jpg}}", Vol3: "{{b64:pdf-backgrounds/Vol3.jpg}}",
