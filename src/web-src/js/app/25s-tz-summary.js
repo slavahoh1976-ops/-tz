@@ -23,6 +23,7 @@ const SUM_4K = 3840 * 2160, SUM_4K_FILL = 0.7, SUM_4K_CAP = SUM_4K * SUM_4K_FILL
 const sumOutW = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? " выход" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? " выхода" : " выходов");
 const sumSrvW = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? " сервер" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? " сервера" : " серверов");
 const sumRg = (a, b) => a === b ? String(a) : a + "–" + b;
+const SUM_SRV_R = 3, SUM_SRV_D = 4, SUM_PWR_RES = 0.3; // выходов 4K на сервер Resolume / d3; запас по питанию
 const SUM_DEF = { kg: 30, wmax: 720, wavg: 240 }; // на 1 м² кабинета: вес, мощность макс / средняя (Вт)
 function sumCfg() {
   const t = project.tz || (project.tz = {});
@@ -118,24 +119,26 @@ function sumData() {
     scr.push(row);
   });
   const T = scr.reduce((a, r) => ({ n: a.n + r.n, px: a.px + r.px, area: a.area + r.area, kg: a.kg + r.kg, wmax: a.wmax + r.wmax, wavg: a.wavg + r.wavg, ports: a.ports + r.ports }), { n: 0, px: 0, area: 0, kg: 0, wmax: 0, wavg: 0, ports: 0 });
-  const C = SUM_CTRL.find((q) => q[0] === sumCfg().ctrl) || SUM_CTRL[0];
+  const C = SUM_CTRL.find((q) => q[0] === "MCTRL4K") || SUM_CTRL[0]; // 3.1.7: всегда NovaStar MCTRL4K
   T.ctrl = C;
   // выходы 4K: экраны можно раскладывать по выходам вместе (мэппинг), поэтому итог — по сумме пикселей
   T.out4kSep = scr.reduce((a, r) => a + (r.out4k || 0), 0);
   T.vpx = scr.reduce((a, r) => a + (r.vpx || 0), 0);
   T.out4k = T.vpx ? Math.ceil(T.vpx / SUM_4K_CAP) : 0;
   const srv = (k) => T.out4k ? Math.ceil(T.out4k / k) : 0;
-  T.srv = { r3: srv(3), r4: srv(4), d2: srv(2), d4: srv(4) };
+  // 3.1.6: сервер Resolume — 3 выхода 4K, сервер disguise d3 — 4 выхода 4K (приблизительно)
+  T.srv = { r: srv(SUM_SRV_R), d: srv(SUM_SRV_D) };
   // поток контента DXV / HAP (DXT1 — 0,5 байта на пиксель в кадре) при старшей частоте пары ТЗ
   T.fpsHi = (typeof tzFpsSet === "function" ? tzFpsSet() : 25) * 2;
   T.mbps = T.vpx * 0.5 * T.fpsHi / 1e6;
   T.ctrlN = T.ports ? Math.max(Math.ceil(T.ports / C[1]), Math.ceil(T.px / C[2])) : 0;
-  // электричество (примерно): однофазно 230 В; трёхфазно 400 В, cos φ 0,95; линии 16 А с загрузкой 80 %
-  T.i1 = T.wmax / 230;
-  T.i3 = T.wmax / (Math.sqrt(3) * 400 * 0.95);
-  T.lines16 = T.wmax ? Math.ceil(T.wmax / (230 * 16 * 0.8)) : 0;
+  // электричество (примерно): с запасом 30 % к макс. мощности; однофазно 230 В; трёхфазно 400 В, cos φ 0,95; линии 16 А с загрузкой 80 %
+  T.pw = T.wmax * (1 + SUM_PWR_RES);
+  T.i1 = T.pw / 230;
+  T.i3 = T.pw / (Math.sqrt(3) * 400 * 0.95);
+  T.lines16 = T.pw ? Math.ceil(T.pw / (230 * 16 * 0.8)) : 0;
   const brk = [16, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400];
-  T.feed = T.wmax ? brk.find((b) => b >= T.i3 * 1.25) || Math.ceil(T.i3 * 1.25) : 0;
+  T.feed = T.pw ? brk.find((b) => b >= T.i3 * 1.25) || Math.ceil(T.i3 * 1.25) : 0;
   const tl = [...types.values()].map((t) => {
     const v = sumTypeVals(t.key, t.mw, t.mh);
     return { ...t, ...v, px: t.n * t.cw * t.ch, area: t.n * t.mw * t.mh / 1e6, kgT: t.n * v.kg, wmaxT: t.n * v.wmax, wavgT: t.n * v.wavg };
@@ -149,42 +152,38 @@ const sumN = (v, d = 0) => {
 };
 const sumKW = (w) => sumN(w / 1000, 1);
 // 3.1.0: серверы — «предварительно необходимо», по типу ТЗ: Resolume → Resolume Arena, D3 → disguise d3, MP4 → оба
+// 3.1.6: серверы — приблизительно, по типу ТЗ: Resolume → Resolume Arena (3 выхода 4K), D3 → disguise d3 (4 выхода 4K), MP4 → оба
 function sumSrvRows(D) {
   const T = D.T, isR = /^Resolume/.test(D.label), isD = /^D3/.test(D.label), out = [];
   if (!T.out4k) return [["Предварительно необходимо", "—"]];
-  const srvR = (a, b) => sumSrvW(a) + " Resolume Arena по 3 выхода или " + b + " по 4 выхода";
-  const srvD = (a, b) => sumSrvW(a) + " disguise d3 по 2 выхода или " + b + " по 4 выхода";
-  if (!isD) out.push(["Предварительно необходимо", srvR(T.srv.r3, T.srv.r4)]);
-  if (!isR) out.push([isD ? "Предварительно необходимо" : "или", srvD(T.srv.d2, T.srv.d4)]);
-  if (!isD) out.push(["С резервом (основной + резервный)", srvR(T.srv.r3 * 2, T.srv.r4 * 2)]);
-  if (!isR) out.push([isD ? "С резервом (основной + резервный)" : "или с резервом", srvD(T.srv.d2 * 2, T.srv.d4 * 2)]);
+  const r = (n) => "≈ " + sumSrvW(n) + " Resolume Arena (по " + SUM_SRV_R + " выхода 4K)";
+  const d = (n) => "≈ " + sumSrvW(n) + " disguise d3 (по " + SUM_SRV_D + " выхода 4K)";
+  if (!isD) out.push(["Предварительно необходимо", r(T.srv.r)]);
+  if (!isR) out.push([isD ? "Предварительно необходимо" : "или", d(T.srv.d)]);
+  if (!isD) out.push(["С резервом (основной + резервный)", r(T.srv.r * 2)]);
+  if (!isR) out.push([isD ? "С резервом (основной + резервный)" : "или с резервом", d(T.srv.d * 2)]);
   return out;
 }
+// 3.1.7: «Техническая информация» — только для себя: выходы 4K (70 %), контроллеры MCTRL4K, кабинеты по типам
 function sumTables(D) {
+  const C = SUM_CTRL.find((q) => q[0] === "MCTRL4K") || SUM_CTRL[0];
   const t1 = {
     title: "Экраны",
-    cols: [["№ / экран", 80, "l"], ["Кабинет", 118, "l"], ["Шт", 26, "r"], ["W × H, px", 62, "r"], ["м²", 36, "r"], ["кг", 38, "r"], ["кВт макс/ср", 70, "r"], ["Порты", 42, "r"], ["Вых. 4K", 54, "r"]],
-    rows: D.scr.map((r) => [r.name, r.cab, r.n ? sumN(r.n) : "—", r.res, r.area ? sumN(r.area, 2) : "—", r.kg ? sumN(r.kg) : "—", r.wmax ? sumKW(r.wmax) + " / " + sumKW(r.wavg) : "—", r.ports ? sumN(r.ports) : "—", r.out4k ? sumN(r.out4k) : "—"]),
-    total: ["Итого", "", sumN(D.T.n), "", sumN(D.T.area, 2), sumN(D.T.kg), sumKW(D.T.wmax) + " / " + sumKW(D.T.wavg), sumN(D.T.ports), sumN(D.T.out4k)]
+    cols: [["№ / экран", 120, "l"], ["Кабинет", 170, "l"], ["Шт", 40, "r"], ["W × H, px", 80, "r"], ["Вых. 4K", 60, "r"], ["Порты", 52, "r"]],
+    rows: D.scr.map((r) => [r.name, r.cab, r.n ? sumN(r.n) : "—", r.res, r.out4k ? sumN(r.out4k) : "—", r.ports ? sumN(r.ports) : "—"]),
+    total: ["Итого", "", sumN(D.T.n), "", sumN(D.T.out4k), sumN(D.T.ports)]
   };
   const t2 = {
     title: "Кабинеты по типам",
-    cols: [["Тип кабинета", 175, "l"], ["Шт", 40, "r"], ["Размер, мм", 66, "r"], ["Пикселей", 70, "r"], ["м²", 44, "r"], ["Вес, кг", 56, "r"], ["кВт макс", 72, "r"]],
-    rows: D.types.map((t) => [t.name + (t.typ ? " *" : ""), sumN(t.n), t.mw + "×" + t.mh, sumN(t.px), sumN(t.area, 2), sumN(t.kgT), sumKW(t.wmaxT)])
+    cols: [["Тип кабинета", 300, "l"], ["Шт", 70, "r"], ["Пиксели", 76, "r"], ["Размер, мм", 76, "r"]],
+    rows: D.types.map((t) => [t.name, sumN(t.n), t.cw + "×" + t.ch, t.mw + "×" + t.mh]),
+    total: ["Всего", sumN(D.T.n), "", ""]
   };
-  const C = D.T.ctrl, info = [
-    ["Пикселей всего", sumN(D.T.px)],
+  const info = [
+    ["Выходов 4K", D.T.out4k ? sumOutW(D.T.out4k) : "—"],
+    ["Контроллеров NovaStar MCTRL4K", D.T.ctrlN ? D.T.ctrlN + " шт (" + sumPortW(C[1]) + ", " + sumN(C[2] / 1e6, 1) + " млн px на контроллер)" : "—"],
     ["Портов 1G (по 650 000 px)", sumN(D.T.ports)],
-    ["Контроллеры (пример)", D.T.ctrlN ? D.T.ctrlN + " × NovaStar " + C[0] + " (" + sumPortW(C[1]) + ", " + sumN(C[2] / 1e6, 1) + " млн px)" : "—"],
-    ["Выходов 4K (заполнение 70 %)", D.T.out4k ? sumOutW(D.T.out4k) + " 3840×2160" + (D.T.out4kSep > D.T.out4k ? "; если каждый экран на своих выходах — " + D.T.out4kSep : "") : "—"],
-    ...sumSrvRows(D),
-    ["Поток DXV / HAP, " + D.T.fpsHi + " FPS", D.T.vpx ? "до " + sumN(D.T.mbps) + " МБ/с на все экраны; минута — до " + sumN(D.T.mbps * 60 / 1024, 1) + " ГБ (диски NVMe)" : "—"],
-    ["Площадь экранов", sumN(D.T.area, 2) + " м²"],
-    ["Вес кабинетов", sumN(D.T.kg) + " кг"],
-    ["Мощность макс / средняя", sumKW(D.T.wmax) + " / " + sumKW(D.T.wavg) + " кВт"],
-    ["Ток при макс. мощности", "1 ф 230 В — " + sumN(D.T.i1) + " А; 3 ф 400 В — " + sumN(D.T.i3) + " А на фазу"],
-    ["Линий 16 А (загрузка 80 %)", sumN(D.T.lines16)],
-    ["Ввод (пример)", D.T.feed ? "3 фазы, автомат " + D.T.feed + " А" : "—"]
+    ["Кабинетов всего", sumN(D.T.n) + (D.types.length > 1 ? " (" + D.types.length + " типа)" : "")]
   ];
   return { t1, t2, info };
 }
@@ -239,7 +238,7 @@ function sumPaint(c, W, H, D) {
   };
   table(S.t1);
   table(S.t2);
-  text("Оборудование и электричество (примерно)", 0, y + 9 * k, W, "l", true, "#111111", 9.5 * k);
+  text("Итого (примерно)", 0, y + 9 * k, W, "l", true, "#111111", 9.5 * k);
   y += rh;
   for (const [a, b] of S.info) {
     text(a, 0, y + rh * 0.72, W * 0.36, "l", false, "#555555");
@@ -247,7 +246,7 @@ function sumPaint(c, W, H, D) {
     y += rh;
   }
   y += 6 * k;
-  const note = "Расчёт примерный. Вес и мощность кабинетов — по паспортам производителей; * — паспорта нет, типовые значения (" + SUM_DEF.kg + " кг, " + SUM_DEF.wmax + " / " + SUM_DEF.wavg + " Вт на м²), уточните. Контроллеры — по 650 000 px на порт 1G (8 bit, 60 Гц), без резерва. Выходы 4K — 3840×2160 с заполнением 70 %; серверы — без резерва, по числу выходов. Электричество — без контроллеров и медиасервера.";
+  const note = "Расчёт примерный, только для себя. Выход 4K — 3840×2160. Контроллер NovaStar MCTRL4K — 16 портов, 8,8 млн px; порт 1G — 650 000 px (8 bit, 60 Гц). Кабинеты — без выключенных.";
   c.font = F(6.5 * k);
   c.fillStyle = "#777777";
   const words = note.split(" ");
@@ -289,71 +288,59 @@ function sumPptxShapes(D) {
   };
   table(S.t1);
   table(S.t2);
-  const paras = "<a:p>" + run("Оборудование и электричество (примерно)", 9.5 * k, true, "111111") + "</a:p>" + S.info.map(([a, b]) => "<a:p>" + run(a + ": ", fs, false, "555555") + run(b, fs, true) + "</a:p>").join("");
+  const paras = "<a:p>" + run("Итого (примерно)", 9.5 * k, true, "111111") + "</a:p>" + S.info.map(([a, b]) => "<a:p>" + run(a + ": ", fs, false, "555555") + run(b, fs, true) + "</a:p>").join("");
   const hInfo = (S.info.length + 1) * 13 * k * E;
   shapes.push(tbox(B.x, y, W, hInfo, paras));
   y += hInfo + 6 * k * E;
-  const note = "Расчёт примерный. Вес и мощность кабинетов — по паспортам производителей; * — паспорта нет, типовые значения (" + SUM_DEF.kg + " кг, " + SUM_DEF.wmax + " / " + SUM_DEF.wavg + " Вт на м²), уточните. Контроллеры — по 650 000 px на порт 1G (8 bit, 60 Гц), без резерва. Выходы 4K — 3840×2160 с заполнением 70 %; серверы — без резерва, по числу выходов. Электричество — без контроллеров и медиасервера.";
+  const note = "Расчёт примерный, только для себя. Выход 4K — 3840×2160. Контроллер NovaStar MCTRL4K — 16 портов, 8,8 млн px; порт 1G — 650 000 px (8 bit, 60 Гц). Кабинеты — без выключенных.";
   shapes.push(tbox(B.x, y, W, Math.max(30 * E, B.y + B.h - y), "<a:p>" + run(note, 6.5 * k, false, "777777") + "</a:p>"));
   return shapes;
 }
 // ---- CSV (Excel: «;», UTF-8 с BOM)
 function sumCsv(D) {
   const S = sumTables(D), q = (v) => {
-    const s = String(v == null ? "" : v);
-    return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    const s2 = String(v == null ? "" : v);
+    return /[";\n]/.test(s2) ? '"' + s2.replace(/"/g, '""') + '"' : s2;
   };
-  const L = [];
-  const put = (a) => L.push(a.map(q).join(";"));
-  put(["Экран", "Кабинет", "Кабинетов, шт", "Разрешение", "Пикселей", "Площадь, м2", "Вес, кг", "Мощность макс, Вт", "Мощность средняя, Вт", "Порты 1G", "Выходов 4K"]);
-  for (const r of D.scr) put([r.name, r.cab, r.n, r.res, r.px, r.area.toFixed(3).replace(".", ","), Math.round(r.kg), Math.round(r.wmax), Math.round(r.wavg), r.ports, r.out4k]);
-  put(["Итого", "", D.T.n, "", D.T.px, D.T.area.toFixed(3).replace(".", ","), Math.round(D.T.kg), Math.round(D.T.wmax), Math.round(D.T.wavg), D.T.ports, D.T.out4k]);
+  const L = [], put = (a) => L.push(a.map(q).join(";"));
+  put(["Экран", "Кабинет", "Кабинетов, шт", "Разрешение", "Выходов 4K", "Портов 1G"]);
+  for (const r of D.scr) put([r.name, r.cab, r.n, r.res, r.out4k, r.ports]);
+  put(["Итого", "", D.T.n, "", D.T.out4k, D.T.ports]);
   L.push("");
-  put(["Тип кабинета", "Шт", "Пикс. кабинета", "Размер, мм", "Пикселей", "Площадь, м2", "Вес кабинета, кг", "Макс кабинета, Вт", "Средняя кабинета, Вт", "Вес всего, кг", "Макс всего, Вт", "Типовые значения", "Источник"]);
-  for (const t of D.types) put([t.name, t.n, t.cw + "x" + t.ch, t.mw + "x" + t.mh, t.px, t.area.toFixed(3).replace(".", ","), String(t.kg).replace(".", ","), t.wmax, t.wavg, Math.round(t.kgT), Math.round(t.wmaxT), t.typ ? "да" : "нет", t.own ? "проект" : t.src]);
+  put(["Тип кабинета", "Шт", "Пиксели кабинета", "Размер, мм"]);
+  for (const t of D.types) put([t.name, t.n, t.cw + "x" + t.ch, t.mw + "x" + t.mh]);
   L.push("");
   for (const [a, b] of S.info) put([a, b]);
-  return "﻿" + L.join("\r\n") + "\r\n";
+  return "\ufeff" + L.join("\r\n") + "\r\n";
 }
-// ---- раздел «Сводка» в «Формировании ТЗ»
+// ---- раздел «Техническая информация» (3.1.7): только для себя, в ТЗ не входит; можно сохранить PDF / CSV
 function sumSync() {
-  if (!$("sumOn")) return;
-  const s = sumCfg();
-  $("sumOn").checked = s.on === true;
-  if (!$("sumCtrl").options.length) $("sumCtrl").innerHTML = SUM_CTRL_GROUPS.map((g, gi) => '<optgroup label="' + g + '">' + SUM_CTRL.filter((q) => q[3] === gi).map((q) => '<option value="' + q[0] + '">NovaStar ' + q[0] + " — " + sumPortW(q[1]) + ", " + sumN(q[2] / 1e6, 1) + " млн px" + (q[0] === SUM_CTRL_DEF ? " (по умолч.)" : "") + "</option>").join("") + "</optgroup>").join("");
-  setVal($("sumCtrl"), s.ctrl);
-  const D = sumData(), box = $("sumTypes");
-  const html = D.types.length ? D.types.map((t, i) => '<div class="row sumt"><span class="lbl" title="'.concat(xmlEsc(t.name + (t.src ? " — паспорт: " + t.src : "") + (t.typ ? " (часть значений типовые)" : "")), '">').concat('<span class="sumtn">', xmlEsc(t.name + (t.typ ? " *" : "")), '</span><span class="sumtc">\xB7 ').concat(t.n, ' шт</span></span><div class="ctl"><input type="number" min="0" step="0.1" class="w-sm" data-i="').concat(i, '" data-k="kg" value="').concat(t.kg, '" title="Вес кабинета, кг"><span class="unit">кг</span><input type="number" min="0" step="1" class="w-sm" data-i="').concat(i, '" data-k="wmax" value="').concat(t.wmax, '" title="Мощность кабинета максимальная, Вт"><span class="unit">/</span><input type="number" min="0" step="1" class="w-sm" data-i="').concat(i, '" data-k="wavg" value="').concat(t.wavg, '" title="Мощность кабинета средняя, Вт"><span class="unit">Вт</span></div></div>')).join("") : '<p class="hint">Кабинетов нет — в сводке будут только разрешения экранов.</p>';
-  if (box.dataset.h !== html && !box.contains(document.activeElement)) {
+  const box = $("sumBox");
+  if (!box) return;
+  const D = sumData(), S = sumTables(D);
+  const rows = S.info.map(([a, b]) => '<div class="row"><span class="lbl">' + xmlEsc(a) + '</span><b class="num">' + xmlEsc(b) + "</b></div>").join("");
+  const types = D.types.length ? '<div class="tgroup">КАБИНЕТЫ ПО ТИПАМ</div>' + D.types.map((t) => '<div class="row"><span class="lbl">' + xmlEsc(t.name) + '</span><b class="num">' + sumN(t.n) + " шт</b></div>").join("") : "";
+  const html = rows + types;
+  if (box.dataset.h !== html) {
     box.innerHTML = html;
     box.dataset.h = html;
-    box.querySelectorAll("input").forEach((inp) => inp.addEventListener("change", () => {
-      const t = sumData().types[+inp.dataset.i];
-      if (!t) return;
-      const v = parseFloat(String(inp.value).replace(",", "."));
-      const cur = sumCfg().types[t.key] || {};
-      if (v > 0) cur[inp.dataset.k] = v;
-      else delete cur[inp.dataset.k];
-      sumCfg().types[t.key] = cur;
-      sumSync();
-      tzChanged();
-    }));
   }
-  setTxt($("sumTot"), D.T.n ? "Всего: ".concat(sumN(D.T.n), " каб., ").concat(sumN(D.T.area, 2), " м², ").concat(sumN(D.T.kg), " кг, ").concat(sumKW(D.T.wmax), " кВт макс; портов ").concat(D.T.ports, ", контроллеров ").concat(D.T.ctrlN) : "");
 }
-if ($("sumOn")) {
-  $("sumOn").addEventListener("change", (e) => {
-    sumCfg().on = e.target.checked;
-    tzChanged();
-  });
-  $("sumCtrl").addEventListener("change", (e) => {
-    sumCfg().ctrl = e.target.value;
-    sumSync();
-    tzChanged();
-  });
-  $("sumReset").onclick = () => {
-    sumCfg().types = {};
-    sumSync();
-    tzChanged();
-  };
+async function sumSaveFile(kind) {
+  try {
+    const label = /^Vol/.test(ui.tzTpl || "") || !ui.tzTpl ? "Resolume" : ui.tzTpl, base = safeName(project.name, "Проект") + "_Техническая_информация" + verSfx();
+    if (kind === "csv") return await save(base + ".csv", new TextEncoder().encode(sumCsv(sumData())));
+    busy("Техническая информация…");
+    await tick();
+    const pdf = await buildPdf(label, [], null, { sumOnly: true });
+    busy("");
+    await save(base + ".pdf", new Uint8Array(await pdf.arrayBuffer()));
+  } catch (e) {
+    busy("");
+    status("Не удалось сохранить: " + (e && e.message || e), true);
+  }
+}
+if ($("sumSavePdf")) {
+  $("sumSavePdf").onclick = () => sumSaveFile("pdf");
+  $("sumSaveCsv").onclick = () => sumSaveFile("csv");
 }

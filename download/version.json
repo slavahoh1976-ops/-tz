@@ -1,13 +1,13 @@
 {
- "version": "3.1.5",
- "notes": "Тестовые видео: главная надпись маски всегда поверх генерации; Pac-Man — точки не искажают надписи, номера кабинетов белые; монтажник в белой каске и чёрной форме со значком VIDEO LAND.",
+ "version": "3.1.7",
+ "notes": "«Техническая информация» — только для себя, в ТЗ не входит: выходы 4K, контроллеры NovaStar MCTRL4K, кабинеты по типам; сохраняется отдельно в PDF и CSV. Тестовые видео: по умолчанию Pac-Man.",
  "mac": {
   "url": "https://slavahoh1976-ops.github.io/-tz/download/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "538100abff8209491ac56099531b48472196ac05fba845202f42bc3634bd563e"
+  "sha256": "d2ec73a609931c6717a1d6a6d019833e95adf74e9b17547d53ec7cd6fadca1ea"
  },
  "windows": {
   "url": "https://slavahoh1976-ops.github.io/-tz/download/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "844c85da773684fce3e38575ce3c1a7860a02b33823cea665e02fb1d20aeab53"
+  "sha256": "bfecb9e2940d4bd177d9bdd30b0356c2c0202ed7fb8af9ce519a2e4a213304a2"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"

@@ -1026,7 +1026,7 @@ function drawTZ() {
   for (const { hz, g } of imgGroups(imgs)) slides.push({ kind: "ov", hz, ims: g.map((j) => imgs[j]) });
   maskGroups(items).forEach((g, mgi) => slides.push({ kind: "g", mgi, ...g }));
   tzMposSync(slides, items);
-  if (typeof sumOn === "function" && sumOn()) slides.push({ kind: "sum" }); // 3.0.80: сводка — последним листом
+  // 3.1.7: «Техническая информация» в ТЗ не входит — листа в превью нет
   const emap = evenScaleMap(maskGroups(items), items);
   // 2.0.80: «Крупно» — один лист на всё окно (двойной щелчок по листу, кнопки ◀ ▶, Esc — все листы)
   slides.forEach((sl2, i) => sl2.no = i);

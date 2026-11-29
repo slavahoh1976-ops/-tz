@@ -2985,14 +2985,9 @@ html[data-page=out] .fbar .fb-ins {
     </div></details>
 
     <details class="sec tsec" id="sumSec" open><summary>ТЕХНИЧЕСКАЯ ИНФОРМАЦИЯ</summary><div class="sec-body">
-      <label class="chk"><input type="checkbox" id="sumOn"> Отдельно в архиве: папка «Техническая информация» (PDF и CSV)</label>
-      <p class="hint">По каждому экрану: кабинет, количество (без выключенных), разрешение, площадь, вес, мощность, порты. Кабинеты по типам, итого, примерный подсчёт контроллеров и электричества.</p>
-      <div class="row"><label for="sumCtrl">Контроллер</label><div class="ctl"><select id="sumCtrl" class="grow"></select></div></div>
-      <div class="tgroup">ВЕС И МОЩНОСТЬ КАБИНЕТА (кг · Вт макс / ср.)</div>
-      <div id="sumTypes"></div>
-      <div class="btns"><button class="b" id="sumReset" title="Сбросить ручные правки: паспортные данные, где они есть, иначе типовые (30 кг, 720 / 240 Вт на м²)">Сбросить правки</button></div>
-      <p class="hint">Вес и мощность — из паспортов производителей, где они найдены (наведите на название — источник); где нет — типовые (30 кг, 720 / 240 Вт на м²), такие помечены «*». Любое значение можно поправить. Контроллеры — по 650 000 px на порт 1G (8 bit, 60 Гц).</p>
-      <p class="hint num" id="sumTot"></p>
+      <p class="hint">Только для себя — в ТЗ не входит. Примерно: выходы 4K, контроллеры NovaStar MCTRL4K, кабинеты по типам.</p>
+      <div id="sumBox"></div>
+      <div class="btns"><button class="b" id="sumSavePdf" title="Сохранить техническую информацию в PDF">Сохранить PDF</button><button class="b" id="sumSaveCsv" title="Таблица для Excel / Numbers">Сохранить CSV</button></div>
     </div></details>
 
     <details class="sec" open><summary>ЭКРАН И КАБИНЕТЫ</summary><div class="sec-body">
@@ -3375,7 +3370,7 @@ html[data-page=out] .fbar .fb-ins {
         <button data-tool="black" aria-pressed="false">Гашение</button>
         <button data-tool="pan" aria-pressed="false">Рука</button>
       </div>
-      <div class="undo"><button class="b sq" id="btnUndo" title="Отменить (Ctrl/⌘+Z)" aria-label="Отменить шаг" disabled>↶</button><button class="b sq" id="btnRedo" title="Вернуть (Ctrl/⌘+Shift+Z, Ctrl+Y)" aria-label="Вернуть шаг" disabled>↷</button><button class="b sq" id="btnHelpTop" title="Как пользоваться" aria-label="Как пользоваться">?</button><button class="b verbtn" id="btnVer" title="Обновить"><span class="vic" aria-hidden="true">⟳</span><span class="vno" id="btnVerNo">3.1.5</span></button></div>
+      <div class="undo"><button class="b sq" id="btnUndo" title="Отменить (Ctrl/⌘+Z)" aria-label="Отменить шаг" disabled>↶</button><button class="b sq" id="btnRedo" title="Вернуть (Ctrl/⌘+Shift+Z, Ctrl+Y)" aria-label="Вернуть шаг" disabled>↷</button><button class="b sq" id="btnHelpTop" title="Как пользоваться" aria-label="Как пользоваться">?</button><button class="b verbtn" id="btnVer" title="Обновить"><span class="vic" aria-hidden="true">⟳</span><span class="vno" id="btnVerNo">3.1.7</span></button></div>
       <div class="ttools tzoom"><button class="b sq" id="tZoomPrev" title="Предыдущий лист (←)" aria-label="Предыдущий лист" hidden>◀</button><button class="b" id="tZoom" title="Один лист крупно — проверить мелкий текст и расставить маски: тянуть маску — переставить, угол — размер, Shift — свободно, без помощника и прилипания; несколько масок — Ctrl/Cmd+щелчок или рамкой, Ctrl/Cmd+A — все (или двойной щелчок по листу)">Крупно</button><button class="b sq" id="tZoomNext" title="Следующий лист (→)" aria-label="Следующий лист" hidden>▶</button><span class="num" id="tZoomNo"></span><button class="b" id="tZoomAssist" aria-pressed="true" title="Помощник расстановки: перетащите маску в ряд к другой — маски встанут рядом, одной высоты, ровно и по центру; угол меняет высоту всего ряда. Shift при перетаскивании — свободно" hidden>Помощник</button><button class="b" id="tZoomSame" title="Выделенные маски — одного размера (по последней выбранной); с помощником — ещё и ровно рядами" hidden>Одного размера</button><button class="b" id="tZoomReset" title="Вернуть маски этого листа на автоматические места" hidden>Вернуть расстановку</button></div>
       <div class="ttools" id="tSummary"></div>
       <div class="ftools"><button class="b sq" id="fzMinus" aria-label="Уменьшить">−</button><span class="num" id="fzLabel">100%</span><button class="b sq" id="fzPlus" aria-label="Увеличить">+</button><button class="b" id="fzFit">Вписать</button></div>
@@ -3538,7 +3533,7 @@ html[data-page=out] .fbar .fb-ins {
   <div class="help-card">
     <div class="help-head"><h2 id="helpTitle">Как пользоваться</h2><button class="b sq x2" id="helpClose" aria-label="Закрыть">✕</button></div>
     <nav class="help-toc" aria-label="Разделы"><a href="#help-s1" data-h="help-s1">Где открыть</a><a href="#help-s2" data-h="help-s2">Вкладка «Маска»</a><a href="#help-sm" data-h="help-sm">Режимы LED / Волюметрик</a><a href="#help-sc" data-h="help-sc">Нарезка</a><a href="#help-s3" data-h="help-s3">Вкладка «Общее поле»</a><a href="#help-so" data-h="help-so">Мэппинг выходов</a><a href="#help-sv" data-h="help-sv">Волюметрик</a><a href="#help-s4" data-h="help-s4">Вкладка «Формирование ТЗ»</a><a href="#help-s5" data-h="help-s5">Проект</a><a href="#help-s6" data-h="help-s6">Имена файлов</a><a href="#help-s7" data-h="help-s7">Клавиши и жесты</a><a href="#help-s8" data-h="help-s8">Авторы и связь</a></nav>
-    <div class="help-body" id="helpBody"><p>LED Pixel Mask Generator делает пиксельные маски LED-экранов (PNG в точном разрешении) и ТЗ для подрядчиков контента (PPTX + PDF). Инструкция обновлена по версии 3.1.5. Кроме масок и ТЗ в программе есть два режима (LED/Маски и Волюметрик), нарезка длинных экранов, мэппинг масок на выходы и генерация адресации для MADRIX, MAD-SHOW и TouchDesigner. Разрешение масок, полей, нарезок и выходов всегда чётное.</p>
+    <div class="help-body" id="helpBody"><p>LED Pixel Mask Generator делает пиксельные маски LED-экранов (PNG в точном разрешении) и ТЗ для подрядчиков контента (PPTX + PDF). Инструкция обновлена по версии 3.1.7. Кроме масок и ТЗ в программе есть два режима (LED/Маски и Волюметрик), нарезка длинных экранов, мэппинг масок на выходы и генерация адресации для MADRIX, MAD-SHOW и TouchDesigner. Разрешение масок, полей, нарезок и выходов всегда чётное.</p>
 <h2 id="help-s1">Где открыть</h2>
 <table>
 <thead>
@@ -3902,7 +3897,7 @@ html[data-page=out] .fbar .fb-ins {
 <li>Khokhryakov Viatcheslav (Вячеслав Хохряков) — <a target="_blank" rel="noopener" href="https://t.me/slavahoh">@slavahoh</a></li>
 <li>Nikonov Konstantin (Константин Никонов) — <a target="_blank" rel="noopener" href="https://t.me/NKNVOFFICIAL">@NKNVOFFICIAL</a></li>
 </ul>
-<p>© 2026 Khokhryakov Viatcheslav, Nikonov Konstantin · LED Pixel Mask Generator, версия 3.1.5</p></div>
+<p>© 2026 Khokhryakov Viatcheslav, Nikonov Konstantin · LED Pixel Mask Generator, версия 3.1.7</p></div>
   </div>
 </div>
 <div class="busy" id="busy" hidden><div id="busyText">Экспорт…</div></div>
@@ -5189,8 +5184,8 @@ if (typeof String !== "undefined" && !String.prototype.matchAll) {
 }
 const ICON_B64 = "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";
 const STANDALONE = true;
-const APP_VERSION = "3.1.5";
-const BUILD_STAMP = "29.11 14:18";
+const APP_VERSION = "3.1.7";
+const BUILD_STAMP = "29.11 17:15";
 const UPDATE_URL = "https://slavahoh1976-ops.github.io/-tz/download/version.json";
 const QS = new URLSearchParams(location.search);
 let PLATFORM = window.AndroidBridge ? "android" : window.LEDMASK_PLATFORM || QS.get("platform") || (window.pywebview ? "windows" : "web");
@@ -15120,7 +15115,8 @@ async function exportTZ(label) {
     const files = [{ name: "".concat(folder).concat(project_, "_ТЗ_").concat(tag).concat(verSfx(), ".pptx"), data: pptBytes }, { name: "".concat(folder).concat(project_, "_ТЗ_").concat(tag).concat(verSfx(), ".pdf"), data: pdfBytes }, ...pngs.filter((p) => !p.noFile).map((p) => ({ name: p.file, data: p.png }))];
     // 3.0.80: сводка по экранам — таблица CSV (Excel)
     // 3.1.0: «Техническая информация» — отдельная папка: PDF (лист сводки, вектором) и CSV; в главное ТЗ не входит
-    if (!/^Vol/.test(label) && typeof sumCfg === "function" && sumCfg().on === true) {
+    // 3.1.7: «Техническая информация» в ТЗ не входит — сохраняется отдельно кнопкой в своём разделе
+    if (false) {
       busy("Техническая информация…");
       await tick();
       const tf = folder + "Техническая информация/";
@@ -15702,7 +15698,7 @@ function loadFieldState(d, raw) {
   // 3.0.88: тестовые видео к ТЗ
   {
     const q = tz.tv && typeof tz.tv === "object" ? tz.tv : {};
-    project.tz.tv = { on: q.on === true, dur: [5, 10, 15, 20, 25, 30].indexOf(q.dur) >= 0 ? q.dur : 5, fps: [25, 50, 30, 60].indexOf(q.fps) >= 0 ? q.fps : 25, gen: typeof q.gen === "string" ? q.gen : "logocab" };
+    project.tz.tv = { on: q.on === true, dur: [5, 10, 15, 20, 25, 30].indexOf(q.dur) >= 0 ? q.dur : 5, fps: [25, 50, 30, 60].indexOf(q.fps) >= 0 ? q.fps : 25, gen: typeof q.gen === "string" ? q.gen : "pacman" };
   }
   // 2.0.114: порядок листов ТЗ и выбранный тип ТЗ — раньше при открытии сбрасывались
   if (Array.isArray(tz.order)) project.tz.order = tz.order.filter((k) => typeof k === "string" && /^[fmco]:/.test(k));
@@ -20430,7 +20426,7 @@ function tvCfg() {
   // 3.0.98: частота роликов — из пары, выбранной в «Формировании ТЗ» (25 / 50 или 30 / 60)
   const hi = v.fps === 50 || v.fps === 60, set = tzFpsSet();
   v.fps = set === 30 ? hi ? 60 : 30 : hi ? 50 : 25;
-  if (!TV_GENS.some((q) => q[0] === v.gen)) v.gen = "logocab";
+  if (!TV_GENS.some((q) => q[0] === v.gen)) v.gen = "pacman"; // 3.1.6: по умолчанию — Pac-Man
   return v;
 }
 // кодек по типу ТЗ — как в требованиях шаблона
@@ -26039,7 +26035,7 @@ function drawTZ() {
   for (const { hz, g } of imgGroups(imgs)) slides.push({ kind: "ov", hz, ims: g.map((j) => imgs[j]) });
   maskGroups(items).forEach((g, mgi) => slides.push({ kind: "g", mgi, ...g }));
   tzMposSync(slides, items);
-  if (typeof sumOn === "function" && sumOn()) slides.push({ kind: "sum" }); // 3.0.80: сводка — последним листом
+  // 3.1.7: «Техническая информация» в ТЗ не входит — листа в превью нет
   const emap = evenScaleMap(maskGroups(items), items);
   // 2.0.80: «Крупно» — один лист на всё окно (двойной щелчок по листу, кнопки ◀ ▶, Esc — все листы)
   slides.forEach((sl2, i) => sl2.no = i);
@@ -27510,6 +27506,7 @@ const SUM_4K = 3840 * 2160, SUM_4K_FILL = 0.7, SUM_4K_CAP = SUM_4K * SUM_4K_FILL
 const sumOutW = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? " выход" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? " выхода" : " выходов");
 const sumSrvW = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? " сервер" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? " сервера" : " серверов");
 const sumRg = (a, b) => a === b ? String(a) : a + "–" + b;
+const SUM_SRV_R = 3, SUM_SRV_D = 4, SUM_PWR_RES = 0.3; // выходов 4K на сервер Resolume / d3; запас по питанию
 const SUM_DEF = { kg: 30, wmax: 720, wavg: 240 }; // на 1 м² кабинета: вес, мощность макс / средняя (Вт)
 function sumCfg() {
   const t = project.tz || (project.tz = {});
@@ -27605,24 +27602,26 @@ function sumData() {
     scr.push(row);
   });
   const T = scr.reduce((a, r) => ({ n: a.n + r.n, px: a.px + r.px, area: a.area + r.area, kg: a.kg + r.kg, wmax: a.wmax + r.wmax, wavg: a.wavg + r.wavg, ports: a.ports + r.ports }), { n: 0, px: 0, area: 0, kg: 0, wmax: 0, wavg: 0, ports: 0 });
-  const C = SUM_CTRL.find((q) => q[0] === sumCfg().ctrl) || SUM_CTRL[0];
+  const C = SUM_CTRL.find((q) => q[0] === "MCTRL4K") || SUM_CTRL[0]; // 3.1.7: всегда NovaStar MCTRL4K
   T.ctrl = C;
   // выходы 4K: экраны можно раскладывать по выходам вместе (мэппинг), поэтому итог — по сумме пикселей
   T.out4kSep = scr.reduce((a, r) => a + (r.out4k || 0), 0);
   T.vpx = scr.reduce((a, r) => a + (r.vpx || 0), 0);
   T.out4k = T.vpx ? Math.ceil(T.vpx / SUM_4K_CAP) : 0;
   const srv = (k) => T.out4k ? Math.ceil(T.out4k / k) : 0;
-  T.srv = { r3: srv(3), r4: srv(4), d2: srv(2), d4: srv(4) };
+  // 3.1.6: сервер Resolume — 3 выхода 4K, сервер disguise d3 — 4 выхода 4K (приблизительно)
+  T.srv = { r: srv(SUM_SRV_R), d: srv(SUM_SRV_D) };
   // поток контента DXV / HAP (DXT1 — 0,5 байта на пиксель в кадре) при старшей частоте пары ТЗ
   T.fpsHi = (typeof tzFpsSet === "function" ? tzFpsSet() : 25) * 2;
   T.mbps = T.vpx * 0.5 * T.fpsHi / 1e6;
   T.ctrlN = T.ports ? Math.max(Math.ceil(T.ports / C[1]), Math.ceil(T.px / C[2])) : 0;
-  // электричество (примерно): однофазно 230 В; трёхфазно 400 В, cos φ 0,95; линии 16 А с загрузкой 80 %
-  T.i1 = T.wmax / 230;
-  T.i3 = T.wmax / (Math.sqrt(3) * 400 * 0.95);
-  T.lines16 = T.wmax ? Math.ceil(T.wmax / (230 * 16 * 0.8)) : 0;
+  // электричество (примерно): с запасом 30 % к макс. мощности; однофазно 230 В; трёхфазно 400 В, cos φ 0,95; линии 16 А с загрузкой 80 %
+  T.pw = T.wmax * (1 + SUM_PWR_RES);
+  T.i1 = T.pw / 230;
+  T.i3 = T.pw / (Math.sqrt(3) * 400 * 0.95);
+  T.lines16 = T.pw ? Math.ceil(T.pw / (230 * 16 * 0.8)) : 0;
   const brk = [16, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400];
-  T.feed = T.wmax ? brk.find((b) => b >= T.i3 * 1.25) || Math.ceil(T.i3 * 1.25) : 0;
+  T.feed = T.pw ? brk.find((b) => b >= T.i3 * 1.25) || Math.ceil(T.i3 * 1.25) : 0;
   const tl = [...types.values()].map((t) => {
     const v = sumTypeVals(t.key, t.mw, t.mh);
     return { ...t, ...v, px: t.n * t.cw * t.ch, area: t.n * t.mw * t.mh / 1e6, kgT: t.n * v.kg, wmaxT: t.n * v.wmax, wavgT: t.n * v.wavg };
@@ -27636,42 +27635,38 @@ const sumN = (v, d = 0) => {
 };
 const sumKW = (w) => sumN(w / 1000, 1);
 // 3.1.0: серверы — «предварительно необходимо», по типу ТЗ: Resolume → Resolume Arena, D3 → disguise d3, MP4 → оба
+// 3.1.6: серверы — приблизительно, по типу ТЗ: Resolume → Resolume Arena (3 выхода 4K), D3 → disguise d3 (4 выхода 4K), MP4 → оба
 function sumSrvRows(D) {
   const T = D.T, isR = /^Resolume/.test(D.label), isD = /^D3/.test(D.label), out = [];
   if (!T.out4k) return [["Предварительно необходимо", "—"]];
-  const srvR = (a, b) => sumSrvW(a) + " Resolume Arena по 3 выхода или " + b + " по 4 выхода";
-  const srvD = (a, b) => sumSrvW(a) + " disguise d3 по 2 выхода или " + b + " по 4 выхода";
-  if (!isD) out.push(["Предварительно необходимо", srvR(T.srv.r3, T.srv.r4)]);
-  if (!isR) out.push([isD ? "Предварительно необходимо" : "или", srvD(T.srv.d2, T.srv.d4)]);
-  if (!isD) out.push(["С резервом (основной + резервный)", srvR(T.srv.r3 * 2, T.srv.r4 * 2)]);
-  if (!isR) out.push([isD ? "С резервом (основной + резервный)" : "или с резервом", srvD(T.srv.d2 * 2, T.srv.d4 * 2)]);
+  const r = (n) => "≈ " + sumSrvW(n) + " Resolume Arena (по " + SUM_SRV_R + " выхода 4K)";
+  const d = (n) => "≈ " + sumSrvW(n) + " disguise d3 (по " + SUM_SRV_D + " выхода 4K)";
+  if (!isD) out.push(["Предварительно необходимо", r(T.srv.r)]);
+  if (!isR) out.push([isD ? "Предварительно необходимо" : "или", d(T.srv.d)]);
+  if (!isD) out.push(["С резервом (основной + резервный)", r(T.srv.r * 2)]);
+  if (!isR) out.push([isD ? "С резервом (основной + резервный)" : "или с резервом", d(T.srv.d * 2)]);
   return out;
 }
+// 3.1.7: «Техническая информация» — только для себя: выходы 4K (70 %), контроллеры MCTRL4K, кабинеты по типам
 function sumTables(D) {
+  const C = SUM_CTRL.find((q) => q[0] === "MCTRL4K") || SUM_CTRL[0];
   const t1 = {
     title: "Экраны",
-    cols: [["№ / экран", 80, "l"], ["Кабинет", 118, "l"], ["Шт", 26, "r"], ["W × H, px", 62, "r"], ["м²", 36, "r"], ["кг", 38, "r"], ["кВт макс/ср", 70, "r"], ["Порты", 42, "r"], ["Вых. 4K", 54, "r"]],
-    rows: D.scr.map((r) => [r.name, r.cab, r.n ? sumN(r.n) : "—", r.res, r.area ? sumN(r.area, 2) : "—", r.kg ? sumN(r.kg) : "—", r.wmax ? sumKW(r.wmax) + " / " + sumKW(r.wavg) : "—", r.ports ? sumN(r.ports) : "—", r.out4k ? sumN(r.out4k) : "—"]),
-    total: ["Итого", "", sumN(D.T.n), "", sumN(D.T.area, 2), sumN(D.T.kg), sumKW(D.T.wmax) + " / " + sumKW(D.T.wavg), sumN(D.T.ports), sumN(D.T.out4k)]
+    cols: [["№ / экран", 120, "l"], ["Кабинет", 170, "l"], ["Шт", 40, "r"], ["W × H, px", 80, "r"], ["Вых. 4K", 60, "r"], ["Порты", 52, "r"]],
+    rows: D.scr.map((r) => [r.name, r.cab, r.n ? sumN(r.n) : "—", r.res, r.out4k ? sumN(r.out4k) : "—", r.ports ? sumN(r.ports) : "—"]),
+    total: ["Итого", "", sumN(D.T.n), "", sumN(D.T.out4k), sumN(D.T.ports)]
   };
   const t2 = {
     title: "Кабинеты по типам",
-    cols: [["Тип кабинета", 175, "l"], ["Шт", 40, "r"], ["Размер, мм", 66, "r"], ["Пикселей", 70, "r"], ["м²", 44, "r"], ["Вес, кг", 56, "r"], ["кВт макс", 72, "r"]],
-    rows: D.types.map((t) => [t.name + (t.typ ? " *" : ""), sumN(t.n), t.mw + "×" + t.mh, sumN(t.px), sumN(t.area, 2), sumN(t.kgT), sumKW(t.wmaxT)])
+    cols: [["Тип кабинета", 300, "l"], ["Шт", 70, "r"], ["Пиксели", 76, "r"], ["Размер, мм", 76, "r"]],
+    rows: D.types.map((t) => [t.name, sumN(t.n), t.cw + "×" + t.ch, t.mw + "×" + t.mh]),
+    total: ["Всего", sumN(D.T.n), "", ""]
   };
-  const C = D.T.ctrl, info = [
-    ["Пикселей всего", sumN(D.T.px)],
+  const info = [
+    ["Выходов 4K", D.T.out4k ? sumOutW(D.T.out4k) : "—"],
+    ["Контроллеров NovaStar MCTRL4K", D.T.ctrlN ? D.T.ctrlN + " шт (" + sumPortW(C[1]) + ", " + sumN(C[2] / 1e6, 1) + " млн px на контроллер)" : "—"],
     ["Портов 1G (по 650 000 px)", sumN(D.T.ports)],
-    ["Контроллеры (пример)", D.T.ctrlN ? D.T.ctrlN + " × NovaStar " + C[0] + " (" + sumPortW(C[1]) + ", " + sumN(C[2] / 1e6, 1) + " млн px)" : "—"],
-    ["Выходов 4K (заполнение 70 %)", D.T.out4k ? sumOutW(D.T.out4k) + " 3840×2160" + (D.T.out4kSep > D.T.out4k ? "; если каждый экран на своих выходах — " + D.T.out4kSep : "") : "—"],
-    ...sumSrvRows(D),
-    ["Поток DXV / HAP, " + D.T.fpsHi + " FPS", D.T.vpx ? "до " + sumN(D.T.mbps) + " МБ/с на все экраны; минута — до " + sumN(D.T.mbps * 60 / 1024, 1) + " ГБ (диски NVMe)" : "—"],
-    ["Площадь экранов", sumN(D.T.area, 2) + " м²"],
-    ["Вес кабинетов", sumN(D.T.kg) + " кг"],
-    ["Мощность макс / средняя", sumKW(D.T.wmax) + " / " + sumKW(D.T.wavg) + " кВт"],
-    ["Ток при макс. мощности", "1 ф 230 В — " + sumN(D.T.i1) + " А; 3 ф 400 В — " + sumN(D.T.i3) + " А на фазу"],
-    ["Линий 16 А (загрузка 80 %)", sumN(D.T.lines16)],
-    ["Ввод (пример)", D.T.feed ? "3 фазы, автомат " + D.T.feed + " А" : "—"]
+    ["Кабинетов всего", sumN(D.T.n) + (D.types.length > 1 ? " (" + D.types.length + " типа)" : "")]
   ];
   return { t1, t2, info };
 }
@@ -27726,7 +27721,7 @@ function sumPaint(c, W, H, D) {
   };
   table(S.t1);
   table(S.t2);
-  text("Оборудование и электричество (примерно)", 0, y + 9 * k, W, "l", true, "#111111", 9.5 * k);
+  text("Итого (примерно)", 0, y + 9 * k, W, "l", true, "#111111", 9.5 * k);
   y += rh;
   for (const [a, b] of S.info) {
     text(a, 0, y + rh * 0.72, W * 0.36, "l", false, "#555555");
@@ -27734,7 +27729,7 @@ function sumPaint(c, W, H, D) {
     y += rh;
   }
   y += 6 * k;
-  const note = "Расчёт примерный. Вес и мощность кабинетов — по паспортам производителей; * — паспорта нет, типовые значения (" + SUM_DEF.kg + " кг, " + SUM_DEF.wmax + " / " + SUM_DEF.wavg + " Вт на м²), уточните. Контроллеры — по 650 000 px на порт 1G (8 bit, 60 Гц), без резерва. Выходы 4K — 3840×2160 с заполнением 70 %; серверы — без резерва, по числу выходов. Электричество — без контроллеров и медиасервера.";
+  const note = "Расчёт примерный, только для себя. Выход 4K — 3840×2160. Контроллер NovaStar MCTRL4K — 16 портов, 8,8 млн px; порт 1G — 650 000 px (8 bit, 60 Гц). Кабинеты — без выключенных.";
   c.font = F(6.5 * k);
   c.fillStyle = "#777777";
   const words = note.split(" ");
@@ -27776,73 +27771,61 @@ function sumPptxShapes(D) {
   };
   table(S.t1);
   table(S.t2);
-  const paras = "<a:p>" + run("Оборудование и электричество (примерно)", 9.5 * k, true, "111111") + "</a:p>" + S.info.map(([a, b]) => "<a:p>" + run(a + ": ", fs, false, "555555") + run(b, fs, true) + "</a:p>").join("");
+  const paras = "<a:p>" + run("Итого (примерно)", 9.5 * k, true, "111111") + "</a:p>" + S.info.map(([a, b]) => "<a:p>" + run(a + ": ", fs, false, "555555") + run(b, fs, true) + "</a:p>").join("");
   const hInfo = (S.info.length + 1) * 13 * k * E;
   shapes.push(tbox(B.x, y, W, hInfo, paras));
   y += hInfo + 6 * k * E;
-  const note = "Расчёт примерный. Вес и мощность кабинетов — по паспортам производителей; * — паспорта нет, типовые значения (" + SUM_DEF.kg + " кг, " + SUM_DEF.wmax + " / " + SUM_DEF.wavg + " Вт на м²), уточните. Контроллеры — по 650 000 px на порт 1G (8 bit, 60 Гц), без резерва. Выходы 4K — 3840×2160 с заполнением 70 %; серверы — без резерва, по числу выходов. Электричество — без контроллеров и медиасервера.";
+  const note = "Расчёт примерный, только для себя. Выход 4K — 3840×2160. Контроллер NovaStar MCTRL4K — 16 портов, 8,8 млн px; порт 1G — 650 000 px (8 bit, 60 Гц). Кабинеты — без выключенных.";
   shapes.push(tbox(B.x, y, W, Math.max(30 * E, B.y + B.h - y), "<a:p>" + run(note, 6.5 * k, false, "777777") + "</a:p>"));
   return shapes;
 }
 // ---- CSV (Excel: «;», UTF-8 с BOM)
 function sumCsv(D) {
   const S = sumTables(D), q = (v) => {
-    const s = String(v == null ? "" : v);
-    return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    const s2 = String(v == null ? "" : v);
+    return /[";\n]/.test(s2) ? '"' + s2.replace(/"/g, '""') + '"' : s2;
   };
-  const L = [];
-  const put = (a) => L.push(a.map(q).join(";"));
-  put(["Экран", "Кабинет", "Кабинетов, шт", "Разрешение", "Пикселей", "Площадь, м2", "Вес, кг", "Мощность макс, Вт", "Мощность средняя, Вт", "Порты 1G", "Выходов 4K"]);
-  for (const r of D.scr) put([r.name, r.cab, r.n, r.res, r.px, r.area.toFixed(3).replace(".", ","), Math.round(r.kg), Math.round(r.wmax), Math.round(r.wavg), r.ports, r.out4k]);
-  put(["Итого", "", D.T.n, "", D.T.px, D.T.area.toFixed(3).replace(".", ","), Math.round(D.T.kg), Math.round(D.T.wmax), Math.round(D.T.wavg), D.T.ports, D.T.out4k]);
+  const L = [], put = (a) => L.push(a.map(q).join(";"));
+  put(["Экран", "Кабинет", "Кабинетов, шт", "Разрешение", "Выходов 4K", "Портов 1G"]);
+  for (const r of D.scr) put([r.name, r.cab, r.n, r.res, r.out4k, r.ports]);
+  put(["Итого", "", D.T.n, "", D.T.out4k, D.T.ports]);
   L.push("");
-  put(["Тип кабинета", "Шт", "Пикс. кабинета", "Размер, мм", "Пикселей", "Площадь, м2", "Вес кабинета, кг", "Макс кабинета, Вт", "Средняя кабинета, Вт", "Вес всего, кг", "Макс всего, Вт", "Типовые значения", "Источник"]);
-  for (const t of D.types) put([t.name, t.n, t.cw + "x" + t.ch, t.mw + "x" + t.mh, t.px, t.area.toFixed(3).replace(".", ","), String(t.kg).replace(".", ","), t.wmax, t.wavg, Math.round(t.kgT), Math.round(t.wmaxT), t.typ ? "да" : "нет", t.own ? "проект" : t.src]);
+  put(["Тип кабинета", "Шт", "Пиксели кабинета", "Размер, мм"]);
+  for (const t of D.types) put([t.name, t.n, t.cw + "x" + t.ch, t.mw + "x" + t.mh]);
   L.push("");
   for (const [a, b] of S.info) put([a, b]);
-  return "﻿" + L.join("\r\n") + "\r\n";
+  return "\ufeff" + L.join("\r\n") + "\r\n";
 }
-// ---- раздел «Сводка» в «Формировании ТЗ»
+// ---- раздел «Техническая информация» (3.1.7): только для себя, в ТЗ не входит; можно сохранить PDF / CSV
 function sumSync() {
-  if (!$("sumOn")) return;
-  const s = sumCfg();
-  $("sumOn").checked = s.on === true;
-  if (!$("sumCtrl").options.length) $("sumCtrl").innerHTML = SUM_CTRL_GROUPS.map((g, gi) => '<optgroup label="' + g + '">' + SUM_CTRL.filter((q) => q[3] === gi).map((q) => '<option value="' + q[0] + '">NovaStar ' + q[0] + " — " + sumPortW(q[1]) + ", " + sumN(q[2] / 1e6, 1) + " млн px" + (q[0] === SUM_CTRL_DEF ? " (по умолч.)" : "") + "</option>").join("") + "</optgroup>").join("");
-  setVal($("sumCtrl"), s.ctrl);
-  const D = sumData(), box = $("sumTypes");
-  const html = D.types.length ? D.types.map((t, i) => '<div class="row sumt"><span class="lbl" title="'.concat(xmlEsc(t.name + (t.src ? " — паспорт: " + t.src : "") + (t.typ ? " (часть значений типовые)" : "")), '">').concat('<span class="sumtn">', xmlEsc(t.name + (t.typ ? " *" : "")), '</span><span class="sumtc">\xB7 ').concat(t.n, ' шт</span></span><div class="ctl"><input type="number" min="0" step="0.1" class="w-sm" data-i="').concat(i, '" data-k="kg" value="').concat(t.kg, '" title="Вес кабинета, кг"><span class="unit">кг</span><input type="number" min="0" step="1" class="w-sm" data-i="').concat(i, '" data-k="wmax" value="').concat(t.wmax, '" title="Мощность кабинета максимальная, Вт"><span class="unit">/</span><input type="number" min="0" step="1" class="w-sm" data-i="').concat(i, '" data-k="wavg" value="').concat(t.wavg, '" title="Мощность кабинета средняя, Вт"><span class="unit">Вт</span></div></div>')).join("") : '<p class="hint">Кабинетов нет — в сводке будут только разрешения экранов.</p>';
-  if (box.dataset.h !== html && !box.contains(document.activeElement)) {
+  const box = $("sumBox");
+  if (!box) return;
+  const D = sumData(), S = sumTables(D);
+  const rows = S.info.map(([a, b]) => '<div class="row"><span class="lbl">' + xmlEsc(a) + '</span><b class="num">' + xmlEsc(b) + "</b></div>").join("");
+  const types = D.types.length ? '<div class="tgroup">КАБИНЕТЫ ПО ТИПАМ</div>' + D.types.map((t) => '<div class="row"><span class="lbl">' + xmlEsc(t.name) + '</span><b class="num">' + sumN(t.n) + " шт</b></div>").join("") : "";
+  const html = rows + types;
+  if (box.dataset.h !== html) {
     box.innerHTML = html;
     box.dataset.h = html;
-    box.querySelectorAll("input").forEach((inp) => inp.addEventListener("change", () => {
-      const t = sumData().types[+inp.dataset.i];
-      if (!t) return;
-      const v = parseFloat(String(inp.value).replace(",", "."));
-      const cur = sumCfg().types[t.key] || {};
-      if (v > 0) cur[inp.dataset.k] = v;
-      else delete cur[inp.dataset.k];
-      sumCfg().types[t.key] = cur;
-      sumSync();
-      tzChanged();
-    }));
   }
-  setTxt($("sumTot"), D.T.n ? "Всего: ".concat(sumN(D.T.n), " каб., ").concat(sumN(D.T.area, 2), " м², ").concat(sumN(D.T.kg), " кг, ").concat(sumKW(D.T.wmax), " кВт макс; портов ").concat(D.T.ports, ", контроллеров ").concat(D.T.ctrlN) : "");
 }
-if ($("sumOn")) {
-  $("sumOn").addEventListener("change", (e) => {
-    sumCfg().on = e.target.checked;
-    tzChanged();
-  });
-  $("sumCtrl").addEventListener("change", (e) => {
-    sumCfg().ctrl = e.target.value;
-    sumSync();
-    tzChanged();
-  });
-  $("sumReset").onclick = () => {
-    sumCfg().types = {};
-    sumSync();
-    tzChanged();
-  };
+async function sumSaveFile(kind) {
+  try {
+    const label = /^Vol/.test(ui.tzTpl || "") || !ui.tzTpl ? "Resolume" : ui.tzTpl, base = safeName(project.name, "Проект") + "_Техническая_информация" + verSfx();
+    if (kind === "csv") return await save(base + ".csv", new TextEncoder().encode(sumCsv(sumData())));
+    busy("Техническая информация…");
+    await tick();
+    const pdf = await buildPdf(label, [], null, { sumOnly: true });
+    busy("");
+    await save(base + ".pdf", new Uint8Array(await pdf.arrayBuffer()));
+  } catch (e) {
+    busy("");
+    status("Не удалось сохранить: " + (e && e.message || e), true);
+  }
+}
+if ($("sumSavePdf")) {
+  $("sumSavePdf").onclick = () => sumSaveFile("pdf");
+  $("sumSaveCsv").onclick = () => sumSaveFile("csv");
 }
 function copyCut() {
   const src = CC();

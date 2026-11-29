@@ -327,14 +327,9 @@
     </div></details>
 
     <details class="sec tsec" id="sumSec" open><summary>ТЕХНИЧЕСКАЯ ИНФОРМАЦИЯ</summary><div class="sec-body">
-      <label class="chk"><input type="checkbox" id="sumOn"> Отдельно в архиве: папка «Техническая информация» (PDF и CSV)</label>
-      <p class="hint">По каждому экрану: кабинет, количество (без выключенных), разрешение, площадь, вес, мощность, порты. Кабинеты по типам, итого, примерный подсчёт контроллеров и электричества.</p>
-      <div class="row"><label for="sumCtrl">Контроллер</label><div class="ctl"><select id="sumCtrl" class="grow"></select></div></div>
-      <div class="tgroup">ВЕС И МОЩНОСТЬ КАБИНЕТА (кг · Вт макс / ср.)</div>
-      <div id="sumTypes"></div>
-      <div class="btns"><button class="b" id="sumReset" title="Сбросить ручные правки: паспортные данные, где они есть, иначе типовые (30 кг, 720 / 240 Вт на м²)">Сбросить правки</button></div>
-      <p class="hint">Вес и мощность — из паспортов производителей, где они найдены (наведите на название — источник); где нет — типовые (30 кг, 720 / 240 Вт на м²), такие помечены «*». Любое значение можно поправить. Контроллеры — по 650 000 px на порт 1G (8 bit, 60 Гц).</p>
-      <p class="hint num" id="sumTot"></p>
+      <p class="hint">Только для себя — в ТЗ не входит. Примерно: выходы 4K, контроллеры NovaStar MCTRL4K, кабинеты по типам.</p>
+      <div id="sumBox"></div>
+      <div class="btns"><button class="b" id="sumSavePdf" title="Сохранить техническую информацию в PDF">Сохранить PDF</button><button class="b" id="sumSaveCsv" title="Таблица для Excel / Numbers">Сохранить CSV</button></div>
     </div></details>
 
     <details class="sec" open><summary>ЭКРАН И КАБИНЕТЫ</summary><div class="sec-body">
