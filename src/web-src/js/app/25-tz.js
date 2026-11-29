@@ -691,7 +691,7 @@ $("tTvTry").onclick = async () => {
     busy("Рендер маски…");
     await tick();
     const [W, H] = dims(st), r = await renderPNG(st), base = maskFileBase(st);
-    const v = await tvMakeOne(r.png, r.w || W, r.h || H, base, label, (k, N) => busy("Тестовое видео: кадр " + k + " из " + N + "…"), tvCabs(st));
+    const v = await tvMakeOne(r.png, r.w || W, r.h || H, base, label, (k, N) => busy("Тестовое видео: кадр " + k + " из " + N + "…"), tvCabs(st), { kind: "mask", st });
     busy("");
     await save(base + "_test." + v.ext, v.data);
   } catch (e) {
