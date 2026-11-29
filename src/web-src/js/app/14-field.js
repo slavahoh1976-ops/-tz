@@ -94,7 +94,7 @@ function loadFieldState(d, raw) {
   // 3.0.88: тестовые видео к ТЗ
   {
     const q = tz.tv && typeof tz.tv === "object" ? tz.tv : {};
-    project.tz.tv = { on: q.on === true, dur: [5, 10, 15, 20, 25, 30].indexOf(q.dur) >= 0 ? q.dur : 5, fps: [25, 50, 30, 60].indexOf(q.fps) >= 0 ? q.fps : 25, gen: typeof q.gen === "string" ? q.gen : "logocab" };
+    project.tz.tv = { on: q.on === true, dur: [5, 10, 15, 20, 25, 30].indexOf(q.dur) >= 0 ? q.dur : 5, fps: [25, 50, 30, 60].indexOf(q.fps) >= 0 ? q.fps : 25, gen: typeof q.gen === "string" ? q.gen : "pacman" };
   }
   // 2.0.114: порядок листов ТЗ и выбранный тип ТЗ — раньше при открытии сбрасывались
   if (Array.isArray(tz.order)) project.tz.order = tz.order.filter((k) => typeof k === "string" && /^[fmco]:/.test(k));

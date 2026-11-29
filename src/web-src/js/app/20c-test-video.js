@@ -384,7 +384,7 @@ function tvCfg() {
   // 3.0.98: частота роликов — из пары, выбранной в «Формировании ТЗ» (25 / 50 или 30 / 60)
   const hi = v.fps === 50 || v.fps === 60, set = tzFpsSet();
   v.fps = set === 30 ? hi ? 60 : 30 : hi ? 50 : 25;
-  if (!TV_GENS.some((q) => q[0] === v.gen)) v.gen = "logocab";
+  if (!TV_GENS.some((q) => q[0] === v.gen)) v.gen = "pacman"; // 3.1.6: по умолчанию — Pac-Man
   return v;
 }
 // кодек по типу ТЗ — как в требованиях шаблона

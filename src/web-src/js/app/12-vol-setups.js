@@ -258,7 +258,8 @@ async function exportTZ(label) {
     const files = [{ name: "".concat(folder).concat(project_, "_ТЗ_").concat(tag).concat(verSfx(), ".pptx"), data: pptBytes }, { name: "".concat(folder).concat(project_, "_ТЗ_").concat(tag).concat(verSfx(), ".pdf"), data: pdfBytes }, ...pngs.filter((p) => !p.noFile).map((p) => ({ name: p.file, data: p.png }))];
     // 3.0.80: сводка по экранам — таблица CSV (Excel)
     // 3.1.0: «Техническая информация» — отдельная папка: PDF (лист сводки, вектором) и CSV; в главное ТЗ не входит
-    if (!/^Vol/.test(label) && typeof sumCfg === "function" && sumCfg().on === true) {
+    // 3.1.7: «Техническая информация» в ТЗ не входит — сохраняется отдельно кнопкой в своём разделе
+    if (false) {
       busy("Техническая информация…");
       await tick();
       const tf = folder + "Техническая информация/";
