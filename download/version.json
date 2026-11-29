@@ -1,13 +1,13 @@
 {
- "version": "3.1.4",
- "notes": "Тестовые видео: маска не затемняется; новые генерации — «Ремонтник чинит кабинеты», «Танчики», «Змейки (несколько)»; «Кабинет выпал» — монтажник ставит кабинеты на место; Pac-Man с крупными точками и номерами. Программа легче на 2 МБ и работает без интернета (встроенный шрифт).",
+ "version": "3.1.5",
+ "notes": "Тестовые видео: главная надпись маски всегда поверх генерации; Pac-Man — точки не искажают надписи, номера кабинетов белые; монтажник в белой каске и чёрной форме со значком VIDEO LAND.",
  "mac": {
   "url": "https://slavahoh1976-ops.github.io/-tz/download/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "c5145372c7621895f17d5a30debad1244d44e0101c9cdc01a81e0a61c24ec644"
+  "sha256": "538100abff8209491ac56099531b48472196ac05fba845202f42bc3634bd563e"
  },
  "windows": {
   "url": "https://slavahoh1976-ops.github.io/-tz/download/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "dbf1d163cbb2902906acd13287fe49aa977360b49166e9d17b8519da8b2943d6"
+  "sha256": "844c85da773684fce3e38575ce3c1a7860a02b33823cea665e02fb1d20aeab53"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"

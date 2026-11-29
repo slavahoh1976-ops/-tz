@@ -1408,19 +1408,24 @@ function tvPacDraw(c, w, h, o, i, N) {
   c.shadowBlur = 0;
   // точки и энерджайзеры (мигают)
   const blink = Math.floor(sec * 4) % 2 === 0;
-  // 3.1.3: точки крупнее; номер кабинета виден на точке (маска внутри точки — «разницей»: светлые цифры становятся тёмными)
+  // 3.1.3: точки крупнее; номер кабинета виден на точке
   for (let v = 0; v < cabs.length; v++) {
     const d = A.dots[v];
     if (!d || d === 2 && !blink && A.phase === "play") continue;
     const q = cabs[v], r = Math.min(q.w, q.h) * (d === 2 ? 0.34 : 0.24);
+    // 3.1.5: «светлее из двух» — тёмный фон под точкой становится оранжевым, а всё светлое
+    // (номер кабинета, крупные надписи маски, линии) остаётся как есть и не искажается
     c.save();
     c.beginPath();
     c.arc(q.cx, q.cy, r, 0, Math.PI * 2);
-    c.fillStyle = "#ffb8ae";
+    c.globalCompositeOperation = "lighten";
+    c.fillStyle = "#e8782a";
     c.fill();
     if (o.bg) {
+      // светлые цифры номера внутри точки ярче (тёмный фон добавляет почти ничего, белое остаётся белым)
       c.clip();
-      c.globalCompositeOperation = "difference";
+      c.globalCompositeOperation = "lighter";
+      c.globalAlpha = 0.9;
       c.drawImage(o.bg, 0, 0, w, h);
     }
     c.restore();
@@ -1716,32 +1721,28 @@ function tvWorker(c, x, fy, H, face, pose, ph, logo) {
     aBack = -sw * 0.9;
     aFront = sw * 0.9;
   }
+  // 3.1.5: обе руки за туловищем — не закрывают логотип
   arm(aBack, 0.27 * H, false);
-  // туловище: рубашка + жилет со светоотражающей полосой
-  c.fillStyle = "#2a5db0";
-  c.beginPath();
-  c.moveTo(-0.15 * H, sh);
-  c.lineTo(0.15 * H, sh);
-  c.lineTo(0.14 * H, hip + 0.02 * H);
-  c.lineTo(-0.14 * H, hip + 0.02 * H);
-  c.closePath();
-  c.fill();
-  c.fillStyle = "#c6ff1a";
-  c.fillRect(-0.13 * H, sh + 0.03 * H, 0.26 * H, 0.24 * H);
-  c.fillStyle = "#eef2f5";
-  c.fillRect(-0.13 * H, sh + 0.2 * H, 0.26 * H, 0.04 * H);
-  // логотип VIDEO LAND на груди — всегда читается (не зеркалится, когда бежит влево)
-  if (logo) {
-    const ls = 0.13 * H;
-    c.save();
-    c.scale(face || 1, 1);
-    c.drawImage(logo, -ls / 2, sh + 0.045 * H, ls, ls);
-    c.restore();
-  }
   arm(aFront, 0.27 * H, wr);
   if (pose === "thumb") {
     c.fillStyle = "#f2c29b";
     c.fillRect(0.27 * H - lw * 0.2, sh + 0.04 * H - lw * 1.3, lw * 0.4, lw * 0.9);
+  }
+  // туловище — чёрное; на всю грудь значок VIDEO LAND (не зеркалится, когда бежит влево)
+  c.fillStyle = "#0b0b0d";
+  c.beginPath();
+  c.moveTo(-0.16 * H, sh);
+  c.lineTo(0.16 * H, sh);
+  c.lineTo(0.15 * H, hip + 0.03 * H);
+  c.lineTo(-0.15 * H, hip + 0.03 * H);
+  c.closePath();
+  c.fill();
+  if (logo) {
+    const ls = 0.27 * H;
+    c.save();
+    c.scale(face || 1, 1);
+    c.drawImage(logo, -ls / 2, sh + 0.015 * H, ls, ls);
+    c.restore();
   }
   // голова, каска
   const hy = -0.8 * H, hr = 0.11 * H;
@@ -1758,13 +1759,13 @@ function tvWorker(c, x, fy, H, face, pose, ph, logo) {
   c.beginPath();
   c.arc(hr * 0.35, hy + hr * 0.3, hr * 0.32, 0.2, Math.PI * 0.8);
   c.stroke();
-  c.fillStyle = "#ff8a00";
+  c.fillStyle = "#f4f6f8"; // 3.1.5: белая каска
   c.beginPath();
   c.arc(0, hy - hr * 0.25, hr * 1.12, Math.PI, 0);
   c.closePath();
   c.fill();
   c.fillRect(-hr * 1.1, hy - hr * 0.35, hr * 2.6, hr * 0.28);
-  c.fillStyle = "#ffd28a";
+  c.fillStyle = "#cfd5dd";
   c.fillRect(-hr * 0.12, hy - hr * 1.3, hr * 0.24, hr * 1.0);
   c.restore();
 }
@@ -2762,7 +2763,54 @@ async function tvDxtVideo(cd, w, h, fps, N, paint, prog) {
   return tvMuxer({ qt: true, fourcc: cd.four, w, h, fps, frames, name: cd.cn });
 }
 // ---- одно видео: фон (PNG маски), генерация, кодек ТЗ
-async function tvMakeOne(png, w, h, name, label, onFrame, cabs) {
+// 3.1.5: главная надпись маски — поверх генерации. Рисуем ту же картинку без надписи (у всех экранов),
+// отличия — это надпись; из них прозрачный слой, который кладётся поверх каждого кадра
+async function tvNoTitle(fn) {
+  const saved = project.screens.map((st) => [st.line1Enabled, st.line2Enabled, st.line3Enabled]);
+  project.screens.forEach((st) => {
+    st.line1Enabled = false;
+    st.line2Enabled = false;
+    st.line3Enabled = false;
+  });
+  try {
+    return await fn();
+  } finally {
+    project.screens.forEach((st, k) => {
+      [st.line1Enabled, st.line2Enabled, st.line3Enabled] = saved[k];
+    });
+  }
+}
+async function tvCapLayer(png, geo) {
+  try {
+    if (!png || !geo) return null;
+    const r2 = await tvNoTitle(() => geo.kind === "out" ? renderOutPNG(geo.m, geo.scr) : geo.kind === "field" ? renderFieldPNG(geo.f) : renderPNG(geo.st));
+    if (!r2 || !r2.png) return null;
+    const a = await tvBitmap(png), b = await tvBitmap(r2.png), W = a.width, H = a.height;
+    if (b.width !== W || b.height !== H) return null;
+    const cv = document.createElement("canvas");
+    cv.width = W;
+    cv.height = H;
+    const c = cv.getContext("2d", { willReadFrequently: true });
+    c.drawImage(b, 0, 0);
+    const B = c.getImageData(0, 0, W, H).data;
+    c.clearRect(0, 0, W, H);
+    c.drawImage(a, 0, 0);
+    const im = c.getImageData(0, 0, W, H), A = im.data;
+    let any = 0;
+    for (let p = 0; p < A.length; p += 4) {
+      const d = Math.max(Math.abs(A[p] - B[p]), Math.abs(A[p + 1] - B[p + 1]), Math.abs(A[p + 2] - B[p + 2]));
+      const al = d < 4 ? 0 : Math.min(255, d * 4);
+      A[p + 3] = al;
+      if (al) any = 1;
+    }
+    if (!any) return null;
+    c.putImageData(im, 0, 0);
+    return cv;
+  } catch (e) {
+    return null;
+  }
+}
+async function tvMakeOne(png, w, h, name, label, onFrame, cabs, geo) {
   const cfg = tvCfg(), cd = tvCodec(label);
   if (!cd) throw new Error("для этого типа ТЗ тестовые видео не делаются");
   const N = cfg.dur * cfg.fps, bg = png ? await tvBitmap(png) : null;
@@ -2775,7 +2823,11 @@ async function tvMakeOne(png, w, h, name, label, onFrame, cabs) {
     }
   }
   const o = { bg, gen: cfg.gen, fps: cfg.fps, name, codec: cd.name, logo, cabs: cabs || null };
-  const paint = (c, i) => tvPaint(c, w, h, i, N, o);
+  const cap = await tvCapLayer(png, geo);
+  const paint = (c, i) => {
+    tvPaint(c, w, h, i, N, o);
+    if (cap) c.drawImage(cap, 0, 0, w, h); // главная надпись — поверх генерации
+  };
   let last = 0;
   const prog = async (i) => {
     if (i - last >= 4 || i === N - 1) {
@@ -2796,7 +2848,7 @@ async function tvForTZ(pngs, folder, label) {
   for (let n = 0; n < list.length; n++) {
     const p = list[n], base = p.file.slice(folder.length).replace(/\.png$/i, "");
     try {
-      const r = await tvMakeOne(p.png, p.w, p.h, base, label, (k, N) => busy("Тестовое видео ".concat(n + 1, " из ").concat(list.length, " (").concat(p.w, "×").concat(p.h, "): кадр ").concat(k, " из ").concat(N, "…")), tvGeoCabs(p.geo));
+      const r = await tvMakeOne(p.png, p.w, p.h, base, label, (k, N) => busy("Тестовое видео ".concat(n + 1, " из ").concat(list.length, " (").concat(p.w, "×").concat(p.h, "): кадр ").concat(k, " из ").concat(N, "…")), tvGeoCabs(p.geo), p.geo);
       if (!r.data || !r.data.length) throw new Error("кодировщик вернул пустой файл");
       total += r.data.length;
       if (total > 3.6e9) throw new Error("тестовые видео выходят больше 3,6 ГБ — архив не соберётся; уменьшите длительность или кадры/с");
