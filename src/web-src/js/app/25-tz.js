@@ -637,6 +637,169 @@ $("tOverview").onchange = (e) => {
   tzChanged();
 };
 // ---- 3.0.88: тестовые видео
+// ---- 3.1.16: настройки выбранной генерации — скорость, количество, размер, направление, цвета.
+// Строки только те, что у этой генерации что-то меняют; у каждой генерации — свои значения (cfg.opts[gen])
+function tvOptsUi(v) {
+  const box = $("tTvOpts"), has = TV_OPTS[v.gen] || {}, O = tvOpt(v, v.gen);
+  const seg = (k, label, list, cur) => '<div class="row"><span class="lbl">' + label + '</span><div class="ctl"><div class="seg" data-k="' + k + '" role="group" aria-label="' + label + '">' + list.map((x, j) => '<button type="button" data-j="' + j + '" aria-pressed="' + (x[0] === cur) + '">' + escHtml(x[1]) + "</button>").join("") + "</div></div></div>";
+  let h = "";
+  if (has.spd) h += seg("spd", "Скорость", TV_SPD, O.spd).replace('<div class="row">', '<div class="row" title="Ролик закольцован: за него проходит целое число кругов. «Быстро» — вдвое больше кругов, «Медленно» — вдвое меньше; в коротком ролике медленнее одного круга не бывает — тогда «Медленно» как «Обычно». Для медленного движения выберите длительность побольше">');
+  if (has.cnt) h += seg("cnt", "Количество", TV_CNT, O.cnt);
+  if (has.size) h += seg("size", "Размер", TV_SIZE, O.size);
+  if (has.dir) h += seg("dir", "Направление", has.dir.map((t, j) => [j, t]), O.dir);
+  if (has.col) h += seg("col", "Цвета", TV_COL, O.col) + '<div class="row" ' + (O.col === "one" ? "" : "hidden") + '><label for="tTvColor">Цвет</label><div class="ctl"><input type="color" id="tTvColor" value="' + O.color + '"></div></div>';
+  const key = v.gen + "|" + h;
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.innerHTML = h;
+  const lists = { spd: TV_SPD, cnt: TV_CNT, size: TV_SIZE, col: TV_COL };
+  box.querySelectorAll(".seg").forEach((sg) => sg.querySelectorAll("button").forEach((b) => b.onclick = () => {
+    const cfg = tvCfg(), k = sg.dataset.k, j = +b.dataset.j, q = cfg.opts[cfg.gen] || (cfg.opts[cfg.gen] = {});
+    q[k] = k === "dir" ? j : lists[k][j][0];
+    tvSync();
+    tzChanged();
+  }));
+  const ci = $("tTvColor");
+  if (ci) ci.oninput = () => {
+    const cfg = tvCfg(), q = cfg.opts[cfg.gen] || (cfg.opts[cfg.gen] = {});
+    q.color = ci.value;
+    tvPrevKick();
+    tzChanged();
+  };
+}
+// маска-пример 7×4 кабинета без надписей — для окошка и для оценки веса видео
+function tvDemoSt() {
+  if (!tvPv.st) tvPv.st = { ...defaultScreen("example"), cabCols: 7, cabRows: 4, line1Enabled: false, line2Enabled: false, line3Enabled: false };
+  return tvPv.st;
+}
+// ---- 3.1.16: примерный вес тестовых видео — на каждую маску и общий.
+// MP4 (H.264): кодировщику задан поток (бит/с) — вес = поток × длительность.
+// DXV / HAP: вес зависит от рисунка — сжимаем 4 пробных кадра выбранной генерации с её настройками на маске-примере
+// и переносим «байт на пиксель» на размер и число кадров каждой маски
+const tvW = { key: "", bpp: 0, tm: 0 };
+function tvBpp(v, cd) {
+  const opt = tvOpt(v, v.gen), key = [cd.k, v.gen, v.geo, v.mask, v.text, v.dur, v.fps, JSON.stringify(opt)].join("|"), alpha = cd.k === "hapa" || cd.k === "dxva";
+  if (tvW.key === key) return tvW.bpp;
+  const st = tvDemoSt(), [W, H] = dims(st), N = Math.max(1, v.dur * v.fps), bg = document.createElement("canvas");
+  bg.width = W;
+  bg.height = H;
+  drawMask(bg.getContext("2d"), st, 1, guidesOf(st));
+  const o = { bg: v.mask === false || alpha ? null : bg, alpha, gen: v.gen, fps: v.fps, text: v.text, geoFree: v.geo === "free", opt, logo: tvPv.logo.i || null, cabs: tvCabs(st) };
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H;
+  const c = cv.getContext("2d", { willReadFrequently: true });
+  let bytes = 0;
+  for (const f of [0.13, 0.38, 0.63, 0.88]) {
+    tvPaint(c, W, H, Math.floor(f * N), N, o);
+    const px = c.getImageData(0, 0, W, H).data;
+    bytes += (cd.k === "dxv" ? tvDxvFrame(tvDxt1(px, W, H, 16)) : cd.k === "dxva" ? tvDxvFrame5(tvDxt5(px, W, H, 16, true)) : alpha ? tvHapFrame(tvDxt5(px, W, H, 4), true) : tvHapFrame(tvDxt1(px, W, H, 4))).length;
+  }
+  tvW.key = key;
+  tvW.bpp = bytes / 4 / (W * H);
+  return tvW.bpp;
+}
+const tvMB = (b) => b >= 1e9 ? (b / 1e9).toFixed(1).replace(".", ",") + " ГБ" : b >= 1e7 ? Math.round(b / 1e6) + " МБ" : (b / 1e6).toFixed(1).replace(".", ",") + " МБ";
+function tvSizeKick() {
+  clearTimeout(tvW.tm);
+  tvW.tm = setTimeout(tvSizeShow, 150);
+}
+function tvSizeShow() {
+  const el = $("tTvSize");
+  if (!el || el.offsetParent === null) return;
+  const v = tvCfg(), cd = tvCodecFor(ui.tzTpl || "", v);
+  if (!cd) return setHtml(el, "");
+  const items = tzItems().filter((it) => it.kind !== "cutsrc" && it.w > 0 && it.h > 0), N = v.dur * v.fps;
+  if (!items.length) return setHtml(el, "<span>В ТЗ нет масок — видео не будет.</span>");
+  let bpp = 0;
+  if (cd.k !== "h264") try {
+    bpp = tvBpp(v, cd);
+  } catch (e) {
+    bpp = 0.06;
+  }
+  const one = (w, h) => {
+    if (cd.k === "h264") {
+      const W = w + (w & 1), H = h + (h & 1), br = Math.min(80e6, Math.max(4e6, W * H * v.fps * 0.12));
+      return br * v.dur / 8 + 2e4;
+    }
+    return bpp * w * h * N + 4e4;
+  };
+  // MP4: кодировщик на простых картинках тратит меньше заданного потока — показываем диапазон (60–100 %)
+  const fmt = (b) => cd.k === "h264" ? tvMB(b * 0.6) + "–" + tvMB(b) : "≈ " + tvMB(b);
+  let tot = 0;
+  const rows = items.map((it) => {
+    const b = one(it.w, it.h);
+    tot += b;
+    return "<li>" + escHtml(it.name || "маска") + " · " + it.w + "×" + it.h + " — " + fmt(b) + "</li>";
+  });
+  const more = rows.length > 12 ? "<li>… и ещё " + (rows.length - 12) + "</li>" : "";
+  setHtml(el, "<b>Примерный вес видео: всего " + fmt(tot) + "</b> (" + items.length + " " + (items.length % 10 === 1 && items.length % 100 !== 11 ? "файл" : items.length % 10 >= 2 && items.length % 10 <= 4 && (items.length % 100 < 12 || items.length % 100 > 14) ? "файла" : "файлов") + ", " + cd.name + ", " + v.dur + " с, " + v.fps + " к/с)" + (tot > 3.6e9 ? '<br><span class="warn">Больше 3,6 ГБ — архив ТЗ не соберётся: уменьшите длительность или кадры/с.</span>' : "") + "<ul>" + rows.slice(0, 12).join("") + more + "</ul>");
+}
+// ---- 3.1.16: окошко-превью — выбранная генерация на маске-примере 7×4 кабинета, в движении
+const tvPv = { key: "", o: null, bg: null, W: 0, H: 0, k: 1, t0: 0, tm: 0, logo: {} };
+async function tvPrevLogo(gen) {
+  const k = gen === "logocabtz" ? "tz" : "i";
+  if (!tvPv.logo[k]) tvPv.logo[k] = await (k === "tz" ? tvAppLogoImg() : tvLogoImg("i"));
+  return tvPv.logo[k];
+}
+async function tvPrevKick() {
+  const cv = $("tTvPrev"), box = $("tTvPrevBox");
+  if (!cv || !box || box.offsetParent === null) return;
+  // пример — на эталонной маске 7×4 кабинета (видно хорошо на любом проекте), без надписей
+  const st = tvDemoSt();
+  const v = tvCfg(), [W, H] = dims(st), cw = Math.max(120, Math.min(900, box.clientWidth || 300)), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const cdp = tvCodec(ui.tzTpl || ""), alpha = !!v.alpha && !(cdp && cdp.k === "h264");
+  box.classList.toggle("alpha", alpha);
+  const opt = tvOpt(v, v.gen), key = [cw, dpr, v.gen, v.text, v.fps, v.dur, v.geo, v.mask, alpha, JSON.stringify(opt)].join("|");
+  if (key !== tvPv.key) {
+    tvPv.key = key;
+    // по ширине раздела; очень широкий экран — не ниже 56 px, высокий — не выше 260 px (поля по бокам)
+    const ch = Math.max(56, Math.min(260, Math.round(cw * H / W))), k = Math.min(cw / W, ch / H);
+    cv.width = Math.round(cw * dpr);
+    cv.height = Math.round(ch * dpr);
+    cv.style.height = ch + "px";
+    // фон — в полном размере маски-примера: генерации берут куски маски по её пикселям
+    const bg = document.createElement("canvas");
+    bg.width = W;
+    bg.height = H;
+    drawMask(bg.getContext("2d"), st, 1, guidesOf(st));
+    let logo = null;
+    if (/^logocab|^cabfall$|^fixer$/.test(v.gen)) try {
+      logo = await tvPrevLogo(v.gen);
+    } catch (e) {}
+    Object.assign(tvPv, { W, H, k: k * dpr, bg, o: { bg: v.mask === false || alpha ? null : bg, alpha, gen: v.gen, fps: v.fps, text: v.text, geoFree: v.geo === "free", opt, logo, cabs: tvCabs(st), name: "preview" }, t0: performance.now() });
+  }
+  if (!tvPv.tm) tvPrevTick();
+}
+function tvPrevTick() {
+  tvPv.tm = 0;
+  const cv = $("tTvPrev"), box = $("tTvPrevBox");
+  // рисуем, только пока окошко видно (страница ТЗ, тестовые видео включены)
+  if (!cv || !box || box.offsetParent === null || document.hidden || !tvPv.o) return;
+  const v = tvCfg(), N = Math.max(1, v.dur * v.fps), i = Math.floor((performance.now() - tvPv.t0) / 1000 * v.fps) % N;
+  const c = cv.getContext("2d"), dw = tvPv.W * tvPv.k, dh = tvPv.H * tvPv.k, ox = (cv.width - dw) / 2, oy = (cv.height - dh) / 2;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  if (tvPv.o.alpha) c.clearRect(0, 0, cv.width, cv.height); // прозрачный фон — под ним «шахматка» окошка
+  else {
+    c.fillStyle = "#000";
+    c.fillRect(0, 0, cv.width, cv.height);
+  }
+  c.setTransform(tvPv.k, 0, 0, tvPv.k, ox, oy);
+  c.save();
+  c.beginPath();
+  c.rect(0, 0, tvPv.W, tvPv.H);
+  c.clip();
+  try {
+    tvPaint(c, tvPv.W, tvPv.H, i, N, tvPv.o);
+  } catch (e) {}
+  c.restore();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  tvPv.tm = setTimeout(tvPrevTick, 66); // ~15 кадров в секунду — хватает, чтобы понять генерацию
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) tvPrevKick();
+});
+window.addEventListener("resize", () => tvPrevKick());
 function tvSync() {
   if (!$("tTv")) return;
   const v = tvCfg(), cd = tvCodec(ui.tzTpl || "");
@@ -645,6 +808,23 @@ function tvSync() {
   $("tTvBox").hidden = !cd || v.on !== true;
   if (!$("tTvGen").options.length) $("tTvGen").innerHTML = TV_GENS.map((q) => '<option value="' + q[0] + '">' + q[1] + "</option>").join("");
   setVal($("tTvGen"), v.gen);
+  // 3.1.16: бегущая строка — поле для текста; для широких экранов (и нарезок) — подсказка выбрать её
+  $("tTvTextRow").hidden = v.gen !== "ticker";
+  $("tTvGeoRow").hidden = TV_GEO.indexOf(v.gen) < 0;
+  // фон: с маской / без маски (чёрный) / альфа-канал (прозрачный; в MP4 нельзя)
+  const bgm = v.alpha && cd && cd.k !== "h264" ? "alpha" : v.mask === false || v.alpha ? "black" : "mask";
+  document.querySelectorAll("#tTvMask button").forEach((b) => {
+    b.setAttribute("aria-pressed", String(b.dataset.v === bgm));
+    if (b.dataset.v === "alpha") {
+      b.disabled = !!cd && cd.k === "h264";
+      b.title = b.disabled ? "В MP4 (H.264) прозрачности не бывает — для альфа-канала выберите ТЗ Resolume или D3" : "Только генерация на прозрачном фоне — в кодеке ТЗ: Resolume — DXV3 с альфой, D3 — HAP Alpha";
+    }
+  });
+  tvOptsUi(v);
+  document.querySelectorAll("#tTvGeo button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v.geo)));
+  if (document.activeElement !== $("tTvText")) setVal($("tTvText"), v.text);
+  const wide = project.screens.some((st) => st.kind === "led" && tvWide(...dims(st))) || (project.cuts || []).some((c) => tzCutOn(c));
+  $("tTvWide").hidden = !wide || v.gen === "ticker";
   document.querySelectorAll("#tTvDur button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.v === v.dur)));
   const fs = tzFpsSet();
   if ($("tFpsRow")) $("tFpsRow").hidden = !cd;
@@ -654,7 +834,10 @@ function tvSync() {
     b.textContent = b.dataset.v;
     b.setAttribute("aria-pressed", String(+b.dataset.v === v.fps));
   });
-  if (cd) setTxt($("tTvNote"), "Кодек — как в ТЗ: " + (cd.k === "h264" ? "H.264 в MP4 (кодировщик браузера; в Safari и старых браузерах может не работать)" : "QuickTime MOV, " + cd.name + (cd.k === "dxv" ? " (DXT1, normal quality — без альфы)" : " (DXT1 + Snappy)")) + ". Разрешение — как у каждой маски, " + v.dur * v.fps + " кадров. Размер на маску 3072×1728 — примерно " + (cd.k === "h264" ? Math.max(1, Math.round(v.dur * 0.4)) + "–" + Math.round(v.dur * 2 * v.fps / 25) : Math.round(v.dur * 3 * v.fps / 25) + "–" + Math.round(v.dur * 8 * v.fps / 25)) + " МБ (плазма и волна — больше)." + (v.dur >= 20 ? " Длинный ролик: движение спокойное, циклы повторяются без рывков." : ""));
+  setTimeout(tvPrevKick, 0);
+  tvSizeKick();
+  if (cd && v.alpha && cd.k !== "h264") setTxt($("tTvNote"), "Альфа-канал — только генерация на прозрачном фоне, в кодеке ТЗ: " + (cd.k === "dxv" ? "QuickTime MOV, Resolume DXV3 с альфой (DXT5)" : "QuickTime MOV, HAP Alpha (DXT5 + Snappy)") + ". Разрешение — как у каждой маски, " + v.dur * v.fps + " кадров.");
+  else if (cd) setTxt($("tTvNote"), "Кодек — как в ТЗ: " + (cd.k === "h264" ? "H.264 в MP4 (кодировщик браузера; в Safari и старых браузерах может не работать)" : "QuickTime MOV, " + cd.name + (cd.k === "dxv" ? " (DXT1, normal quality — без альфы)" : " (DXT1 + Snappy)")) + ". Разрешение — как у каждой маски, " + v.dur * v.fps + " кадров." + (v.dur >= 20 ? " Длинный ролик: движение спокойное, циклы повторяются без рывков." : ""));
 }
 $("tTv").onchange = (e) => {
   tvCfg().on = e.target.checked;
@@ -663,6 +846,38 @@ $("tTv").onchange = (e) => {
 };
 $("tTvGen").onchange = (e) => {
   tvCfg().gen = e.target.value;
+  tvSync();
+  tzChanged();
+};
+$("tTvText").oninput = (e) => {
+  tvCfg().text = e.target.value.slice(0, 300);
+  tvPrevKick();
+  tvSizeKick();
+  tzChanged();
+};
+$("tTvText").onchange = (e) => {
+  // пустое поле — вернуть фразу по умолчанию
+  if (!e.target.value.trim()) {
+    tvCfg().text = TV_TICKER_TEXT;
+    tvSync();
+    tzChanged();
+  }
+};
+document.querySelectorAll("#tTvMask button").forEach((b) => b.onclick = () => {
+  const cfg = tvCfg();
+  cfg.mask = b.dataset.v === "mask";
+  cfg.alpha = b.dataset.v === "alpha";
+  tvSync();
+  tzChanged();
+});
+document.querySelectorAll("#tTvGeo button").forEach((b) => b.onclick = () => {
+  tvCfg().geo = b.dataset.v === "free" ? "free" : "cab";
+  tvSync();
+  tzChanged();
+});
+$("tTvWideUse").onclick = () => {
+  tvCfg().gen = "ticker";
+  tvSync();
   tzChanged();
 };
 document.querySelectorAll("#tTvDur button").forEach((b) => b.onclick = () => {
@@ -681,24 +896,6 @@ document.querySelectorAll("#tTvFps button").forEach((b) => b.onclick = () => {
   tvSync();
   tzChanged();
 });
-$("tTvTry").onclick = async () => {
-  const label = ui.tzTpl || "", cd = tvCodec(label), st = S();
-  if (!cd || !st) return status("Тестовое видео — для ТЗ Resolume, D3 и MP4", true);
-  try {
-    try {
-      await SANS_READY;
-    } catch (e) {}
-    busy("Рендер маски…");
-    await tick();
-    const [W, H] = dims(st), r = await renderPNG(st), base = maskFileBase(st);
-    const v = await tvMakeOne(r.png, r.w || W, r.h || H, base, label, (k, N) => busy("Тестовое видео: кадр " + k + " из " + N + "…"), tvCabs(st), { kind: "mask", st });
-    busy("");
-    await save(base + "_test." + v.ext, v.data);
-  } catch (e) {
-    busy("");
-    status("Видео не сделано: " + (e && e.message || e), true);
-  }
-};
 $("tSvg").onchange = (e) => {
   project.tz.svgMasks = e.target.checked;
   scheduleAutosave();

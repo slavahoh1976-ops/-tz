@@ -93,10 +93,16 @@
       <label class="chk" id="tTvRow" title="Папка test-video в архиве ТЗ: на каждую маску — короткое видео в её разрешении и кодеке ТЗ, на фоне маски идёт движение. Удобно проверить мэппинг и медиасервер до прихода контента."><input type="checkbox" id="tTv"> Тестовые видео в архив (папка test-video)</label>
       <div id="tTvBox" hidden>
         <div class="row"><label for="tTvGen">Генерация</label><div class="ctl"><select id="tTvGen" class="grow"></select></div></div>
+        <div class="row" title="С маской — генерация поверх маски (кабинеты, номера, надпись). Без маски — только генерация на чёрном. Альфа — только генерация на прозрачном фоне, в кодеке ТЗ: Resolume — DXV3 с альфой, D3 — HAP Alpha; в MP4 прозрачности не бывает"><span class="lbl">Фон</span><div class="ctl"><div class="seg" id="tTvMask" role="group" aria-label="Фон генерации"><button type="button" data-v="mask">С маской</button><button type="button" data-v="black">Без маски</button><button type="button" data-v="alpha">Альфа</button></div></div></div>
+        <div class="row" id="tTvGeoRow" hidden title="По кабинетам — каждый кабинет светится одним цветом. Свободно — рисунок плавный, с точностью до пикселя"><span class="lbl">Рисунок</span><div class="ctl"><div class="seg" id="tTvGeo" role="group" aria-label="Рисунок генерации"><button data-v="cab">По кабинетам</button><button data-v="free">Свободно</button></div></div></div>
+        <div id="tTvOpts"></div>
+        <div class="row" id="tTvTextRow" hidden><label for="tTvText">Текст строки</label><div class="ctl"><input type="text" id="tTvText" class="grow" maxlength="300" spellcheck="false" autocomplete="off"></div></div>
+        <div class="tvprev" id="tTvPrevBox" title="Так примерно будет выглядеть генерация — пример на маске 7×4 кабинета"><canvas id="tTvPrev"></canvas></div>
+        <p class="hint" id="tTvWide" hidden>Есть широкие экраны — для них хорошо подойдёт «Бегущая строка». <button class="b" id="tTvWideUse" type="button">Выбрать</button></p>
         <div class="row"><span class="lbl">Длительность, с</span><div class="ctl"><div class="seg" id="tTvDur" role="group" aria-label="Длительность, секунд"><button data-v="5">5</button><button data-v="10">10</button><button data-v="15">15</button><button data-v="20">20</button><button data-v="25">25</button><button data-v="30">30</button></div></div></div>
         <div class="row"><span class="lbl">Кадров в секунду</span><div class="ctl"><div class="seg" id="tTvFps" role="group" aria-label="Кадров в секунду"><button data-v="25" data-k="lo">25</button><button data-v="50" data-k="hi">50</button></div></div></div>
-        <div class="btns"><button class="b" id="tTvTry" title="Сделать тестовое видео только для текущей маски и сохранить файл">Пример видео — текущая маска</button></div>
         <p class="hint" id="tTvNote"></p>
+        <div class="hint tvsize" id="tTvSize" title="Примерно: вес зависит от рисунка; для DXV и HAP — по пробным кадрам выбранной генерации с её настройками"></div>
       </div>
       <div class="btns"><button class="x" id="tSave">Сохранить ТЗ Resolume</button></div>
       <p class="hint" id="tNote">ZIP с папкой: PPTX по шаблону, такой же PDF и PNG каждой маски и поля и файл проекта.</p>
