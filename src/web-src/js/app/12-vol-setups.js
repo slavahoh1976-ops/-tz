@@ -200,7 +200,7 @@ async function exportVolSetup() {
     status("Ошибка: " + e.message, true);
   }
 }
-async function exportTZ(label, noCheck) {
+async function exportTZ(label, noCheck, auto) {
   if (!TPL[label]) {
     status("Шаблон для этого ТЗ ещё не добавлен", true);
     return;
@@ -222,7 +222,7 @@ async function exportTZ(label, noCheck) {
   }
   // 2.0.150: если ТЗ с таким именем в этом браузере уже выгружали — предложить поднять версию (v2, v3 …)
   const tzBase0 = "".concat(safeName(project.name, "Проект"), " ТЗ_").concat(tzTag(label)).concat(verSfx());
-  if (tzWasSaved(tzBase0)) {
+  if (!auto && tzWasSaved(tzBase0)) {
     const r = await askBump("Такая версия ТЗ уже сохранялась", "Файл «".concat(tzBase0, ".zip» в этом браузере уже выгружался. Если сохраняете в ту же папку, поднимите версию, чтобы не затереть предыдущую — или оставьте имя как есть."), nextVer(project.ver));
     if (r === null) return;
     if (r.ver != null) {
