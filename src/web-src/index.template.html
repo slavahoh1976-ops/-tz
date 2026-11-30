@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="ru">
 <head>
+<script>
+// 4.1: программа внутри другой страницы (iframe) — ошибки запуска сообщаем ей, чтобы было видно, что сломалось
+(function(){if(window.parent===window)return;var send=function(m){try{window.parent.postMessage({ledmask:"error",msg:String(m).slice(0,400)},"*")}catch(e){}};window.addEventListener("error",function(e){send((e.message||"ошибка")+" @ "+(e.filename||"").split("/").pop()+":"+(e.lineno||0))});window.addEventListener("unhandledrejection",function(e){send("promise: "+(e.reason&&e.reason.message||e.reason))});try{window.parent.postMessage({ledmask:"boot"},"*")}catch(e){}})();
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-title" content="LED Mask">
