@@ -1,0 +1,65 @@
+# Публикация готовых сборок (Windows .exe, Mac .zip, общий архив) в релизы GitHub.
+# Файлы приходят во временную ветку bin-drop (один коммит без истории): задача выкладывает их
+# в релиз, сверяет sha256 и удаляет ветку — сборки не копятся в истории репозитория.
+# В ветке: TAG (имя релиза), TITLE, NOTES, files/* и SHA256SUMS.
+name: Publish builds
+
+on:
+  push:
+    branches: [bin-drop]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: bin-drop
+          fetch-depth: 1
+
+      - name: Check files
+        run: |
+          set -e
+          cd files && sha256sum -c ../SHA256SUMS
+
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          tag="$(cat TAG)"
+          if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --title "$(cat TITLE)" --notes-file NOTES \
+              --target main --prerelease --latest=false
+          else
+            gh release edit "$tag" -R "$GITHUB_REPOSITORY" --title "$(cat TITLE)" --notes-file NOTES
+          fi
+          for f in files/*; do
+            gh release upload "$tag" "$f" -R "$GITHUB_REPOSITORY" --clobber
+          done
+          # в релизе остаётся только последняя версия: старые файлы (например, прошлый архив) удаляем
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[].name' | while read -r n; do
+            [ -f "files/$n" ] || gh release delete-asset "$tag" "$n" -R "$GITHUB_REPOSITORY" --yes
+          done
+
+      - name: Verify release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          tag="$(cat TAG)"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[] | "\(.digest | sub("^sha256:"; ""))  \(.name)"' > got.txt
+          cat got.txt
+          while read -r s n; do
+            grep -qx "$s  $n" got.txt || { echo "MISMATCH $n"; exit 1; }
+          done < SHA256SUMS
+          echo "ALL OK"
+
+      - name: Remove temporary branch
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/bin-drop"
