@@ -78,6 +78,67 @@ function tvDxt1(px, w, h, al) {
   }
   return out;
 }
+// ---- 3.1.16: DXT5 (BC3) — для HAP Alpha: на блок 4×4 — 8 байт прозрачности (два края + 3-битные индексы) и 8 байт цвета.
+// Цвет — тот же DXT1-кодировщик: он всегда пишет 4-цветный режим, как и требует DXT5
+function tvDxt5(px, w, h, al, premul) {
+  if (premul) {
+    // DXV хранит цвет, уже умноженный на прозрачность (премультипликация)
+    const q = new Uint8ClampedArray(px.length);
+    for (let k = 0; k < px.length; k += 4) {
+      const A = px[k + 3];
+      q[k] = px[k] * A / 255 + 0.5 | 0;
+      q[k + 1] = px[k + 1] * A / 255 + 0.5 | 0;
+      q[k + 2] = px[k + 2] * A / 255 + 0.5 | 0;
+      q[k + 3] = A;
+    }
+    px = q;
+  }
+  const col = tvDxt1(px, w, h, al), W = Math.ceil(w / al) * al, H = Math.ceil(h / al) * al, bw = W >> 2, bh = H >> 2;
+  const out = new Uint8Array(bw * bh * 16), a = new Int32Array(16), pal = new Int32Array(8);
+  let o = 0, ci = 0;
+  for (let by = 0; by < bh; by++) {
+    for (let bx = 0; bx < bw; bx++) {
+      let amin = 255, amax = 0;
+      for (let i = 0; i < 16; i++) {
+        const x = (bx << 2) + (i & 3), y = (by << 2) + (i >> 2), A = x < w && y < h ? px[((y * w + x) << 2) + 3] : 0;
+        a[i] = A;
+        if (A < amin) amin = A;
+        if (A > amax) amax = A;
+      }
+      out[o] = amax;
+      out[o + 1] = amin;
+      if (amax !== amin) {
+        // 8 уровней: 0 — край a0, 1 — край a1, 2…7 — между ними
+        pal[0] = amax;
+        pal[1] = amin;
+        for (let k = 1; k <= 6; k++) pal[k + 1] = ((7 - k) * amax + k * amin) / 7 | 0;
+        let lo = 0, hi = 0;
+        for (let i = 0; i < 16; i++) {
+          let best = 0, bd = 1e9;
+          for (let k = 0; k < 8; k++) {
+            const d = Math.abs(a[i] - pal[k]);
+            if (d < bd) {
+              bd = d;
+              best = k;
+            }
+          }
+          if (i < 8) lo |= best << i * 3;
+          else hi |= best << (i - 8) * 3;
+        }
+        out[o + 2] = lo & 255;
+        out[o + 3] = lo >>> 8 & 255;
+        out[o + 4] = lo >>> 16 & 255;
+        out[o + 5] = hi & 255;
+        out[o + 6] = hi >>> 8 & 255;
+        out[o + 7] = hi >>> 16 & 255;
+      }
+      out.set(col.subarray(ci, ci + 8), o + 8);
+      ci += 8;
+      o += 16;
+    }
+  }
+  return out;
+}
 // ---- растущий буфер байт
 function TvBuf(n) {
   this.a = new Uint8Array(n || 1 << 16);
@@ -188,6 +249,93 @@ function tvDxvFrame(tex) {
   o.a[11] = sz >>> 24 & 255;
   return o.out();
 }
+// ---- 3.1.16: Resolume DXV с альфой — кадр «DXT5» (тег, 12-байтный заголовок) и сжатие по схеме декодера:
+// на блок 16 байт = 4 слова: первая пара (прозрачность) и вторая (цвет). Для каждой пары — 2-битная команда:
+// 0 — повторить предыдущий блок N раз; первая пара: 1 — как у прошлого блока, 3 — два слова как есть (2 — не используем, см. ниже);
+// вторая пара: 1 — как у прошлого блока, 2 — назад на (байт+2)·4, 3 — назад на (n+0x102)·4, 0 — два слова как есть
+function tvDxvFrame5(tex) {
+  const n = tex.length >> 2, wd = new Uint32Array(tex.buffer, tex.byteOffset, n), o = new TvBuf(tex.length + (tex.length >> 3) + 64);
+  o.le32(0x44585435); // «DXT5»
+  o.u8(4);
+  o.u8(0);
+  o.u8(0); // 0 — сжато
+  o.u8(0);
+  o.le32(0); // размер — в конце
+  let state = 16, vpos = 0;
+  const op = (c) => {
+    if (state === 16) {
+      vpos = o.n;
+      o.le32(0);
+      state = 0;
+    }
+    const v = (o.a[vpos] | o.a[vpos + 1] << 8 | o.a[vpos + 2] << 16 | o.a[vpos + 3] << 24) | c << state * 2;
+    o.a[vpos] = v & 255;
+    o.a[vpos + 1] = v >>> 8 & 255;
+    o.a[vpos + 2] = v >>> 16 & 255;
+    o.a[vpos + 3] = v >>> 24 & 255;
+    state++;
+  };
+  const key = (p) => (Math.imul(wd[p], 0x9E3779B1) ^ wd[p + 1]) >>> 0;
+  const am = new Map(), cm = new Map(), same = (p, q) => wd[p] === wd[q] && wd[p + 1] === wd[q + 1];
+  for (let k = 0; k < 4; k++) o.le32(wd[k]); // первый блок — как есть
+  am.set(key(0), 0);
+  cm.set(key(2), 2);
+  let pos = 4;
+  const blk = (p) => wd[p] === wd[p - 4] && wd[p + 1] === wd[p - 3] && wd[p + 2] === wd[p - 2] && wd[p + 3] === wd[p - 1];
+  while (pos + 4 <= n) {
+    // целые блоки подряд, как предыдущий (пустые прозрачные места), — одной командой 0 «повторить N блоков», N ≤ 255
+    let r = 0;
+    while (r < 255 && pos + 4 * (r + 1) <= n && blk(pos + 4 * r)) r++;
+    if (r) {
+      op(0);
+      o.u8(r - 1);
+      for (let k = 0; k < r; k++) {
+        am.set(key(pos), pos);
+        cm.set(key(pos + 2), pos + 2);
+        pos += 4;
+      }
+      continue;
+    }
+    // прозрачность (первая пара)
+    const ka = key(pos);
+    if (same(pos, pos - 4)) {
+      op(1);
+      o.u8(0); // run = 0
+    } else {
+      // команду 2 (ссылка назад) для прозрачности не используем: декодеры разных версий понимают её по-разному
+      // (8 + n или 8 + 4·n) — «как у прошлого блока» и «как есть» читаются одинаково везде
+      op(3);
+      o.le32(wd[pos]);
+      o.le32(wd[pos + 1]);
+    }
+    am.set(ka, pos);
+    pos += 2;
+    // цвет (вторая пара)
+    const kc = key(pos), qc = cm.get(kc), d = qc !== void 0 && same(pos, qc) ? pos - qc : 0;
+    if (same(pos, pos - 4)) op(1);
+    else if (d >= 8 && d <= 1028) {
+      op(2);
+      o.u8(d / 4 - 2);
+    } else if (d >= 1032 && d / 4 - 0x102 <= 0xFFFF) {
+      op(3);
+      o.le16(d / 4 - 0x102);
+    } else {
+      op(0);
+      op(0);
+      o.le32(wd[pos]);
+      op(0);
+      o.le32(wd[pos + 1]);
+    }
+    cm.set(kc, pos);
+    pos += 2;
+  }
+  const sz = o.n - 12;
+  o.a[8] = sz & 255;
+  o.a[9] = sz >>> 8 & 255;
+  o.a[10] = sz >>> 16 & 255;
+  o.a[11] = sz >>> 24 & 255;
+  return o.out();
+}
 // ---- Snappy (сырой формат): литералы и копии с 2-байтным смещением
 function tvSnappy(src) {
   const n = src.length, o = new TvBuf(n + (n / 6 | 0) + 32);
@@ -245,10 +393,10 @@ function tvSnappy(src) {
   return o.out();
 }
 // ---- HAP (DXT1, второй этап — Snappy, если меньше; иначе без сжатия)
-function tvHapFrame(tex) {
+function tvHapFrame(tex, alpha) {
   // 3.0.89: плавные градиенты Snappy почти не сжимает — пробуем на куске, и если не выходит, кадр без сжатия (быстрее)
   const smp = tex.length > 262144 ? tvSnappy(tex.subarray(0, 262144)).length / 262144 : 0;
-  const sn = smp > 0.85 ? tex : tvSnappy(tex), useSn = sn !== tex && sn.length < tex.length, body = useSn ? sn : tex, type = useSn ? 0xBB : 0xAB;
+  const sn = smp > 0.85 ? tex : tvSnappy(tex), useSn = sn !== tex && sn.length < tex.length, body = useSn ? sn : tex, type = alpha ? useSn ? 0xBE : 0xAE : useSn ? 0xBB : 0xAB; // 3.1.16: 0x?E — RGBA DXT5 (HAP Alpha)
   const big = body.length > 0xFFFFFF, h = new Uint8Array(big ? 8 : 4);
   if (big) {
     h[3] = type;
@@ -326,7 +474,7 @@ function tvMuxer(opt) {
   const cname = (opt.name || "").slice(0, 31), cn = new Uint8Array(32);
   cn[0] = cname.length;
   cn.set(tvStr(cname), 1);
-  const entry = tvBox(opt.fourcc, [tvBE([4, 0], [2, 0], [2, 1], [2, 0], [2, 0], [4, 0], [4, 0], [4, qt ? 0x200 : 0], [2, w], [2, h], [4, 0x480000], [4, 0x480000], [4, 0], [2, 1]), cn, tvBE([2, 24], [2, 0xFFFF])].concat(opt.avcC ? [tvBox("avcC", [opt.avcC])] : []));
+  const entry = tvBox(opt.fourcc, [tvBE([4, 0], [2, 0], [2, 1], [2, 0], [2, 0], [4, 0], [4, 0], [4, qt ? 0x200 : 0], [2, w], [2, h], [4, 0x480000], [4, 0x480000], [4, 0], [2, 1]), cn, tvBE([2, opt.depth || 24], [2, 0xFFFF])].concat(opt.avcC ? [tvBox("avcC", [opt.avcC])] : []));
   const stsd = tvBox("stsd", [tvBE([4, 0], [4, 1]), entry]);
   const stts = tvBox("stts", [tvBE([4, 0], [4, 1], [4, N], [4, DL])]);
   const stsc = tvBox("stsc", [tvBE([4, 0], [4, 1], [4, 1], [4, 1], [4, 1])]);
@@ -364,7 +512,7 @@ function tvMuxer(opt) {
 }
 // ---- настройки (project.tz.tv): вкл, длительность, кадров/с, генерация, подпись с таймкодом
 const TV_DURS = [5, 10, 15, 20, 25, 30];
-const TV_GENS = [["logocab", "Значок VIDEO LAND в кабинетах"], ["logocabtz", "Значок «СРОЧНОЕ ТЗ» в кабинетах"], ["cabchase", "Кабинеты: обход змейкой"], ["cabmosaic", "Кабинеты: мозаика"], ["cabwave", "Кабинеты: волна"], ["cabfall", "Кабинет выпал"], ["tetris", "Тетрис из кабинетов"], ["domino", "Домино"], ["glitch", "Глюк карты"], ["snake", "Змейка как в Nokia"], ["snakes", "Змейки (несколько)"], ["pacman", "Pac-Man"], ["fixer", "Ремонтник чинит кабинеты"], ["tanks", "Танчики"], ["comets", "Кометы (цвета логотипа)"], ["orbs", "Светящиеся шары"], ["rings", "Кольца из центра"], ["radar", "Радар"], ["stripes", "Диагональные полосы"], ["wave", "Цветная волна"], ["sweep", "Бегущие полосы"]];
+const TV_GENS = [["logocab", "Значок VIDEO LAND в кабинетах"], ["logocabtz", "Значок «СРОЧНОЕ ТЗ» в кабинетах"], ["cabchase", "Кабинеты: обход змейкой"], ["cabmosaic", "Кабинеты: мозаика"], ["cabwave", "Кабинеты: волна"], ["cabfall", "Кабинет выпал"], ["tetris", "Тетрис из кабинетов"], ["domino", "Домино"], ["glitch", "Глюк карты"], ["snake", "Змейка как в Nokia"], ["snakes", "Змейки (несколько)"], ["pacman", "Pac-Man"], ["ticker", "Бегущая строка"], ["fixer", "Ремонтник чинит кабинеты"], ["tanks", "Танчики"], ["comets", "Кометы (цвета логотипа)"], ["orbs", "Светящиеся шары"], ["rings", "Кольца из центра"], ["radar", "Радар"], ["stripes", "Диагональные полосы"], ["wave", "Цветная волна"], ["sweep", "Бегущие полосы"]];
 // пара частот кадров ТЗ: 25 → «25 или 50 FPS», 30 → «30 или 60 FPS»
 function tzFpsSet() {
   const t = project.tz || (project.tz = {});
@@ -385,9 +533,134 @@ function tvCfg() {
   const hi = v.fps === 50 || v.fps === 60, set = tzFpsSet();
   v.fps = set === 30 ? hi ? 60 : 30 : hi ? 50 : 25;
   if (!TV_GENS.some((q) => q[0] === v.gen)) v.gen = "pacman"; // 3.1.6: по умолчанию — Pac-Man
+  if (typeof v.text !== "string") v.text = TV_TICKER_TEXT; // 3.1.16: текст бегущей строки
+  if (v.geo !== "cab") v.geo = "free"; // 3.1.16: геометрические генерации — свободно (по умолчанию) или по кабинетам
+  if (!v.opts || typeof v.opts !== "object") v.opts = {}; // 3.1.16: настройки каждой генерации
+  v.alpha = v.alpha === true; // 3.1.16: прозрачный фон (HAP Alpha)
+  if (v.mask !== false) v.mask = true; // 3.1.16: генерация поверх маски или без неё (на чёрном)
   return v;
 }
+// 3.1.16: игровая надпись по центру (x, y) шириной tw и высотой th не должна лечь на главную надпись маски
+// (разрешение, название) — она всегда поверх. Если ложится — переносим над ней или под неё, где больше места.
+function tvClearY(o, x, y, tw, th, H) {
+  const b = o && o.capBox, pad = th * 0.35;
+  if (!b) return y;
+  if (x + tw / 2 < b.x - pad || x - tw / 2 > b.x + b.w + pad || y + th / 2 < b.y - pad || y - th / 2 > b.y + b.h + pad) return y;
+  const up = b.y - pad - th / 2, dn = b.y + b.h + pad + th / 2, okUp = up - th / 2 >= 0, okDn = dn + th / 2 <= H;
+  if (okUp && okDn) return Math.abs(up - y) <= Math.abs(dn - y) ? up : dn;
+  return okUp ? up : okDn ? dn : y;
+}
+// ---- 3.1.16: настройки генераций. У каждой генерации свои (cfg.opts[gen]); показываем только те, что у неё что-то меняют
+const TV_OPT_DEF = { spd: 1, cnt: 1, size: 1, dir: 0, col: "def", color: "#2BD3C0" };
+const TV_SPD = [[0.5, "Медленно"], [1, "Обычно"], [2, "Быстро"]];
+const TV_CNT = [[0.5, "Мало"], [1, "Средне"], [2, "Много"]];
+const TV_SIZE = [[0.6, "Мелко"], [1, "Средне"], [1.6, "Крупно"]];
+const TV_COL = [["def", "Обычные"], ["rainbow", "Радуга"], ["one", "Свой"]];
+const TV_OPTS = {
+  comets: { spd: 1, cnt: 1, size: 1, col: 1, dir: ["↖", "↗", "↘", "↙"] },
+  orbs: { spd: 1, cnt: 1, size: 1, col: 1 },
+  rings: { spd: 1, size: 1, col: 1, dir: ["Из центра", "В центр", "Из угла"] },
+  radar: { spd: 1, size: 1, col: 1, dir: ["По часовой", "Против часовой"] },
+  stripes: { spd: 1, size: 1, col: 1, dir: ["╱", "╲"] },
+  wave: { spd: 1, dir: ["↘", "→", "↓"] },
+  sweep: { spd: 1, size: 1, col: 1, dir: ["Обе", "Вертикальная", "Горизонтальная"] },
+  ticker: { spd: 1, size: 1, col: 1, dir: ["← Влево", "Вправо →"] },
+  snakes: { spd: 1, cnt: 1 },
+  tanks: { spd: 1, cnt: 1 },
+  pacman: { spd: 1 },
+  snake: { spd: 1 },
+  cabchase: { spd: 1 },
+  cabmosaic: { spd: 1 },
+  cabwave: { spd: 1 },
+  cabfall: { spd: 1 },
+  fixer: { spd: 1 },
+  tetris: { spd: 1 },
+  domino: { spd: 1 }
+};
+// настройки выбранной генерации (с подстановкой значений по умолчанию)
+function tvOpt(cfg, gen) {
+  const q = cfg && cfg.opts && cfg.opts[gen] || {}, d = TV_OPT_DEF, has = TV_OPTS[gen] || {}, pick = (v, L, def) => L.some((x) => x[0] === v) ? v : def;
+  return {
+    spd: has.spd ? pick(q.spd, TV_SPD, d.spd) : 1,
+    cnt: has.cnt ? pick(q.cnt, TV_CNT, d.cnt) : 1,
+    size: has.size ? pick(q.size, TV_SIZE, d.size) : 1,
+    dir: has.dir && q.dir >= 0 && q.dir < has.dir.length ? q.dir | 0 : 0,
+    col: has.col ? pick(q.col, TV_COL, d.col) : "def",
+    color: typeof q.color === "string" && /^#[0-9a-f]{6}$/i.test(q.color) ? q.color : d.color
+  };
+}
+const tvO = (o) => o && o.opt || TV_OPT_DEF;
+// частота для симуляций игр: быстрее — меньше кадров на ход
+const tvSimFps = (o) => (o.fps || 25) / tvO(o).spd;
+// 3.1.16: «Свой цвет» / «Радуга» — перекрашивает слой абстрактной генерации, сохраняя её форму и прозрачность
+function tvRecolor(g2, w, h, i, N, o) {
+  const O = tvO(o);
+  if (O.col === "def") return;
+  g2.save();
+  g2.globalCompositeOperation = "source-in";
+  g2.globalAlpha = 1;
+  if (O.col === "one") g2.fillStyle = O.color;
+  else {
+    const gr = g2.createLinearGradient(0, 0, w, h), sh = tvFr(i / N * tvK(o, N, 8));
+    for (let k = 0; k <= 12; k++) gr.addColorStop(k / 12, "hsl(" + Math.round((k / 12 + sh) * 360) % 360 + ",100%,55%)");
+    g2.fillStyle = gr;
+  }
+  g2.fillRect(0, 0, w, h);
+  g2.restore();
+}
+// 3.1.16: бегущая строка — текст по умолчанию (классическая фраза для проверки шрифтов)
+const TV_TICKER_TEXT = "Съешь же ещё этих мягких французских булок, да выпей чаю";
+// широкий экран (в 3 раза шире высоты и больше) — для него в первую очередь предлагаем бегущую строку
+const tvWide = (w, h) => w >= h * 3;
+// крупный текст едет справа налево по всей длине экрана; повторяется через « • », закольцован без скачка
+function tvTicker(c, w, h, i, N, o) {
+  const txt = String(o.text == null ? TV_TICKER_TEXT : o.text).replace(/\s+/g, " ").trim() || TV_TICKER_TEXT;
+  const O = tvO(o), fs = Math.max(8, Math.min(h * 0.92, h * 0.56 * O.size, w * 0.3 * O.size));
+  c.save();
+  c.font = "bold " + fs + "px " + FONT;
+  const key = txt + "|" + fs;
+  if (!o.tk || o.tk.key !== key) {
+    const tw = c.measureText(txt).width, gap = Math.max(fs * 1.6, c.measureText("  •  ").width), unit = tw + gap;
+    // за весь ролик строка сдвигается на целое число повторов — конец ролика стыкуется с началом
+    const want = w / (6 * (o.fps || 25)) * N, m = tvSpdK(o, Math.max(1, Math.round(want / unit)));
+    o.tk = { key, tw, gap, unit, m };
+  }
+  const T = o.tk, off0 = (i / N) * T.m * T.unit, off = O.dir === 1 ? -off0 : off0, y = h / 2;
+  let fill = "#fff";
+  if (O.col === "one") fill = O.color;
+  else if (O.col === "rainbow") {
+    const gr = c.createLinearGradient(0, 0, w, 0), sh = tvFr(i / N * tvK(o, N, 8));
+    for (let k = 0; k <= 12; k++) gr.addColorStop(k / 12, "hsl(" + Math.round((k / 12 + sh) * 360) % 360 + ",100%,60%)");
+    fill = gr;
+  }
+  c.textAlign = "left";
+  c.textBaseline = "middle";
+  c.lineJoin = "round";
+  c.lineWidth = Math.max(1, fs * 0.07);
+  c.strokeStyle = "rgba(0,0,0,0.85)";
+  for (let x = -(((off % T.unit) + T.unit) % T.unit + T.unit); x < w + T.unit; x += T.unit) {
+    if (x + T.tw < 0 || x > w) continue;
+    c.strokeText(txt, x, y);
+    c.fillStyle = fill;
+    c.fillText(txt, x, y);
+    // точка-разделитель между повторами — цвета логотипа
+    c.fillStyle = "#2BD3C0";
+    c.beginPath();
+    c.arc(x + T.tw + T.gap / 2, y, fs * 0.11, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}
 // кодек по типу ТЗ — как в требованиях шаблона
+// 3.1.16: альфа-канал (прозрачный фон) — HAP Alpha в MOV; его играют и Resolume, и D3. H.264 (MP4) прозрачность не умеет
+const tvAlpha = (cfg) => !!(cfg && cfg.alpha);
+function tvCodecFor(label, cfg) {
+  const cd = tvCodec(label);
+  // альфа — в кодеке своего ТЗ: Resolume — DXV3 с альфой (DXT5), D3 — HAP Alpha
+  if (cd && tvAlpha(cfg) && cd.k === "dxv") return { k: "dxva", ext: "mov", name: "DXV3 с альфой", four: "DXD3", cn: "Resolume DXV", depth: 32 };
+  if (cd && tvAlpha(cfg) && cd.k === "hap") return { k: "hapa", ext: "mov", name: "HAP Alpha", four: "Hap5", cn: "Hap Alpha", depth: 32 };
+  return cd;
+}
 function tvCodec(label) {
   if (label === "Resolume") return { k: "dxv", ext: "mov", name: "DXV3", four: "DXD3", cn: "Resolume DXV" };
   if (label === "D3") return { k: "hap", ext: "mov", name: "HAP", four: "Hap1", cn: "Hap" };
@@ -437,8 +710,8 @@ async function tvBitmap(png) {
 const TV_RGB = [["#ff2d6f", "#ffb3c8"], ["#14e07a", "#b6ffd8"], ["#2a6cff", "#a9d8ff"]];
 const tvEase = (x) => 0.5 - 0.5 * Math.cos(Math.PI * 2 * x); // 0→1→0 плавно за период
 // кометы под 45°, как полосы значка: летят вверх-влево, яркая голова, хвост вниз-вправо; один круг за ролик
-function tvComets(c, w, h, u, dens, alpha) {
-  const m = Math.min(w, h), nC = Math.max(6, Math.min(40, Math.round((w + h) / m * 4 * dens))), th = Math.max(2, m * 0.016), tl = m * 0.5 * 0.7071;
+function tvComets(c, w, h, u, dens, alpha, size) {
+  const sz = size || 1, m = Math.min(w, h), nC = Math.max(3, Math.min(80, Math.round((w + h) / m * 4 * dens))), th = Math.max(2, m * 0.016 * sz), tl = m * 0.5 * 0.7071 * sz;
   c.save();
   c.lineCap = "round";
   c.globalCompositeOperation = "lighter";
@@ -789,7 +1062,7 @@ function tvLit(c, o, q, a, boost) {
 const TV_DIM = 0; // 3.1.3: маску не приглушаем
 function tvCabPaint(c, w, h, u0, o, N, i) {
   const K = (sec) => tvK(o, N, sec), per = { cabchase: 0, cabframes: 4, cabmosaic: 8, cabwave: 6, cabfall: 10, fixer: 12, tetris: 14, domino: 7, smile: 6 }[o.gen];
-  const kk = per ? K(per) : 1, u = per ? tvFr(u0 * kk) : u0, cyc = per ? Math.floor(u0 * kk) : 0;
+  const kk = per ? K(per) : tvSpdK(o, 1), rep = per || kk > 1, u = rep ? tvFr(u0 * kk) : u0, cyc = rep ? Math.floor(u0 * kk) : 0;
   const g = o.gen, cabs = o.cabs, n = cabs.length, m = Math.min(w, h), TAU = Math.PI * 2, lwid = Math.max(2, m * 0.006);
   // 3.1.3: маску не затемняем — генерация светлее на фоне маски
   const dimAll = () => {
@@ -959,7 +1232,7 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
     tvPacDraw(c, w, h, o, i, N);
   } else if (g === "snake") {
     // змейка как в Nokia 3310 по сетке кабинетов: ищет путь к яблоку (обход в ширину), растёт; выключенные кабинеты — стены
-    const st2 = o.snk || (o.snk = tvSnakeSim(cabs, N, o.fps));
+    const st2 = o.snk || (o.snk = tvSnakeSim(cabs, N, tvSimFps(o)));
     const S2 = st2.states[Math.min(st2.states.length - 1, Math.floor(i / st2.every))];
     // 3.0.93: маска как есть (без затемнения); змейка — те же кабинеты маски, только заметно ярче
     const blinkOn = Math.floor(i / Math.max(1, Math.round(o.fps / 2))) % 2 === 0;
@@ -992,12 +1265,7 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
     c.font = "bold " + fs + "px " + fnt;
     c.textBaseline = "top";
     c.fillText(String(S2.score).padStart(4, "0"), fs * 0.5, fs * 0.4);
-    if (S2.over) {
-      c.textAlign = "center";
-      c.textBaseline = "middle";
-      c.font = "bold " + Math.round(fs * 1.6) + "px " + fnt;
-      c.fillText("GAME OVER", w / 2, h / 2);
-    }
+    // 3.1.16: надпись GAME OVER убрана — змейка просто начинает заново
     c.restore();
   } else if (g === "smile") {
     // смайлик из кабинетов маски: лицо горит маской, глаза и рот тёмные; подмигивает
@@ -1022,7 +1290,13 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
 }
 // 3.0.92: скорость движения — в секундах, не «один цикл за ролик»: на 30 с так же спокойно, как на 5 с;
 // число циклов за ролик целое — петля остаётся бесшовной
-const tvK = (o, N, sec) => Math.max(1, Math.round(N / (o.fps || 25) / sec));
+// 3.1.16: скорость — целое число кругов за ролик (петля без скачка): «Быстро» — вдвое больше кругов,
+// «Медленно» — вдвое меньше, но не меньше одного (в коротком ролике медленнее одного круга нельзя)
+const tvSpdK = (o, b) => {
+  const sp = o && o.opt ? o.opt.spd : 1;
+  return sp > 1 ? b * 2 : sp < 1 ? Math.max(1, Math.round(b / 2)) : b;
+};
+const tvK = (o, N, sec) => tvSpdK(o, Math.max(1, Math.round(N / (o.fps || 25) / sec)));
 const tvFr = (x) => x - Math.floor(x);
 // ---- 3.1.0: Pac-Man по кабинетам. Клетка = кабинет; соседи — кабинеты с общей стороной.
 // Лабиринт: остов (случайный обход в глубину) + часть стыков открыта обратно — петли, как в игре.
@@ -1365,7 +1639,7 @@ function tvGhost(c, x, y, r, col, dir, mode, wob, flashW) {
   }
 }
 function tvPacDraw(c, w, h, o, i, N) {
-  const cabs = o.cabs, P = o.pac || (o.pac = tvPacSim(cabs, N, o.fps || 25)), ev = P.every;
+  const cabs = o.cabs, P = o.pac || (o.pac = tvPacSim(cabs, N, tvSimFps(o))), ev = P.every;
   const k = Math.min(P.states.length - 2, Math.floor(i / ev)), f = i % ev / ev, A = P.states[k], B = P.states[k + 1];
   const m = Math.min(w, h), fps = o.fps || 25, sec = i / fps;
   // в начале и в конце ролика игра плавно проявляется/гаснет — стык петли без рывка
@@ -1501,11 +1775,9 @@ function tvPacDraw(c, w, h, o, i, N) {
   if (A.phase === "ready") {
     c.fillStyle = "#ffff00";
     c.font = "bold " + Math.round(fs * 1.2) + "px " + fnt;
-    c.fillText("READY!", hc.cx, hc.cy + Math.min(hc.w, hc.h) * 0.9);
+    c.fillText("READY!", hc.cx, tvClearY(o, hc.cx, hc.cy + Math.min(hc.w, hc.h) * 0.9, c.measureText("READY!").width, fs * 1.2, h));
   } else if (A.phase === "over") {
-    c.fillStyle = "#ff0000";
-    c.font = "bold " + Math.round(fs * 1.4) + "px " + fnt;
-    c.fillText("GAME  OVER", hc.cx, hc.cy + Math.min(hc.w, hc.h) * 0.9);
+    // 3.1.16: надпись GAME OVER убрана
   }
   c.restore();
 }
@@ -1607,7 +1879,7 @@ function tvSnakesSim(cabs, N, fps, K) {
 }
 const TV_SNK_COL = ["rgba(40,255,60,0.6)", "rgba(255,220,0,0.6)", "rgba(255,40,200,0.6)", "rgba(255,110,0,0.6)", "rgba(0,230,255,0.6)", "rgba(170,110,255,0.6)"];
 function tvSnakesDraw(c, w, h, o, i, N) {
-  const cabs = o.cabs, P = o.snks || (o.snks = tvSnakesSim(cabs, N, o.fps || 25, 4));
+  const cabs = o.cabs, P = o.snks || (o.snks = tvSnakesSim(cabs, N, tvSimFps(o), tvO(o).cnt < 1 ? 2 : tvO(o).cnt > 1 ? 7 : 4));
   const S2 = P.states[Math.min(P.states.length - 1, Math.floor(i / P.every))];
   const F = Math.max(1, Math.round((o.fps || 25) * 0.8)), env = Math.max(0, Math.min(1, i / F, (N - 1 - i) / F));
   if (env <= 0) return;
@@ -2082,7 +2354,7 @@ function tvFixDraw(c, o, P, u, w, h, i) {
   tvWorker(c, x, y, P.H, face, pose, ph, o.logo);
 }
 // --- «Танчики»: свои танки (вид сверху) по кабинетам; кирпичные кабинеты, выстрелы, взрывы
-function tvTankSim(cabs, N, fps) {
+function tvTankSim(cabs, N, fps, cnt) {
   const n = cabs.length, G = tvCabNb(cabs), nb = G.nb;
   let seed = 5;
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -2113,7 +2385,11 @@ function tvTankSim(cabs, N, fps) {
     });
     return b;
   };
-  const spawns = [[near(X0 + (X1 - X0) * 0.3, Y1), 0], [near(X0 + (X1 - X0) * 0.7, Y1), 0], [near(X0, Y0), 1], [near((X0 + X1) / 2, Y0), 1], [near(X1, Y0), 1]];
+  // 3.1.16: количество танков — мало (1 на 2), средне (2 на 3), много (3 на 5); на одном кабинете — один танк
+  const nA = cnt < 1 ? 1 : cnt > 1 ? 3 : 2, nE = cnt < 1 ? 2 : cnt > 1 ? 5 : 3, sp0 = [];
+  for (let k = 0; k < nA; k++) sp0.push([near(X0 + (X1 - X0) * (k + 1) / (nA + 1), Y1), 0]);
+  for (let k = 0; k < nE; k++) sp0.push([near(X0 + (X1 - X0) * (nE > 1 ? k / (nE - 1) : 0.5), Y0), 1]);
+  const used = new Set(), spawns = sp0.filter(([v]) => !used.has(v) && used.add(v));
   const safe = new Set();
   spawns.forEach(([v]) => {
     safe.add(v);
@@ -2231,7 +2507,7 @@ function tvTank(c, x, y, s, ang, col, tread) {
   c.restore();
 }
 function tvTanksDraw(c, w, h, o, i, N) {
-  const cabs = o.cabs, P = o.tnk || (o.tnk = tvTankSim(cabs, N, o.fps || 25)), ev = P.every;
+  const cabs = o.cabs, P = o.tnk || (o.tnk = tvTankSim(cabs, N, tvSimFps(o), tvO(o).cnt)), ev = P.every;
   const k = Math.min(P.states.length - 2, Math.floor(i / ev)), f = i % ev / ev, A = P.states[k], B = P.states[k + 1];
   const F = Math.max(1, Math.round((o.fps || 25) * 0.8)), env = Math.max(0, Math.min(1, i / F, (N - 1 - i) / F));
   if (env <= 0) return;
@@ -2296,22 +2572,31 @@ function tvGeoDraw(c, w, h, i, N, o) {
   let u = i / N;
   const m = Math.min(w, h), TAU = Math.PI * 2, g = o.gen, K = (sec) => tvK(o, N, sec);
   const dim = () => {}; // 3.1.3: маску не затемняем
+  const O = tvO(o);
   if (g === "comets") {
     dim(0.15);
-    tvComets(c, w, h, tvFr(u * K(9)), 2.2, 1);
+    // направление: 0 ↖ (как задумано), 1 ↗, 2 ↘, 3 ↙ — зеркалим рисунок
+    const fx = O.dir === 1 || O.dir === 2 ? -1 : 1, fy = O.dir === 2 || O.dir === 3 ? -1 : 1;
+    c.save();
+    c.translate(fx < 0 ? w : 0, fy < 0 ? h : 0);
+    c.scale(fx, fy);
+    tvComets(c, w, h, tvFr(u * K(9)), 2.2 * O.cnt, 1, O.size);
+    c.restore();
   } else if (g === "sweep") {
     // первая половина — вертикальная полоса слева направо, вторая — горизонтальная сверху вниз
-    const bwid = Math.max(8, m * 0.08), u0 = u;
+    const bwid = Math.max(4, m * 0.08 * O.size), u0 = u;
     u = tvFr(u0 * K(8));
+    // направление: 0 — обе по очереди, 1 — только вертикальная, 2 — только горизонтальная
+    const vert = O.dir === 1 ? true : O.dir === 2 ? false : u < 0.5, uu = O.dir ? u : u < 0.5 ? u * 2 : (u - 0.5) * 2;
     c.globalCompositeOperation = "lighter";
     c.fillStyle = "rgba(255,255,255,0.8)";
-    if (u < 0.5) {
-      const x = u * 2 * (w + bwid) - bwid;
+    if (vert) {
+      const x = uu * (w + bwid) - bwid;
       c.fillRect(x, 0, bwid, h);
       c.fillStyle = "#ff2020";
       c.fillRect(x + bwid / 2 - 1, 0, 2, h);
     } else {
-      const y = (u - 0.5) * 2 * (h + bwid) - bwid;
+      const y = uu * (h + bwid) - bwid;
       c.fillRect(0, y, w, bwid);
       c.fillStyle = "#ff2020";
       c.fillRect(0, y + bwid / 2 - 1, w, 2);
@@ -2329,7 +2614,8 @@ function tvGeoDraw(c, w, h, i, N, o) {
     put(cols[seg], 1 - t2);
     put(cols[(seg + 1) % 5], t2);
   } else if (g === "wave") {
-    const gr = c.createLinearGradient(0, 0, w, h);
+    // направление: ↘ по диагонали, → по ширине, ↓ по высоте
+    const gr = O.dir === 1 ? c.createLinearGradient(0, 0, w, 0) : O.dir === 2 ? c.createLinearGradient(0, 0, 0, h) : c.createLinearGradient(0, 0, w, h);
     const uw = tvFr(u * K(10));
     for (let k = 0; k <= 12; k++) gr.addColorStop(k / 12, "hsl(" + Math.round((k / 12 + uw) * 360) % 360 + ",100%,50%)");
     c.globalCompositeOperation = "screen";
@@ -2339,27 +2625,30 @@ function tvGeoDraw(c, w, h, i, N, o) {
   } else if (g === "rings") {
     // цветные кольца расходятся из центра
     dim(0.12);
-    const R = Math.hypot(w, h) / 2, step = m * 0.18, n = Math.ceil(R / step) + 2;
+    // направление: 0 — из центра, 1 — в центр, 2 — из угла (левый нижний)
+    const cx = O.dir === 2 ? 0 : w / 2, cy = O.dir === 2 ? h : h / 2, R = O.dir === 2 ? Math.hypot(w, h) : Math.hypot(w, h) / 2;
+    const step = m * 0.18 * O.size, n = Math.ceil(R / step) + 2;
     c.globalCompositeOperation = "lighter";
     c.lineWidth = step * 0.35;
-    const kr = K(2.5), xr = u * kr, base = Math.floor(xr), hs = 360 * Math.max(1, Math.round(40 * kr / 360)) / kr; // шаг оттенка: за ролик — целое число кругов
+    const kr = K(2.5), xr = (O.dir === 1 ? -u : u) * kr, base = Math.floor(xr), hs = 360 * Math.max(1, Math.round(40 * kr / 360)) / kr; // шаг оттенка: за ролик — целое число кругов
 
     for (let k = 0; k < n; k++) {
       // цвет держится за само кольцо (номер считается с начала ролика) — при смене цикла не перескакивает
       const r = (k + tvFr(xr)) * step, id = k - base;
       c.strokeStyle = "hsla(" + Math.round(((id * hs + tvFr(u * K(12)) * 360) % 360 + 360) % 360) + ",100%,55%," + (0.7 * Math.min(1, r / step)) + ")";
       c.beginPath();
-      c.arc(w / 2, h / 2, r, 0, TAU);
+      c.arc(cx, cy, r, 0, TAU);
       c.stroke();
     }
   } else if (g === "radar") {
     // луч радара обходит экран из центра (один оборот за ролик), за ним — светящийся след
     dim(0.15);
-    const R = Math.hypot(w, h), a0 = TAU * tvFr(u * K(6)) - Math.PI / 2;
+    // направление: по часовой или против; размер — длина светящегося следа
+    const sg = O.dir === 1 ? -1 : 1, R = Math.hypot(w, h), a0 = sg * TAU * tvFr(u * K(6)) - Math.PI / 2, nt = Math.max(6, Math.round(24 * O.size));
     c.globalCompositeOperation = "lighter";
-    for (let k = 0; k < 24; k++) {
-      const a = a0 - k * 0.025;
-      c.fillStyle = "rgba(20,224,122," + (0.5 * (1 - k / 24)) + ")";
+    for (let k = 0; k < nt; k++) {
+      const a = a0 - sg * k * 0.025;
+      c.fillStyle = "rgba(20,224,122," + (0.5 * (1 - k / nt)) + ")";
       c.beginPath();
       c.moveTo(w / 2, h / 2);
       c.arc(w / 2, h / 2, R, a - 0.025, a);
@@ -2374,7 +2663,12 @@ function tvGeoDraw(c, w, h, i, N, o) {
     c.stroke();
   } else if (g === "stripes") {
     // диагональные цветные полосы едут (как «барбер»), за ролик — сдвиг на целое число периодов
-    const per = m * 0.25, n = Math.ceil((w + h) / per) + 2, off = tvFr(u * K(3)) * per * 3;
+    const per = m * 0.25 * O.size, n = Math.ceil((w + h) / per) + 2, off = tvFr(u * K(3)) * per * 3;
+    // наклон ╱ (как задумано) или ╲ — зеркалим
+    if (O.dir === 1) {
+      c.translate(w, 0);
+      c.scale(-1, 1);
+    }
     c.globalCompositeOperation = "screen";
     c.globalAlpha = 0.6;
     for (let k = -2; k < n; k++) {
@@ -2392,9 +2686,10 @@ function tvGeoDraw(c, w, h, i, N, o) {
     // светящиеся шары плывут по замкнутым траекториям
     dim(0.18);
     c.globalCompositeOperation = "lighter";
-    for (let k = 0; k < 9; k++) {
+    const nO = O.cnt < 1 ? 5 : O.cnt > 1 ? 16 : 9;
+    for (let k = 0; k < nO; k++) {
       const fx = 1 + k % 2, fy = 1 + (k >> 1) % 2, ph = k * 1.7;
-      const uo = tvFr(u * K(12)), x = w / 2 + w * 0.38 * Math.sin(TAU * uo * fx + ph), y = h / 2 + h * 0.36 * Math.sin(TAU * uo * fy + ph * 1.3), r = m * (0.08 + 0.04 * (k % 3));
+      const uo = tvFr(u * K(12)), x = w / 2 + w * 0.38 * Math.sin(TAU * uo * fx + ph), y = h / 2 + h * 0.36 * Math.sin(TAU * uo * fy + ph * 1.3), r = m * (0.08 + 0.04 * (k % 3)) * O.size;
       const col = ["255,45,111", "20,224,122", "42,108,255"][k % 3], gr = c.createRadialGradient(x, y, 0, x, y, r);
       gr.addColorStop(0, "rgba(" + col + ",0.95)");
       gr.addColorStop(1, "rgba(" + col + ",0)");
@@ -2406,6 +2701,30 @@ function tvGeoDraw(c, w, h, i, N, o) {
   } else if (g === "plasma") {
     tvPlasma(c, w, h, tvFr(u * K(10)), o);
   }
+}
+// 3.1.16: «Свободно» — геометрическая генерация плавно, с точностью до пикселя (не по кабинетам);
+// рисунок только добавляет свет к маске (lighter) — маска под ним видна и не темнеет
+function tvGeoFree(c, w, h, i, N, o) {
+  const W = Math.max(1, Math.round(w)), H = Math.max(1, Math.round(h));
+  let q = o.freeCv;
+  if (!q || q.width !== W || q.height !== H) {
+    q = o.freeCv = document.createElement("canvas");
+    q.width = W;
+    q.height = H;
+  }
+  const g2 = q.getContext("2d");
+  g2.setTransform(1, 0, 0, 1, 0, 0);
+  g2.globalCompositeOperation = "source-over";
+  g2.globalAlpha = 1;
+  g2.clearRect(0, 0, W, H);
+  g2.save();
+  tvGeoDraw(g2, w, h, i, N, o);
+  g2.restore();
+  tvRecolor(g2, w, h, i, N, o);
+  c.save();
+  c.globalCompositeOperation = "lighter";
+  c.drawImage(q, 0, 0, w, h);
+  c.restore();
 }
 function tvGeoCab(c, w, h, i, N, o) {
   if (!o.cabs || !o.cabs.length) o.cabs = tvFakeCabs(w, h);
@@ -2425,6 +2744,7 @@ function tvGeoCab(c, w, h, i, N, o) {
   g2.save();
   tvGeoDraw(g2, w, h, i, N, o);
   g2.restore();
+  tvRecolor(g2, w, h, i, N, o);
   const px = g2.getImageData(0, 0, sw, sh).data;
   for (const cb of o.cabs) {
     const rt = Math.round((cb.rot || 0) / 90) % 2, bw = (rt ? cb.h : cb.w) * 0.8, bh = (rt ? cb.w : cb.h) * 0.8;
@@ -2455,14 +2775,19 @@ function tvPaint(c, w, h, i, N, o) {
   c.save();
   c.globalCompositeOperation = "source-over";
   c.globalAlpha = 1;
-  c.fillStyle = "#000";
-  c.fillRect(0, 0, w, h);
+  // 3.1.16: альфа-канал — фон прозрачный, в кадре только генерация
+  if (o.alpha) c.clearRect(0, 0, w, h);
+  else {
+    c.fillStyle = "#000";
+    c.fillRect(0, 0, w, h);
+  }
   if (o.bg) c.drawImage(o.bg, 0, 0, w, h);
   const dim = (a) => {
     c.fillStyle = "rgba(0,0,0," + a + ")";
     c.fillRect(0, 0, w, h);
   };
-  if (TV_GEO.indexOf(g) >= 0) tvGeoCab(c, w, h, i, N, o);
+  if (g === "ticker") tvTicker(c, w, h, i, N, o);
+  else if (TV_GEO.indexOf(g) >= 0) o.geoFree ? tvGeoFree(c, w, h, i, N, o) : tvGeoCab(c, w, h, i, N, o);
   else if (/^cab|^logocab(tz)?$|^tetris$|^domino$|^glitch$|^smile$|^snakes?$|^pacman$|^fixer$|^tanks$/.test(g)) {
     if (!o.cabs || !o.cabs.length) o.cabs = tvFakeCabs(w, h);
     tvCabPaint(c, w, h, u, o, N, i);
@@ -2755,10 +3080,10 @@ async function tvDxtVideo(cd, w, h, fps, N, paint, prog) {
   for (let i = 0; i < N; i++) {
     paint(c, i);
     const px = c.getImageData(0, 0, w, h).data;
-    frames.push(cd.k === "dxv" ? tvDxvFrame(tvDxt1(px, w, h, 16)) : tvHapFrame(tvDxt1(px, w, h, 4)));
+    frames.push(cd.k === "dxv" ? tvDxvFrame(tvDxt1(px, w, h, 16)) : cd.k === "hapa" ? tvHapFrame(tvDxt5(px, w, h, 4), true) : cd.k === "dxva" ? tvDxvFrame5(tvDxt5(px, w, h, 16, true)) : tvHapFrame(tvDxt1(px, w, h, 4)));
     if (prog) await prog(i);
   }
-  return tvMuxer({ qt: true, fourcc: cd.four, w, h, fps, frames, name: cd.cn });
+  return tvMuxer({ qt: true, fourcc: cd.four, w, h, fps, frames, name: cd.cn, depth: cd.depth });
 }
 // ---- одно видео: фон (PNG маски), генерация, кодек ТЗ
 // 3.1.5: главная надпись маски — поверх генерации. Рисуем ту же картинку без надписи (у всех экранов),
@@ -2794,22 +3119,93 @@ async function tvCapLayer(png, geo) {
     c.clearRect(0, 0, W, H);
     c.drawImage(a, 0, 0);
     const im = c.getImageData(0, 0, W, H), A = im.data;
-    let any = 0;
+    let any = 0, x0 = W, y0 = H, x1 = -1, y1 = -1;
     for (let p = 0; p < A.length; p += 4) {
       const d = Math.max(Math.abs(A[p] - B[p]), Math.abs(A[p + 1] - B[p + 1]), Math.abs(A[p + 2] - B[p + 2]));
       const al = d < 4 ? 0 : Math.min(255, d * 4);
       A[p + 3] = al;
-      if (al) any = 1;
+      if (al > 40) {
+        // 3.1.16: где стоит главная надпись — игровые надписи (GAME OVER, READY!) обходят её
+        any = 1;
+        const q = p >> 2, x = q % W, y = (q - x) / W;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      } else if (al) any = any || 2;
     }
     if (!any) return null;
     c.putImageData(im, 0, 0);
-    return { cap: cv, clean: b };
+    return { cap: cv, clean: b, box: x1 >= 0 ? { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } : null };
   } catch (e) {
     return null;
   }
 }
+// 3.1.16: нарезка — генерация идёт по ЦЕЛОЙ исходной маске (как экран видят зрители), потом каждый кадр
+// режется на части и укладывается так же, как PNG нарезки (те же места, разделители и подписи).
+// После сборки частей на экране картинка цельная: Pac-Man, змейки, бегущая строка идут без разрывов на стыках.
+async function tvMakeCut(c, w, h, name, label, onFrame) {
+  const cfg = tvCfg(), cd = tvCodecFor(label, cfg), alpha = !!cd && (cd.k === "hapa" || cd.k === "dxva");
+  if (!cd) throw new Error("для этого типа ТЗ тестовые видео не делаются");
+  const G = cutGeom(c);
+  if (!G) throw new Error("у нарезки нет исходной маски");
+  if (G.W !== w || G.H !== h) throw new Error("размер нарезки изменился — пересохраните ТЗ");
+  const W0 = G.W0, H0 = G.H0, N = cfg.dur * cfg.fps;
+  // исходная маска — как в частях нарезки: без главной надписи
+  const st2 = { ...G.st, line1Enabled: false, line2Enabled: false, line3Enabled: false };
+  const r = await renderBands(W0, H0, (x) => drawMask(x, st2, 1, guidesOf(st2)));
+  const bg = await tvBitmap(r.png);
+  let logo = null;
+  if (cfg.gen === "logocab" || cfg.gen === "logocabtz" || cfg.gen === "cabfall" || cfg.gen === "fixer") {
+    try {
+      logo = cfg.gen === "logocabtz" ? await tvAppLogoImg() : await tvLogoImg("i");
+    } catch (e) {
+      logo = null;
+    }
+  }
+  const o = { bg: cfg.mask === false || alpha ? null : bg, alpha, gen: cfg.gen, fps: cfg.fps, name, codec: cd.name, text: cfg.text, geoFree: cfg.geo === "free", opt: tvOpt(cfg, cfg.gen), logo, cabs: tvCabs(G.st) };
+  const mk = (cw, ch) => {
+    const cv = document.createElement("canvas");
+    cv.width = cw;
+    cv.height = ch;
+    return cv;
+  };
+  const full = mk(W0, H0), fx = full.getContext("2d");
+  // крупные метки нарезки (если включены) — на маске, поверх генерации, режутся вместе с ней
+  let big = null;
+  if (c.big.on && cfg.mask !== false && !alpha) {
+    big = mk(W0, H0);
+    paintCutBig(big.getContext("2d"), c, G, 1);
+  }
+  // разметка нарезки (подписи частей, разделители, линии разреза) — поверх уложенных частей
+  const over = mk(w, h);
+  if (cfg.mask !== false && !alpha) paintCut(over.getContext("2d"), c, 1, true); // без маски — без разметки нарезки, только генерация
+  const paint = (x, i) => {
+    tvPaint(fx, W0, H0, i, N, o);
+    if (big) fx.drawImage(big, 0, 0);
+    if (alpha) x.clearRect(0, 0, w, h);
+    else {
+      x.fillStyle = "#000";
+      x.fillRect(0, 0, w, h);
+    }
+    for (const p of G.parts) x.drawImage(full, p.sx, p.sy, p.w, p.h, p.dx, p.dy, p.w, p.h);
+    x.drawImage(over, 0, 0);
+  };
+  let last = 0;
+  const prog = async (i) => {
+    if (i - last >= 4 || i === N - 1) {
+      last = i;
+      if (onFrame) onFrame(i + 1, N);
+      await tick();
+    }
+  };
+  const data = cd.k === "h264" ? await tvH264(w, h, cfg.fps, N, paint, prog) : await tvDxtVideo(cd, w, h, cfg.fps, N, paint, prog);
+  if (bg && bg.close) bg.close();
+  return { data, ext: cd.ext };
+}
 async function tvMakeOne(png, w, h, name, label, onFrame, cabs, geo) {
-  const cfg = tvCfg(), cd = tvCodec(label);
+  if (geo && geo.kind === "cut") return tvMakeCut(geo.c, w, h, name, label, onFrame);
+  const cfg = tvCfg(), cd = tvCodecFor(label, cfg), alpha = !!cd && (cd.k === "hapa" || cd.k === "dxva");
   if (!cd) throw new Error("для этого типа ТЗ тестовые видео не делаются");
   const N = cfg.dur * cfg.fps, bg = png ? await tvBitmap(png) : null;
   let logo = null;
@@ -2820,13 +3216,18 @@ async function tvMakeOne(png, w, h, name, label, onFrame, cabs, geo) {
       logo = null;
     }
   }
-  const o = { bg, gen: cfg.gen, fps: cfg.fps, name, codec: cd.name, logo, cabs: cabs || null };
+  const o = { bg, gen: cfg.gen, fps: cfg.fps, name, codec: cd.name, text: cfg.text, geoFree: cfg.geo === "free", opt: tvOpt(cfg, cfg.gen), logo, cabs: cabs || null };
   // генерации — по маске без главной надписи; надпись одна, поверх (нигде не дублируется обрывками)
   const L = await tvCapLayer(png, geo), cap = L ? L.cap : null;
   if (L && L.clean) o.bg = L.clean;
+  if (L && L.box) o.capBox = L.box;
+  // 3.1.16: «Без маски» — только генерация на чёрном: без маски и главной надписи
+  const noMask = cfg.mask === false || alpha;
+  if (noMask) o.bg = null;
+  o.alpha = alpha;
   const paint = (c, i) => {
     tvPaint(c, w, h, i, N, o);
-    if (cap) c.drawImage(cap, 0, 0, w, h); // главная надпись — поверх генерации
+    if (cap && !noMask) c.drawImage(cap, 0, 0, w, h); // главная надпись — поверх генерации
   };
   let last = 0;
   const prog = async (i) => {

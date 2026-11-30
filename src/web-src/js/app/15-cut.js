@@ -162,21 +162,25 @@ function pill(ctx, txt, x, y, fs, align, bg, fg, maxW) {
   ctx.fillText(txt, x0 + fs * 0.45, y + h / 2);
   return h;
 }
-function paintCut(ctx, c, s) {
+// 3.1.16: onlyOver — только разметка поверх частей (подписи, разделители, линии разреза, «пусто», надпись
+// с разрешением) на прозрачном фоне: слой для тестового видео нарезки, где части — кадры генерации по целой маске
+function paintCut(ctx, c, s, onlyOver) {
   const G = cutGeom(c);
   if (!G) return;
-  ctx.fillStyle = "#000";
-  ctx.fillRect(0, 0, Math.round(G.W * s), Math.round(G.H * s));
-  const st2 = { ...G.st, line1Enabled: false, line2Enabled: false, line3Enabled: false };
-  for (const p of G.parts) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(p.dx * s, p.dy * s, p.w * s, p.h * s);
-    ctx.clip();
-    ctx.translate((p.dx - p.sx) * s, (p.dy - p.sy) * s);
-    drawMask(ctx, st2, s, guidesOf(st2));
-    if (c.big.on) paintCutBig(ctx, c, G, s);
-    ctx.restore();
+  if (!onlyOver) {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, Math.round(G.W * s), Math.round(G.H * s));
+    const st2 = { ...G.st, line1Enabled: false, line2Enabled: false, line3Enabled: false };
+    for (const p of G.parts) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(p.dx * s, p.dy * s, p.w * s, p.h * s);
+      ctx.clip();
+      ctx.translate((p.dx - p.sx) * s, (p.dy - p.sy) * s);
+      drawMask(ctx, st2, s, guidesOf(st2));
+      if (c.big.on) paintCutBig(ctx, c, G, s);
+      ctx.restore();
+    }
   }
   const fs = Math.max(10, Math.min(140, G.thick * 0.075)) * s, n = G.parts.length;
   // пустое место у коротких частей — «не заполнять»

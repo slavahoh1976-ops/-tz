@@ -1,13 +1,13 @@
 {
- "version": "3.1.15",
- "notes": "3.1.9–3.1.15: окно выходов и слайсов как в Resolume (меню «+» Screen/Slice, Virtual Output, мятная подсветка, ✕); новый мэппинг сразу с Output 1 и Slice 1; Slice добавляется в текущий выход; новый выход — сразу со слайсом; удаление выхода удаляет его слайсы; копии — следующий номер без «(копия)»; переименование двойным кликом; Delete и Ctrl+D; проверка проекта перед ТЗ; аккуратное перетаскивание слайсов",
+ "version": "3.1.16",
+ "notes": "Тестовые видео: для нарезки — по целой маске; бегущая строка со своим текстом; окошко-пример генерации; «Свободно / По кабинетам»; настройки генераций (скорость, количество, размер, направление, цвета); фон с маской, без маски или с альфа-каналом (Resolume — DXV3 с альфой, D3 — HAP Alpha); примерный вес видео; без GAME OVER",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "04f229b746ad79fe88d91e4fa6cd755e4135ea7267211afae463ddb394fb287a"
+  "sha256": "3b69a5035417fe6845363a7e23ecec6c96a5eb1b40e34f54c902447a995a8f14"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "119489640645231c31d6686584f302d1f60ba2ce68111b2a4ae1f476b8958727"
+  "sha256": "14a41cb04048641090f539e56bbc56d37b6b9c23370ad0db2db0e197e9d8e99f"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"

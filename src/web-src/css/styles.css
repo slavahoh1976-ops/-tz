@@ -2685,3 +2685,15 @@ html[data-page=out] .fbar .fb-ins {
 /* 3.1.15: перетаскивание слайса — плашка у курсора и потускневшая исходная строка */
 .sldragchip { position: fixed; left: -1000px; top: -1000px; z-index: 9999; padding: 5px 12px; border-radius: 4px; background: #7dffcf; color: #000; font: 13px Arial, sans-serif; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.5); pointer-events: none; }
 .slrow.dragsrc { opacity: .35; }
+/* 3.1.16: превью генерации тестового видео — в ширину раздела настроек */
+.tvprev { margin: 4px 0 8px; border-radius: 8px; background: #000; overflow: hidden; border: 1px solid var(--line, #2a3340); }
+.tvprev canvas { display: block; width: 100%; }
+/* 3.1.16: настройки генерации — компактные кнопки, чтобы ряд помещался в одну строку */
+#tTvOpts .seg, #tTvMask, #tTvGeo { flex-wrap: nowrap; }
+#tTvOpts .seg button, #tTvMask button, #tTvGeo button { padding-left: 7px; padding-right: 7px; font-size: 12.5px; white-space: nowrap; }
+/* 3.1.16: примерный вес тестовых видео */
+.tvsize ul { margin: 4px 0 0; padding-left: 18px; }
+.tvsize li { margin: 1px 0; }
+.tvsize .warn { color: #ff8a65; }
+/* 3.1.16: альфа-канал — под прозрачной генерацией «шахматка», как в графических редакторах */
+.tvprev.alpha { background-color: #3a3a3a; background-image: linear-gradient(45deg, #5a5a5a 25%, transparent 25%, transparent 75%, #5a5a5a 75%), linear-gradient(45deg, #5a5a5a 25%, transparent 25%, transparent 75%, #5a5a5a 75%); background-size: 16px 16px; background-position: 0 0, 8px 8px; }
