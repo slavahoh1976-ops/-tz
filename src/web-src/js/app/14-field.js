@@ -234,6 +234,28 @@ function clipHoles(ctx, st, s, w0, h0) {
   for (const [x, y, w, h] of hs) ctx.rect(x * s, y * s, w * s, h * s);
   ctx.clip("evenodd");
 }
+// 4.6.4: маска в общем поле — её главная надпись в ≈ 1,8 раза меньше надписи поля, в ширину своего экрана и внизу,
+// чтобы надпись поля была главной и текст не ложился на текст. Данные маски не меняются: отдельная маска в ТЗ — как была.
+function fieldMember(st, f) {
+  if (!f || !f.title || !f.title.on || st.kind && st.kind !== "led") return st;
+  const b = fieldBBox(fieldRects(f));
+  if (!b) return st;
+  const [W, H] = dims(st);
+  const fsi = f.title.size | 0, fsz = fsi ? pfloat(INSC[fsi]) : autoSize(b.w, b.h, f.name || "Общее поле");
+  const si = st.inscriptionIndex | 0, base = si ? pfloat(INSC[si]) : autoSize(W, H, st.name);
+  const top = Math.max(2, Math.min(INSC.length - 1, Math.round(base / 10) + 1));
+  // ≈ в 1,8 раза меньше надписи поля (0,55), но не больше своей прежней; ужимаем только если не влезает в ширину экрана
+  let idx = Math.min(top, Math.max(2, Math.round(Math.min(base, fsz * 0.55) / 10) + 1));
+  const lo = Math.max(2, Math.min(idx, Math.round(Math.min(base, fsz) * 0.3 / 10) + 1));
+  const o = Object.assign({}, st, { inscriptionIndex: idx });
+  const size = () => withSty(o.tSty, () => blockSize(titleLines(o, 1), TITLE_GAP));
+  while (idx > lo && size().w > W * 0.86) o.inscriptionIndex = --idx;
+  if (!st.titleOffsetX && !st.titleOffsetY) { // своё место надписи (сдвинута вручную) — не трогаем, только размер
+    const bs = size(), margin = Math.max(bs.h * 0.35, Math.min(W, H) * 0.04);
+    o.titleOffsetY = -Math.round(H / 2 - margin - bs.h / 2);
+  }
+  return o;
+}
 function paintField(ctx, f, s) {
   const rs = fieldRects(f), b = fieldBBox(rs);
   if (!b) return;
@@ -250,7 +272,7 @@ function paintField(ctx, f, s) {
       ctx.rect(0, 0, r.w0 * s, r.h0 * s);
       ctx.clip();
     }
-    drawMask(ctx, r.st, s, guidesOf(r.st));
+    drawMask(ctx, fieldMember(r.st, f), s, guidesOf(r.st));
     ctx.restore();
   }
   if (f.title.on) {
@@ -268,14 +290,15 @@ async function renderFieldPNG(f, onBand) {
 const FV = { s: 0.2, ox: 0, oy: 0, fitted: false };
 const fld = { sel: null, drag: null, pointers: /* @__PURE__ */ new Map(), pinch: null, gx: null, gy: null };
 const thumbs = /* @__PURE__ */ new Map();
-function thumb(r) {
-  const k = JSON.stringify({ ...r.st, field: 0 }) + JSON.stringify(project.guides);
+function thumb(r, f) {
+  const st = fieldMember(r.st, f);
+  const k = JSON.stringify({ ...st, field: 0 }) + JSON.stringify(project.guides);
   const c = thumbs.get(r.uid);
   if (c && c.k === k) return c.cv;
   const s = Math.min(1, 1600 / Math.max(r.w0, r.h0)), cv = document.createElement("canvas");
   cv.width = Math.max(1, Math.round(r.w0 * s));
   cv.height = Math.max(1, Math.round(r.h0 * s));
-  drawMask(cv.getContext("2d"), r.st, s, guidesOf(r.st));
+  drawMask(cv.getContext("2d"), st, s, guidesOf(r.st));
   thumbs.set(r.uid, { k, cv });
   return cv;
 }
@@ -343,8 +366,8 @@ function drawField() {
     if (f.stack) {
       c.translate(-r.w0 * FV.s / 2, -r.h0 * FV.s / 2);
       clipHoles(c, r.st, FV.s, r.w0, r.h0);
-      c.drawImage(thumb(r), 0, 0, r.w0 * FV.s, r.h0 * FV.s);
-    } else c.drawImage(thumb(r), -r.w0 * FV.s / 2, -r.h0 * FV.s / 2, r.w0 * FV.s, r.h0 * FV.s);
+      c.drawImage(thumb(r, f), 0, 0, r.w0 * FV.s, r.h0 * FV.s);
+    } else c.drawImage(thumb(r, f), -r.w0 * FV.s / 2, -r.h0 * FV.s / 2, r.w0 * FV.s, r.h0 * FV.s);
     c.restore();
   }
   if (!f.stack) for (const o of overlaps(rs)) {
