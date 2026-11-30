@@ -3,6 +3,9 @@ plugins {
 }
 
 def runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+// 4.0: репозиторий пересоздан — счётчик сборок начался заново; +1000, чтобы номер был больше прежних
+// (Android не ставит обновление с меньшим versionCode). Название версии — из src/VERSION
+def appVer = file("../../src/VERSION").exists() ? file("../../src/VERSION").text.trim() : "4.0"
 
 android {
     namespace "com.ledmask.app"
@@ -12,8 +15,8 @@ android {
         applicationId "com.ledmask.app"
         minSdk 29
         targetSdk 34
-        versionCode runNumber
-        versionName "2.0.15." + runNumber
+        versionCode runNumber + 1000
+        versionName appVer + "." + runNumber
     }
 
     signingConfigs {
