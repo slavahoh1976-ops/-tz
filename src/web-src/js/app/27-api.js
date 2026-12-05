@@ -349,6 +349,27 @@
         return { name: st.name, w: W, h: H, url: cv.toDataURL("image/png") };
       });
     },
+    // 4.6.5: «Генератор масок» — живая генерация маски i: всё готовится один раз, дальше paint(ctx, кадр) — 1:1, без записи ролика
+    gens: () => TV_GENS.map((g) => ({ id: g[0], name: g[1] })),
+    async live(i, q) {
+      const st = project.screens[i];
+      if (!st) throw new Error("нет маски " + (i + 1));
+      q = q || {};
+      const [w, h] = dims(st), gen = TV_GENS.some((g) => g[0] === q.gen) ? q.gen : "pacman";
+      const fps = [25, 30, 50, 60].indexOf(+q.fps) >= 0 ? +q.fps : 50, N = Math.max(fps * 2, Math.round(fps * (+q.dur > 0 ? +q.dur : 10)));
+      const r = await renderPNG(st), bg = await tvBitmap(r.png);
+      let logo = null;
+      if (tvNeedLogo(gen)) {
+        try { logo = gen === "logocabtz" ? await tvAppLogoImg() : await tvLogoImg("i"); } catch (e) { logo = null; }
+      }
+      const o = { bg, gen, fps, name: st.name, text: typeof q.text === "string" && q.text.trim() ? q.text : TV_TICKER_TEXT, geoFree: q.geo !== "cab", opt: tvOpt({ opts: { [gen]: q.opt || {} } }, gen), logo, cabs: tvCabs(st) };
+      const L = await tvCapLayer(r.png, { kind: "mask", st }), cap = L ? L.cap : null;
+      if (L && L.clean) o.bg = L.clean;
+      if (L && L.box) o.capBox = L.box;
+      const noMask = q.mask === false;
+      if (noMask) o.bg = null;
+      return { w, h, N, fps, gen, paint(c, k) { tvPaint(c, w, h, ((k % N) + N) % N, N, o); if (cap && !noMask) c.drawImage(cap, 0, 0, w, h); } };
+    },
     // 4.4: превью масок — те же картинки, что уйдут в ТЗ (drawMask), уменьшенные: [{ name, w, h, url }]
     preview(maxW, maxH) {
       const mw = Math.max(64, +maxW || 900), mh = Math.max(64, +maxH || 400);

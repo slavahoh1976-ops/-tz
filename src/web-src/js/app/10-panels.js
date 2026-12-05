@@ -685,13 +685,11 @@ $("cabRotIn").addEventListener("input", () => {
 });
 $("cabRotOn").onchange = () => {
   cabRotOn = $("cabRotOn").checked;
-  try { localStorage.setItem("ledmask.cabRotOn", cabRotOn ? "1" : "0"); } catch (e) {}
   syncCabRotUI();
   requestDraw();
 };
 $("cabMoveOn").onchange = () => {
   cabMoveOn = $("cabMoveOn").checked;
-  try { localStorage.setItem("ledmask.cabMoveOn", cabMoveOn ? "1" : "0"); } catch (e) {}
   syncCabRotUI();
   requestDraw();
 };
@@ -1331,6 +1329,7 @@ $("btnNewProj").onclick = async () => {
     if (!await guardUnsaved()) return;
   } else if (!await ask("Новый проект?", "Все экраны, общие поля и настройки ТЗ вернутся к значениям по умолчанию — как раньше по кнопке «Сброс».", "", "Новый", false)) return;
   project = { name: "Проект", screens: [defaultScreen()], cur: 0, guides: { circle: false, diag: false }, ...freshFieldState() };
+  cabPermReset(); // 4.6.6: «Двигать» и «Поворот» кабинетов — снова выключены
   clearOverview();
   Object.assign(ui, { selected: /* @__PURE__ */ new Set(), anchor: null, textMode: -1, selLabel: -1, zoom: 1, panX: 0, panY: 0, paint: { ...DEF_PAINT } });
   projHandle = null;
@@ -1523,6 +1522,7 @@ function projectData(lite) {
   };
 }
 function loadData(d) {
+  cabPermReset();
   if (d && d.refImages && typeof d.refImages === "object") {
     for (const [k, v] of Object.entries(d.refImages)) if (typeof v === "string" && v.startsWith("data:image/")) REF_IMGS[k] = v;
   }

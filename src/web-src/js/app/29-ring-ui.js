@@ -706,9 +706,9 @@ function ringOverlay() {
     if (offs.length) {
       pctx.save();
       pctx.lineWidth = 1;
-      pctx.setLineDash([5, 4]);
-      pctx.strokeStyle = "rgba(255,255,255,0.45)";
-      pctx.fillStyle = "rgba(255,255,255,0.06)";
+      pctx.setLineDash([4, 4]);
+      pctx.strokeStyle = "rgba(255,255,255,0.13)"; // 4.6.8: как у LED — темнее, почти не видно
+      pctx.fillStyle = "rgba(255,255,255,0.015)";
       for (const m of offs) {
         const pts = ringPoly(m).map(P);
         pctx.beginPath();

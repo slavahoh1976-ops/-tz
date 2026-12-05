@@ -411,7 +411,8 @@ function drawMark(c, x, y, r, n, sel) {
 // Радиус номера в долях высоты картинки: свой (m.r) или общий (im.markR)
 const markRad = (im, m) => m && m.r > 0 ? m.r : im.markR || 0.032;
 function paintMarks(c, im, W, H, sel) {
-  (im.marks || []).forEach((m, i) => drawMark(c, m.x * W, m.y * H, markRad(im, m) * H, m.n, i === sel));
+  const on = (i) => (sel instanceof Set ? sel.has(i) : i === sel); // 4.6.8: выбранных может быть несколько
+  (im.marks || []).forEach((m, i) => drawMark(c, m.x * W, m.y * H, markRad(im, m) * H, m.n, on(i)));
 }
 // Картинка с впечатанными номерами — в превью ТЗ, PPTX и PDF
 async function bakeMarks(im) {
@@ -436,10 +437,11 @@ function openMarkEditor(im) {
   im.marks = im.marks || [];
   const ov = document.createElement("div");
   ov.className = "mk";
-  ov.innerHTML = '<div class="mk-head"><b>Номера экранов — '.concat(xmlEsc(im.caption || im.name), '</b><p class="hint">Щелчок по картинке — новый номер (следующий). Номера двигаются мышью. Двойной щелчок по номеру — изменить его, следующие новые номера пойдут дальше от него. Выбранный номер: цифры на клавиатуре — сменить номер, + / − или колесо мыши — размер, Delete — удалить.</p></div><div class="mk-wrap"><canvas></canvas></div><div class="mk-foot"><label class="lbl" for="mkR">Размер всех</label><input type="range" id="mkR" min="12" max="90"><span class="unit num" id="mkRV"></span><span class="lbl">Выбранный:</span><button class="b sq" id="mkMinus" title="Меньше (−)">−</button><span class="unit num" id="mkSelV">—</span><button class="b sq" id="mkPlus" title="Больше (+)">+</button><button class="b" id="mkSame" title="Вернуть общий размер">Как у всех</button><button class="b" id="mkDel">Удалить выбранный</button><button class="b" id="mkClear">Убрать все</button><span class="grow"></span><button class="x" id="mkDone">Готово</button></div>');
+  ov.innerHTML = '<div class="mk-head"><b>Номера экранов — '.concat(xmlEsc(im.caption || im.name), '</b><p class="hint">Щелчок по пустому месту — новый номер. Щелчок по номеру — выбрать, Shift или Ctrl + щелчок — выбрать несколько, Ctrl+A — все. Выбранные двигаются мышью вместе. Двойной щелчок по номеру — сменить цифру. Размер меняет выбранные номера, а если ничего не выбрано — все.</p></div><div class="mk-wrap"><canvas></canvas></div><div class="mk-foot"><span class="lbl" id="mkScope">Размер</span><button class="b sq" id="mkMinus" title="Меньше (−)">−</button><input type="range" id="mkR" min="6" max="100" aria-label="Размер номеров"><button class="b sq" id="mkPlus" title="Больше (+)">+</button><span class="unit num" id="mkRV"></span><button class="b" id="mkSame" title="Все номера — одного размера">Всем одинаковый</button><span class="fb-sep"></span><button class="b" id="mkAll">Выбрать все</button><button class="b" id="mkNone">Снять выбор</button><button class="b" id="mkDel">Удалить выбранные</button><button class="b" id="mkClear">Убрать все</button><span class="grow"></span><button class="x" id="mkDone">Готово</button></div>');
   document.body.appendChild(ov);
   const cv = ov.querySelector("canvas"), wrap = ov.querySelector(".mk-wrap"), c = cv.getContext("2d");
-  let sel = im.marks.length - 1, drag = null, typed = "", typedAt = 0;
+  let sel = -1, drag = null, typed = "", typedAt = 0;
+  const S = new Set(); // 4.6.8: выбранные номера; пусто — размер меняется у всех
   const fit = () => {
     const k = Math.min(1, wrap.clientWidth / im.w, wrap.clientHeight / im.h);
     cv.width = Math.round(im.w * Math.max(k, 0.05) * (window.devicePixelRatio || 1));
@@ -450,14 +452,18 @@ function openMarkEditor(im) {
   };
   const draw = () => {
     c.drawImage(im.base, 0, 0, cv.width, cv.height);
-    paintMarks(c, im, cv.width, cv.height, sel);
+    paintMarks(c, im, cv.width, cv.height, S);
   };
+  // кому меняем размер: выбранным, а без выбора — всем
+  const scope = () => (S.size ? [...S].filter((i) => im.marks[i]) : im.marks.map((_, i) => i));
   const syncR = () => {
-    ov.querySelector("#mkR").value = Math.round((im.markR || 0.032) * 1000);
-    ov.querySelector("#mkRV").textContent = ((im.markR || 0.032) * 200).toFixed(1) + "%";
-    const m = im.marks[sel];
-    ov.querySelector("#mkSelV").textContent = m ? (markRad(im, m) * 200).toFixed(1) + "%" + (m.r > 0 ? "" : " (общий)") : "—";
-    for (const id of ["#mkMinus", "#mkPlus", "#mkSame", "#mkDel"]) ov.querySelector(id).disabled = !m;
+    for (const i of [...S]) if (!im.marks[i]) S.delete(i);
+    const L = scope(), r0 = L.length ? markRad(im, im.marks[L[0]]) : im.markR || 0.032, same = L.every((i) => Math.abs(markRad(im, im.marks[i]) - r0) < 1e-4);
+    ov.querySelector("#mkScope").textContent = S.size ? "Размер выбранных (" + S.size + ")" : "Размер всех номеров";
+    ov.querySelector("#mkR").value = Math.round(r0 * 1000);
+    ov.querySelector("#mkRV").textContent = (r0 * 200).toFixed(1) + "%" + (same ? "" : " · разные");
+    ov.querySelector("#mkDel").disabled = !S.size;
+    ov.querySelector("#mkNone").disabled = !S.size;
   };
   const pos = (e) => {
     const r = cv.getBoundingClientRect();
@@ -480,15 +486,25 @@ function openMarkEditor(im) {
   cv.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     cv.setPointerCapture(e.pointerId);
-    const p = pos(e);
+    const p = pos(e), multi = e.shiftKey || e.ctrlKey || e.metaKey;
     let i = hit(p);
     if (i < 0) {
+      if (multi) return;
       im.marks.push({ n: nextN(), x: p[0], y: p[1] });
       i = im.marks.length - 1;
+      S.clear();
+      S.add(i);
+    } else if (multi) {
+      if (S.has(i)) S.delete(i);
+      else S.add(i);
+    } else if (!S.has(i)) {
+      S.clear();
+      S.add(i);
     }
     sel = i;
     typed = "";
-    drag = { i, dx: im.marks[i].x - p[0], dy: im.marks[i].y - p[1] };
+    // тянем все выбранные вместе
+    drag = S.has(i) ? { p, start: [...S].map((k) => [k, im.marks[k].x, im.marks[k].y]) } : null;
     syncR();
     draw();
   });
@@ -497,9 +513,11 @@ function openMarkEditor(im) {
       cv.style.cursor = hit(pos(e)) >= 0 ? "move" : "crosshair";
       return;
     }
-    const p = pos(e), m = im.marks[drag.i];
-    m.x = Math.max(0, Math.min(1, p[0] + drag.dx));
-    m.y = Math.max(0, Math.min(1, p[1] + drag.dy));
+    const p = pos(e);
+    for (const [k, x, y] of drag.start) {
+      im.marks[k].x = Math.max(0, Math.min(1, x + p[0] - drag.p[0]));
+      im.marks[k].y = Math.max(0, Math.min(1, y + p[1] - drag.p[1]));
+    }
     draw();
   });
   const up = () => drag = null;
@@ -512,9 +530,12 @@ function openMarkEditor(im) {
     const last = im.marks.length - 1;
     if (i !== last && sel === last && im.marks[last] && Math.hypot(im.marks[last].x - pos(e)[0], im.marks[last].y - pos(e)[1]) < 0.01) {
       im.marks.pop();
+      S.delete(last);
       if (i > last) i--;
     }
     sel = i;
+    S.clear();
+    S.add(i);
     drag = null;
     draw();
     const m = im.marks[i], v = await ask("Номер экрана", "Следующие новые номера пойдут дальше от него", String(m.n), "OK");
@@ -527,11 +548,23 @@ function openMarkEditor(im) {
     syncR();
     draw();
   });
-  // размер выбранного номера: шаг 10%, от 1% до 20% высоты картинки (в диаметре — вдвое больше)
+  // 4.6.8: размер — выбранным, без выбора — всем (общий размер и все свои сбрасываются в него)
+  const clampR = (r) => Math.max(0.006, Math.min(0.1, r));
   const sizeSel = (f) => {
-    const m = im.marks[sel];
-    if (!m) return;
-    m.r = f === 0 ? 0 : Math.max(0.006, Math.min(0.1, markRad(im, m) * f));
+    if (S.size) for (const i of scope()) im.marks[i].r = clampR(markRad(im, im.marks[i]) * f);
+    else {
+      im.markR = clampR((im.markR || 0.032) * f);
+      for (const m of im.marks) if (m.r > 0) m.r = clampR(m.r * f);
+    }
+    syncR();
+    draw();
+  };
+  const sizeSet = (r) => {
+    if (S.size) for (const i of scope()) im.marks[i].r = clampR(r);
+    else {
+      im.markR = clampR(r);
+      for (const m of im.marks) m.r = 0;
+    }
     syncR();
     draw();
   };
@@ -539,19 +572,29 @@ function openMarkEditor(im) {
     const i = hit(pos(e));
     if (i < 0) return;
     e.preventDefault();
+    if (!S.has(i)) {
+      S.clear();
+      S.add(i);
+    }
     sel = i;
     sizeSel(e.deltaY < 0 ? 1.08 : 1 / 1.08);
   }, { passive: false });
   const delSel = () => {
-    if (sel < 0 || !im.marks[sel]) return;
-    im.marks.splice(sel, 1);
-    sel = Math.min(sel, im.marks.length - 1);
+    if (!S.size) return;
+    im.marks = im.marks.filter((_, i) => !S.has(i));
+    S.clear();
+    sel = -1;
     syncR();
     draw();
   };
   const key = (e) => {
     if (!$("modal").hidden) return;
-    if (/^\d$/.test(e.key) && sel >= 0 && im.marks[sel]) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A" || e.key === "ф" || e.key === "Ф")) {
+      im.marks.forEach((_, i) => S.add(i));
+      syncR();
+      draw();
+      e.preventDefault();
+    } else if (/^\d$/.test(e.key) && S.size === 1 && im.marks[sel]) {
       // ввод номера цифрами: «1», затем «2» в течение секунды — «12»
       typed = Date.now() - typedAt < 1e3 ? (typed + e.key).slice(-3) : e.key;
       typedAt = Date.now();
@@ -567,6 +610,12 @@ function openMarkEditor(im) {
     } else if (e.key === "Delete" || e.key === "Backspace") {
       delSel();
       e.preventDefault();
+    } else if (e.key === "Escape" && S.size) {
+      S.clear(); // Esc сначала снимает выбор, второй Esc — закрывает
+      sel = -1;
+      syncR();
+      draw();
+      e.preventDefault();
     } else if (e.key === "Escape" || e.key === "Enter") {
       e.preventDefault();
       close();
@@ -576,16 +625,30 @@ function openMarkEditor(im) {
   window.addEventListener("keydown", key, true);
   ov.querySelector("#mkMinus").onclick = () => sizeSel(1 / 1.1);
   ov.querySelector("#mkPlus").onclick = () => sizeSel(1.1);
-  ov.querySelector("#mkSame").onclick = () => sizeSel(0);
-  ov.querySelector("#mkR").addEventListener("input", (e) => {
-    im.markR = +e.target.value / 1e3;
+  ov.querySelector("#mkSame").onclick = () => {
+    // все номера одного размера — как выбранный (или общий)
+    const r = S.size ? markRad(im, im.marks[[...S][0]]) : im.markR || 0.032;
+    S.clear();
+    sizeSet(r);
+  };
+  ov.querySelector("#mkR").addEventListener("input", (e) => sizeSet(+e.target.value / 1e3));
+  ov.querySelector("#mkAll").onclick = () => {
+    im.marks.forEach((_, i) => S.add(i));
     syncR();
     draw();
-  });
+  };
+  ov.querySelector("#mkNone").onclick = () => {
+    S.clear();
+    sel = -1;
+    syncR();
+    draw();
+  };
   ov.querySelector("#mkDel").onclick = delSel;
   ov.querySelector("#mkClear").onclick = () => {
     im.marks = [];
+    S.clear();
     sel = -1;
+    syncR();
     draw();
   };
   const ro = new ResizeObserver(fit);

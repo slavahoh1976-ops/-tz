@@ -512,7 +512,7 @@ function tvMuxer(opt) {
 }
 // ---- настройки (project.tz.tv): вкл, длительность, кадров/с, генерация, подпись с таймкодом
 const TV_DURS = [5, 10, 15, 20, 25, 30];
-const TV_GENS = [["logocab", "Значок VIDEO LAND в кабинетах"], ["logocabtz", "Значок «СРОЧНОЕ ТЗ» в кабинетах"], ["cabchase", "Кабинеты: обход змейкой"], ["cabmosaic", "Кабинеты: мозаика"], ["cabwave", "Кабинеты: волна"], ["cabfall", "Кабинет выпал"], ["tetris", "Тетрис из кабинетов"], ["domino", "Домино"], ["glitch", "Глюк карты"], ["snake", "Змейка как в Nokia"], ["snakes", "Змейки (несколько)"], ["pacman", "Pac-Man"], ["ticker", "Бегущая строка"], ["fixer", "Ремонтник чинит кабинеты"], ["tanks", "Танчики"], ["comets", "Кометы (цвета логотипа)"], ["orbs", "Светящиеся шары"], ["rings", "Кольца из центра"], ["radar", "Радар"], ["stripes", "Диагональные полосы"], ["wave", "Цветная волна"], ["sweep", "Бегущие полосы"]];
+const TV_GENS = [["logocab", "Значок VIDEO LAND в кабинетах"], ["logocabtz", "Значок «СРОЧНОЕ ТЗ» в кабинетах"], ["cabchase", "Кабинеты: обход змейкой"], ["cabmosaic", "Кабинеты: мозаика"], ["cabwave", "Кабинеты: волна"], ["cabfall", "Кабинет выпал"], ["tetris", "Тетрис из кабинетов"], ["domino", "Домино"], ["snake", "Змейка как в Nokia"], ["snakes", "Змейки (несколько)"], ["pacman", "Pac-Man"], ["ticker", "Бегущая строка"], ["fixer", "Ремонтник чинит кабинеты"], ["tanks", "Танчики"], ["barrels", "Бочки на балках"], ["duck", "Утиная охота"], ["comets", "Кометы (цвета логотипа)"], ["orbs", "Светящиеся шары"], ["rings", "Кольца из центра"], ["radar", "Радар"], ["stripes", "Диагональные полосы"], ["wave", "Цветная волна"], ["sweep", "Бегущие полосы"]];
 // пара частот кадров ТЗ: 25 → «25 или 50 FPS», 30 → «30 или 60 FPS»
 function tzFpsSet() {
   const t = project.tz || (project.tz = {});
@@ -563,7 +563,7 @@ const TV_OPTS = {
   radar: { spd: 1, size: 1, col: 1, dir: ["По часовой", "Против часовой"] },
   stripes: { spd: 1, size: 1, col: 1, dir: ["╱", "╲"] },
   wave: { spd: 1, dir: ["↘", "→", "↓"] },
-  sweep: { spd: 1, size: 1, col: 1, dir: ["Обе", "Вертикальная", "Горизонтальная"] },
+  sweep: { spd: 1, size: 1, col: 1, dir: ["Обе", "Вертикаль", "Горизонталь"] },
   ticker: { spd: 1, size: 1, col: 1, dir: ["← Влево", "Вправо →"] },
   snakes: { spd: 1, cnt: 1 },
   tanks: { spd: 1, cnt: 1 },
@@ -575,7 +575,13 @@ const TV_OPTS = {
   cabfall: { spd: 1 },
   fixer: { spd: 1 },
   tetris: { spd: 1 },
-  domino: { spd: 1 }
+  domino: { spd: 1 },
+  jumper: { spd: 1 },
+  barrels: { spd: 1 },
+  duck: { spd: 1 },
+  iceclimb: { spd: 1 },
+  maze: { spd: 1 },
+  moto: { spd: 1 }
 };
 // настройки выбранной генерации (с подстановкой значений по умолчанию)
 function tvOpt(cfg, gen) {
@@ -933,6 +939,8 @@ function tvCabImg(c, o, q) {
     c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
   }
 }
+// 4.6.7: генерации с техником — нужен значок VIDEO LAND на груди
+const tvNeedLogo = (g) => g === "logocab" || g === "logocabtz" || g === "cabfall" || g === "fixer" || ["jumper", "barrels", "iceclimb", "maze"].indexOf(g) >= 0;
 function tvHole(c, q) {
   c.save();
   tvCabPath(c, q, 1, 1);
@@ -1061,7 +1069,7 @@ function tvLit(c, o, q, a, boost) {
 }
 const TV_DIM = 0; // 3.1.3: маску не приглушаем
 function tvCabPaint(c, w, h, u0, o, N, i) {
-  const K = (sec) => tvK(o, N, sec), per = { cabchase: 0, cabframes: 4, cabmosaic: 8, cabwave: 6, cabfall: 10, fixer: 12, tetris: 14, domino: 7, smile: 6 }[o.gen];
+  const K = (sec) => tvK(o, N, sec), per = { cabchase: 0, cabframes: 4, cabmosaic: 8, cabwave: 6, cabfall: 10, fixer: 12, tetris: 14, domino: 7, smile: 6, jumper: 10, barrels: 14, duck: 10, iceclimb: 14, maze: 14, moto: 8 }[o.gen];
   const kk = per ? K(per) : tvSpdK(o, 1), rep = per || kk > 1, u = rep ? tvFr(u0 * kk) : u0, cyc = rep ? Math.floor(u0 * kk) : 0;
   const g = o.gen, cabs = o.cabs, n = cabs.length, m = Math.min(w, h), TAU = Math.PI * 2, lwid = Math.max(2, m * 0.006);
   // 3.1.3: маску не затемняем — генерация светлее на фоне маски
@@ -1135,9 +1143,13 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
       const q = cabs[j], p = (q.cx / w + q.cy / h) / 2, a2 = 0.5 + 0.5 * Math.cos(TAU * (u - p));
       tvLit(c, o, q, a2 * a2, a2 > 0.9 ? 0.35 : 0);
     }
+  } else if (TV_GAMES.indexOf(g) >= 0) {
+    tvGamePaint(c, w, h, u, o, cyc); // 4.6.7: игры по кабинетам
   } else if (g === "cabfall") {
     // 3.1.4: кабинеты выпадают, прибегает монтажник и ставит их на место
-    const P = o.cf && o.cf.cyc === cyc ? o.cf : o.cf = tvFallPlan(cabs, w, h, cyc);
+    // 4.6.6: в длинном ролике (от 10 с) через круг выбегает техник; в коротком кабинет встаёт на место сам
+    const tech = N / (o.fps || 25) >= 9.5 && cyc % 2 === 0;
+    const P = o.cf && o.cf.cyc === cyc && o.cf.tech === tech ? o.cf : o.cf = tvFallPlan(cabs, w, h, cyc, tech);
     tvFallDraw(c, o, P, u, w, h, m);
   } else if (g === "fixer") {
     const P = o.fx && o.fx.cyc === cyc ? o.fx : o.fx = tvFixPlan(cabs, w, h, cyc);
@@ -1916,6 +1928,11 @@ function tvSnakesDraw(c, w, h, o, i, N) {
 function tvWorker(c, x, fy, H, face, pose, ph, logo) {
   c.save();
   c.translate(x, fy);
+  if (pose === "panic") {
+    // качает головой и подпрыгивает от ужаса
+    c.translate(0, -Math.abs(Math.sin(ph * 0.5)) * H * 0.04);
+    c.rotate(Math.sin(ph * 0.5) * 0.07);
+  }
   c.scale(face || 1, 1);
   // 3.1.8: мягкий светлый ореол — фигура читается на тёмной маске
   c.shadowColor = "rgba(255,255,255,0.55)";
@@ -1923,7 +1940,7 @@ function tvWorker(c, x, fy, H, face, pose, ph, logo) {
   c.lineCap = "round";
   c.lineJoin = "round";
   const lw = H * 0.085, hip = -0.4 * H, sh = -0.68 * H;
-  const run = pose === "run" || pose === "carry" || pose === "climb", sw = run ? Math.sin(ph) * (pose === "climb" ? 0.45 : 1) : 0;
+  const run = pose === "run" || pose === "carry" || pose === "climb" || pose === "swordrun", sw = run ? Math.sin(ph) * (pose === "climb" ? 0.45 : 1) : 0;
   // ноги
   c.strokeStyle = "#5d6573";
   c.lineWidth = lw;
@@ -1977,6 +1994,20 @@ function tvWorker(c, x, fy, H, face, pose, ph, logo) {
     aBack = 0.3;
     aFront = Math.PI * 0.55 + Math.sin(ph) * 0.7;
     wr = true;
+  } else if (pose === "swordrun") {
+    // 4.6.7: бежит с мечом (ключом) наперевес
+    aBack = -sw * 0.9;
+    aFront = Math.PI * 0.45;
+    wr = true;
+  } else if (pose === "slash") {
+    // взмах мечом
+    aBack = 0.25;
+    aFront = Math.PI * 0.35 + Math.sin(ph) * 0.9;
+    wr = true;
+  } else if (pose === "panic") {
+    // 4.6.6: схватился за голову — руки к каске, качается
+    aBack = Math.PI - 0.42 + Math.sin(ph) * 0.06;
+    aFront = Math.PI + 0.42 - Math.sin(ph) * 0.06;
   } else if (pose === "thumb") {
     aBack = 0.2;
     aFront = Math.PI * 0.5;
@@ -2039,42 +2070,12 @@ function tvWorker(c, x, fy, H, face, pose, ph, logo) {
   c.fillRect(-hr * 0.12, hy - hr * 1.3, hr * 0.24, hr * 1.0);
   c.restore();
 }
-function tvBubble(c, x, y, text, fs, a) {
-  if (a <= 0.01) return;
-  const fnt = typeof FONT !== "undefined" ? FONT : "sans-serif";
-  c.save();
-  c.globalAlpha *= a;
-  c.font = "bold " + Math.round(fs) + "px " + fnt;
-  const tw = c.measureText(text).width, pw = tw + fs * 0.9, ph = fs * 1.5, bx = Math.max(2, Math.min(c.canvas.width - pw - 2, x - pw / 2)), by = Math.max(2, y - ph - fs * 0.5);
-  y = Math.max(by + ph + fs * 0.3, y);
-  c.fillStyle = "#ffffff";
-  c.strokeStyle = "#111";
-  c.lineWidth = Math.max(1.5, fs * 0.08);
-  c.beginPath();
-  const r = ph * 0.35;
-  c.moveTo(bx + r, by);
-  c.arcTo(bx + pw, by, bx + pw, by + ph, r);
-  c.arcTo(bx + pw, by + ph, bx, by + ph, r);
-  c.lineTo(x + fs * 0.3, by + ph);
-  c.lineTo(x, y - fs * 0.1);
-  c.lineTo(x - fs * 0.2, by + ph);
-  c.arcTo(bx, by + ph, bx, by, r);
-  c.arcTo(bx, by, bx + pw, by, r);
-  c.closePath();
-  c.fill();
-  c.stroke();
-  c.fillStyle = "#111";
-  c.textAlign = "center";
-  c.textBaseline = "middle";
-  c.fillText(text, bx + pw / 2, by + ph / 2);
-  c.restore();
-}
 const tvSm = (x) => {
   const t = Math.max(0, Math.min(1, x));
   return t * t * (3 - 2 * t);
 };
 // --- «Кабинет выпал»: план одного цикла
-function tvFallPlan(cabs, w, h, cyc) {
+function tvFallPlan(cabs, w, h, cyc, tech) {
   const n = cabs.length, cnt = Math.max(1, Math.min(4, Math.round(n / 20))), pick = [];
   for (let j = 0; pick.length < cnt && j < n * 4; j++) {
     const k = Math.floor(tvHash(j * 3.1 + 5 + cyc * 17.7) * n);
@@ -2085,10 +2086,15 @@ function tvFallPlan(cabs, w, h, cyc) {
     const q = cabs[k], side = j % 2 ? -1 : 1, lieH = q.w, fx = Math.max(q.h / 2 + 2, Math.min(w - q.h / 2 - 2, q.cx + side * q.w * 0.7));
     return { k, q, side, fx, fyc: h - lieH / 2, t0: 0.02 + j * 0.035 };
   });
+  if (!tech) {
+    // 4.6.6: без техника — полежал тёмным и сам запрыгнул на место
+    items.forEach((it, j) => { it.self = true; it.tt = 0.6 + j * 0.07; });
+    return { cyc, tech, items, seg: [], H, v: 1 };
+  }
   // маршрут монтажника: по порядку слева направо
   const order = items.slice().sort((a, b) => a.fx - b.fx), seg = [];
   let x = -H, dist = 0;
-  const acts = order.length * 0.06 + 0.05;
+  const acts = order.length * 0.06 + 0.05 + 0.08;
   for (const it of order) {
     dist += Math.abs(it.fx - x) + Math.abs(it.q.cx - it.fx);
     x = it.q.cx;
@@ -2097,10 +2103,27 @@ function tvFallPlan(cabs, w, h, cyc) {
   const tStart = 0.3, tEnd = 0.97, v = dist / Math.max(0.1, tEnd - tStart - acts);
   let t = tStart;
   x = -H;
+  let first = true;
   for (const it of order) {
     const d1 = Math.abs(it.fx - x) / v;
-    seg.push({ a: t, b: t + d1, type: "run", x0: x, x1: it.fx });
-    t += d1;
+    if (first) {
+      // 4.6.6: выбежал, увидел выпавший кабинет — схватился за голову
+      const dir = Math.sign(it.fx - x || 1);
+      let xs = it.fx - dir * P_SEE * H;
+      xs = dir > 0 ? Math.min(it.fx, Math.max(xs, H * 0.35)) : Math.max(it.fx, Math.min(xs, w - H * 0.35)); // пугается в кадре
+      const d0 = Math.abs(xs - x) / v;
+      seg.push({ a: t, b: t + d0, type: "run", x0: x, x1: xs });
+      t += d0;
+      seg.push({ a: t, b: t + 0.08, type: "panic", x0: xs, x1: xs, face: Math.sign(it.fx - x || 1) });
+      t += 0.08;
+      const d2 = Math.abs(it.fx - xs) / v;
+      seg.push({ a: t, b: t + d2, type: "run", x0: xs, x1: it.fx });
+      t += d2;
+      first = false;
+    } else {
+      seg.push({ a: t, b: t + d1, type: "run", x0: x, x1: it.fx });
+      t += d1;
+    }
     seg.push({ a: t, b: t + 0.025, type: "pick", x0: it.fx, x1: it.fx, it });
     it.tp = t;
     t += 0.025;
@@ -2115,26 +2138,26 @@ function tvFallPlan(cabs, w, h, cyc) {
   seg.push({ a: t, b: t + 0.05, type: "thumb", x0: x, x1: x });
   t += 0.05;
   seg.push({ a: t, b: Math.max(t + 0.01, tEnd), type: "run", x0: x, x1: w + H });
-  return { cyc, items, seg, H, v };
+  return { cyc, tech, items, seg, H, v };
 }
-// выпавший кабинет: светлее маски и с жёлтой рамкой — чтобы его было видно на фоне маски
+const P_SEE = 0.9; // на каком расстоянии (в ростах) техник замечает кабинет
+// 4.6.6: выпавший кабинет потух — тёмный корпус с едва видной картинкой и серой рамкой
 function tvLooseCab(c, o, q, cx, cy, rot) {
   c.save();
   tvCabPath(c, q, 1, 1, cx - q.cx, cy - q.cy, rot);
   c.save();
   c.clip();
-  tvCabImg(c, o, q);
-  c.globalCompositeOperation = "lighter";
-  c.globalAlpha = 0.8;
+  c.fillStyle = "#111316";
+  c.fill();
+  c.globalAlpha = 0.16;
   tvCabImg(c, o, q);
   c.restore();
-  c.lineWidth = Math.max(2, Math.min(q.w, q.h) * 0.05);
-  c.strokeStyle = "#ffdb0d";
+  c.lineWidth = Math.max(2, Math.min(q.w, q.h) * 0.04);
+  c.strokeStyle = "#5b6470";
   c.stroke();
   c.restore();
 }
 function tvFallDraw(c, o, P, u, w, h, m) {
-  const fs = Math.max(12, P.H * 0.16);
   // монтажник сейчас
   let wx = -P.H * 2, pose = "run", face = 1, cur = null;
   for (const s of P.seg) if (u >= s.a && u < s.b) {
@@ -2142,9 +2165,10 @@ function tvFallDraw(c, o, P, u, w, h, m) {
     const f = (u - s.a) / Math.max(1e-6, s.b - s.a);
     wx = s.x0 + (s.x1 - s.x0) * f;
     face = s.x1 < s.x0 ? -1 : s.x1 > s.x0 ? 1 : face;
-    pose = s.type === "carry" ? "carry" : s.type === "throw" ? "throw" : s.type === "thumb" ? "thumb" : s.type === "pick" ? "carry" : "run";
+    pose = s.type === "carry" ? "carry" : s.type === "throw" ? "throw" : s.type === "thumb" ? "thumb" : s.type === "pick" ? "carry" : s.type === "panic" ? "panic" : "run";
+    if (s.type === "panic") face = s.face;
   }
-  const ph = wx / (P.H * 0.22);
+  const ph = pose === "panic" ? (u - cur.a) * 260 : wx / (P.H * 0.22);
   // кабинеты
   for (const it of P.items) {
     const q = it.q, t = (u - it.t0) / 0.2;
@@ -2153,7 +2177,7 @@ function tvFallDraw(c, o, P, u, w, h, m) {
     else if (it.tt != null && u >= it.tt + 0.045) state = "in";
     else if (it.tt != null && u >= it.tt) {
       // летит из рук на место
-      const f = tvSm((u - it.tt) / 0.045), sx = q.cx, sy = h - P.H * 1.05 - q.h / 2;
+      const f = tvSm((u - it.tt) / 0.045), sx = it.self ? it.fx : q.cx, sy = it.self ? it.fyc : h - P.H * 1.05 - q.h / 2;
       cx = sx + (q.cx - sx) * f;
       cy = sy + (q.cy - sy) * f - Math.sin(f * Math.PI) * q.h * 1.2;
       rot = (1 - f) * 360;
@@ -2175,24 +2199,20 @@ function tvFallDraw(c, o, P, u, w, h, m) {
       state = "fall";
     }
     const away = state === "fall" || state === "carry" || state === "fly";
-    if (away) {
+    if (away) tvHole(c, q); // на месте кабинета — чёрная дыра
+    if (state === "wob") {
+      // ещё горит — шатается на месте, потом выпадает и гаснет
       tvHole(c, q);
-      if (state === "fall" || state === "carry") {
-        c.save();
-        c.fillStyle = "#ffdb0d";
-        c.font = "bold " + Math.round(Math.min(q.w, q.h) * 0.3) + "px " + (typeof FONT !== "undefined" ? FONT : "sans-serif");
-        c.textAlign = "center";
-        c.textBaseline = "middle";
-        c.fillText("ОЙ!", q.cx, q.cy);
-        c.restore();
-      }
-    }
-    if (state !== "in" && state !== "carry") tvLooseCab(c, o, q, cx, cy, rot);
-    // встал на место — вспышка и «ЩЁЛК!»
-    if (it.tt != null && u >= it.tt + 0.045 && u < it.tt + 0.1) {
-      const f = (u - it.tt - 0.045) / 0.055;
-      tvLit(c, o, q, 1 - f, 2);
-      tvBubble(c, q.cx, q.cy - q.h * 0.3, "ЩЁЛК!", fs, 1 - f * f);
+      c.save();
+      tvCabPath(c, q, 1, 1, 0, 0, rot);
+      c.clip();
+      tvCabImg(c, o, q);
+      c.restore();
+    } else if (state !== "in" && state !== "carry") tvLooseCab(c, o, q, cx, cy, rot);
+    // 4.6.6: встал на место — включился: мигнул и загорелся
+    if (it.tt != null && u >= it.tt + 0.045 && u < it.tt + 0.12) {
+      const f = (u - it.tt - 0.045) / 0.075, blink = f < 0.35 ? (Math.floor(f * 20) % 2 ? 0.2 : 1) : 1 - (f - 0.35) / 0.65;
+      tvLit(c, o, q, blink, 1.5);
     }
     it._cx = cx;
     it._cy = cy;
@@ -2201,15 +2221,7 @@ function tvFallDraw(c, o, P, u, w, h, m) {
   }
   if (cur) {
     tvWorker(c, wx, h - 2, P.H, face, pose, ph, o.logo);
-    for (const it of P.items) if (it._st === "carry") {
-      const q = it.q;
-      tvLooseCab(c, o, q, it._cx, it._cy, it._rot);
-      if (u - it.tp < 0.1) tvBubble(c, wx + P.H * 0.3, h - P.H * 1.1 - q.h, "УХ!", fs, 1);
-    }
-    const first = P.seg[0];
-    if (u < first.a + 0.07) tvBubble(c, Math.max(P.H, wx + P.H * 0.4), h - P.H * 1.05, "ЩАС ПОЧИНЮ!", fs, 1);
-    if (cur.type === "throw") tvBubble(c, wx + P.H * 0.4 * face, h - P.H * 1.05, "ОП!", fs, 1);
-    if (cur.type === "thumb") tvBubble(c, wx + P.H * 0.4, h - P.H * 1.05, "ГОТОВО!", fs, 1);
+    for (const it of P.items) if (it._st === "carry") tvLooseCab(c, o, it.q, it._cx, it._cy, it._rot);
   }
 }
 // --- «Ремонтник» (3.1.4): кабинеты ломаются; монтажник бегает по полу, у сломанного ставит стремянку,
@@ -2287,7 +2299,7 @@ function tvLadder(c, x, y0, y1, H) {
   c.restore();
 }
 function tvFixDraw(c, o, P, u, w, h, i) {
-  const cabs = o.cabs, fs = Math.max(12, P.H * 0.12);
+  const cabs = o.cabs;
   // сломанные кабинеты (до починки) — красный засвет, «ERR», дёргается
   const appear = tvSm(u / 0.04);
   for (const k of P.broken) {
@@ -2296,7 +2308,6 @@ function tvFixDraw(c, o, P, u, w, h, i) {
       const f = (u - dn) / 0.05;
       if (f < 1) {
         tvLit(c, o, q, 1 - f, 2.5);
-        tvBubble(c, q.cx, q.cy - q.h * 0.5, "OK", fs, 1 - f);
       }
       continue;
     }
@@ -2314,11 +2325,6 @@ function tvFixDraw(c, o, P, u, w, h, i) {
       c.fillRect(-q.w / 2, y, q.w, q.h / 18);
     }
     c.globalCompositeOperation = "source-over";
-    c.fillStyle = "#ffffff";
-    c.font = "bold " + Math.round(Math.min(q.w, q.h) * 0.24) + "px " + (typeof FONT !== "undefined" ? FONT : "sans-serif");
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillText("ERR", 0, 0);
     c.restore();
   }
   let s = null;
@@ -2348,7 +2354,6 @@ function tvFixDraw(c, o, P, u, w, h, i) {
         c.stroke();
       }
       c.restore();
-      if (f > 0.15 && f < 0.85) tvBubble(c, x - P.H * 0.1, y - P.H * 1.02, "ДЗЫНЬ!", fs, 1);
     }
   }
   tvWorker(c, x, y, P.H, face, pose, ph, o.logo);
@@ -2787,8 +2792,9 @@ function tvPaint(c, w, h, i, N, o) {
     c.fillRect(0, 0, w, h);
   };
   if (g === "ticker") tvTicker(c, w, h, i, N, o);
+  else if (typeof TV_NEW !== "undefined" && TV_NEW[g]) TV_NEW[g](c, w, h, i, N, o); // 4.6.8: из «Генератора масок»
   else if (TV_GEO.indexOf(g) >= 0) o.geoFree ? tvGeoFree(c, w, h, i, N, o) : tvGeoCab(c, w, h, i, N, o);
-  else if (/^cab|^logocab(tz)?$|^tetris$|^domino$|^glitch$|^smile$|^snakes?$|^pacman$|^fixer$|^tanks$/.test(g)) {
+  else if (/^cab|^logocab(tz)?$|^tetris$|^domino$|^glitch$|^smile$|^snakes?$|^pacman$|^fixer$|^tanks$|^jumper$|^barrels$|^duck$|^iceclimb$|^maze$|^moto$/.test(g)) {
     if (!o.cabs || !o.cabs.length) o.cabs = tvFakeCabs(w, h);
     tvCabPaint(c, w, h, u, o, N, i);
   }
@@ -3156,7 +3162,7 @@ async function tvMakeCut(c, w, h, name, label, onFrame) {
   const r = await renderBands(W0, H0, (x) => drawMask(x, st2, 1, guidesOf(st2)));
   const bg = await tvBitmap(r.png);
   let logo = null;
-  if (cfg.gen === "logocab" || cfg.gen === "logocabtz" || cfg.gen === "cabfall" || cfg.gen === "fixer") {
+  if (tvNeedLogo(cfg.gen)) {
     try {
       logo = cfg.gen === "logocabtz" ? await tvAppLogoImg() : await tvLogoImg("i");
     } catch (e) {
@@ -3209,7 +3215,7 @@ async function tvMakeOne(png, w, h, name, label, onFrame, cabs, geo) {
   if (!cd) throw new Error("для этого типа ТЗ тестовые видео не делаются");
   const N = cfg.dur * cfg.fps, bg = png ? await tvBitmap(png) : null;
   let logo = null;
-  if (cfg.gen === "logocab" || cfg.gen === "logocabtz" || cfg.gen === "cabfall" || cfg.gen === "fixer") {
+  if (tvNeedLogo(cfg.gen)) {
     try {
       logo = cfg.gen === "logocabtz" ? await tvAppLogoImg() : await tvLogoImg("i"); // только значок, без надписи
     } catch (e) {

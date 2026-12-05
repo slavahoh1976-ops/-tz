@@ -95,7 +95,7 @@
       <label class="chk" id="tSvgRow" title="Папка SVG в архиве ТЗ: каждая маска и поле вектором (кривыми) — для дизайнеров и печати. Надписи на масках — кривыми, если подключён свой шрифт."><input type="checkbox" id="tSvg"> SVG-маски в архив (папка SVG)</label>
       <div class="row" id="tFpsRow" title="Частота кадров контента в тексте ТЗ (Resolume, D3, MP4) и в тестовых видео"><span class="lbl">Частота кадров</span><div class="ctl"><div class="seg" id="tFpsSet" role="group" aria-label="Частота кадров"><button data-v="25">25 / 50</button><button data-v="30">30 / 60</button></div></div></div>
       <label class="chk" id="tTvRow" title="Папка test-video в архиве ТЗ: на каждую маску — короткое видео в её разрешении и кодеке ТЗ, на фоне маски идёт движение. Удобно проверить мэппинг и медиасервер до прихода контента."><input type="checkbox" id="tTv"> Тестовые видео в архив (папка test-video)</label>
-      <div id="tTvBox" hidden>
+      <div id="tTvBox" class="tvcomp" hidden>
         <div class="row"><label for="tTvGen">Генерация</label><div class="ctl"><select id="tTvGen" class="grow"></select></div></div>
         <div class="row" title="С маской — генерация поверх маски (кабинеты, номера, надпись). Без маски — только генерация на чёрном. Альфа — только генерация на прозрачном фоне, в кодеке ТЗ: Resolume — DXV3 с альфой, D3 — HAP Alpha; в MP4 прозрачности не бывает"><span class="lbl">Фон</span><div class="ctl"><div class="seg" id="tTvMask" role="group" aria-label="Фон генерации"><button type="button" data-v="mask">С маской</button><button type="button" data-v="black">Без маски</button><button type="button" data-v="alpha">Альфа</button></div></div></div>
         <div class="row" id="tTvGeoRow" hidden title="По кабинетам — каждый кабинет светится одним цветом. Свободно — рисунок плавный, с точностью до пикселя"><span class="lbl">Рисунок</span><div class="ctl"><div class="seg" id="tTvGeo" role="group" aria-label="Рисунок генерации"><button data-v="cab">По кабинетам</button><button data-v="free">Свободно</button></div></div></div>
@@ -337,7 +337,7 @@
     </div></details>
 
     <details class="sec tsec" id="sumSec" open><summary>ТЕХНИЧЕСКАЯ ИНФОРМАЦИЯ</summary><div class="sec-body">
-      <p class="hint">Только для себя — в ТЗ не входит. Примерно: выходы 4K, контроллеры NovaStar MCTRL4K, кабинеты по типам.</p>
+      <p class="hint">Примерно: выходы 4K, контроллеры NovaStar MCTRL4K, кабинеты по типам.</p>
       <div id="sumBox"></div>
       <div class="btns"><button class="b" id="sumSavePdf" title="Сохранить техническую информацию в PDF">Сохранить PDF</button><button class="b" id="sumSaveCsv" title="Таблица для Excel / Numbers">Сохранить CSV</button></div>
     </div></details>
@@ -345,9 +345,9 @@
     <details class="sec" open><summary>ЭКРАН И КАБИНЕТЫ</summary><div class="sec-body">
       <div class="ctl"><select id="screens" class="grow"></select><button class="b" id="btnAddScreen">+ Экран</button><button class="b sq" id="btnDelScreen" aria-label="Удалить экран">−</button></div>
       <label class="chk"><input type="checkbox" id="scrRenum" checked> переназначать номера экранов после смены порядка</label>
-      <div class="seg kind" role="group" aria-label="Вид экрана" style="align-self:flex-start">
+      <div class="kindbox"><span class="kindcap">Тип маски</span><div class="seg kind" role="group" aria-label="Тип маски">
         <button data-kind="led" aria-pressed="true">LED</button><button data-kind="proj" aria-pressed="false">Проекция</button><button data-kind="tv" aria-pressed="false" title="ТВ-панели: настроечная картинка">ТВ-панели</button><button data-kind="pix" aria-pressed="false" title="Pixel drop: Fantaled, палки, бочки">Pixel drop</button><button data-kind="ring" aria-pressed="false" title="Кольцо: кабинеты по кругу или эллипсу">Кольцо</button><button data-kind="vol" aria-pressed="false">Волюметрик</button>
-      </div>
+      </div></div>
       <div class="ctl ffile no-vol" id="mFileRow"><span class="ffile-lbl">Имя файла</span><span class="ffile-pre" id="mFilePre" title="Размер маски — подставляется сам">—</span><input type="text" id="mFile" class="grow" spellcheck="false" title="Имя файла маски после размера. Если стереть — снова название экрана" aria-label="Имя файла маски"></div>
     </div></details>
     <details class="sec led-only" open><summary>ДАННЫЕ</summary><div class="sec-body" id="ledData">
@@ -570,10 +570,10 @@
       <p class="hint">Левый квадрат — цвет выделенного кабинета: нажмите и выберите цвет — выделенные сразу перекрасятся. «Покрасить» — последним выбранным цветом.</p>
       <div class="row"><span class="lbl">Угловые кабинеты</span><div class="ctl">
         <div class="seg corner" role="group" aria-label="Треугольники: какая половина светится">
-          <button data-corner="0" title="Треугольник: светится нижняя левая половина">◣</button>
-          <button data-corner="1" title="Треугольник: светится верхняя левая половина">◤</button>
-          <button data-corner="2" title="Треугольник: светится верхняя правая половина">◥</button>
-          <button data-corner="3" title="Треугольник: светится нижняя правая половина">◢</button>
+          <button data-corner="0" title="Треугольник: светится нижняя левая половина"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M2 2V14H14Z" fill="currentColor"/></svg></button>
+          <button data-corner="1" title="Треугольник: светится верхняя левая половина"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M2 14V2H14Z" fill="currentColor"/></svg></button>
+          <button data-corner="2" title="Треугольник: светится верхняя правая половина"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M2 2H14V14Z" fill="currentColor"/></svg></button>
+          <button data-corner="3" title="Треугольник: светится нижняя правая половина"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M14 2V14H2Z" fill="currentColor"/></svg></button>
         </div>
         <div class="seg corner" role="group" aria-label="Четверти круга">
           <button data-corner="4" title="Четверть круга от нижнего левого угла"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M2 14V2A12 12 0 0 1 14 14Z" fill="currentColor"/></svg></button>
