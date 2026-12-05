@@ -1,13 +1,13 @@
 {
- "version": "4.6.4",
- "notes": "4.6.4: в общем поле надписи масок уменьшаются и уходят вниз — надпись поля главная, текст на текст не ложится; подписи экранов крупные и в ширину своего экрана. Бриф — только на сайте.",
+ "version": "4.6.9",
+ "notes": "4.6.5–4.6.9: кнопки «двигать/поворачивать кабинет» сбрасываются; выделен «Тип маски» (в один ряд); погашенные кабинеты LED и кольца — тёмный пунктир с крестиком; углы одного размера; «Кабинет выпал» гаснет и включается, в длинной версии выбегает техник; убраны «Глюк карты», «Прыгун», надписи у ремонтника и строка «кадр» в часах; новые игры «Бочки на балках», «Утиная охота»; 8 генераций из «Генератора масок»; номера экранов в ТЗ — размер выбранных или всех",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "672005c62867b54640f2790781a0e16cfbff26cbc876c263c73009999ad8273f"
+  "sha256": "ea10fca3ee5c02bed890479b95a4903af7e025b570f741f7d358ac6b92b6b3cf"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "b2983f759a15f00e6d3c7669dd575473b0fc6209140ceca9e35ba9619b714dd3"
+  "sha256": "647a33012c88ff0355612117649e1878eb91b8c8eb453ccc0aaf12f8bb468d6e"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"

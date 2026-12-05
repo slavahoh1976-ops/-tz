@@ -157,6 +157,36 @@ function draw() {
     pctx.strokeRect(x + lw / 2 + 1, y + lw / 2 + 1, ww - lw - 2, hh - lw - 2);
     pctx.restore();
   }
+  if ((!st.kind || st.kind === "led") && (st.blackCabinets || []).length) {
+    // 4.6.6: погашенный кабинет — как у кольца: пунктирный контур и крестик, только на экране (в PNG, ТЗ и масках его нет)
+    pctx.save();
+    pctx.setLineDash([4, 4]);
+    pctx.lineWidth = 1;
+    pctx.strokeStyle = "rgba(255,255,255,0.13)"; // 4.6.7: темнее — почти не видно, только подсказка
+    pctx.fillStyle = "rgba(255,255,255,0.015)";
+    for (const k of st.blackCabinets) {
+      const p = parseKey(k);
+      if (!p || p[0] >= st.cabCols || p[1] >= st.cabRows) continue;
+      const [x, y, ww, hh] = cellRect(p[0], p[1]), ra = cabRotOf(st, p[0], p[1]);
+      pctx.save();
+      if (ra) {
+        pctx.translate(x + ww / 2, y + hh / 2);
+        pctx.rotate(ra * Math.PI / 180);
+        pctx.translate(-(x + ww / 2), -(y + hh / 2));
+      }
+      const x0 = x + 1.5, y0 = y + 1.5, x1 = x + ww - 1.5, y1 = y + hh - 1.5;
+      pctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      pctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      pctx.beginPath();
+      pctx.moveTo(x0, y0);
+      pctx.lineTo(x1, y1);
+      pctx.moveTo(x1, y0);
+      pctx.lineTo(x0, y1);
+      pctx.stroke();
+      pctx.restore();
+    }
+    pctx.restore();
+  }
   if ((!st.kind || st.kind === "led") && (st.cabGroups || []).length) {
     // 2.0.173: кабинеты в группах помечены жёлтым пунктиром — только на экране, в PNG/ТЗ этого нет
     pctx.save();
@@ -397,8 +427,15 @@ function ledSelPri(st) {
 // точка поворота выбранного кабинета / группы на экране
 // 2.0.193: поворот кабинетов включается галочкой (по умолчанию выключен — нет зелёной точки, нельзя случайно повернуть)
 // 3.0.32: двигать кабинеты мышью — тоже галочкой (по умолчанию выключено)
-let cabMoveOn = (() => { try { return localStorage.getItem("ledmask.cabMoveOn") === "1"; } catch (e) { return false; } })();
-let cabRotOn = (() => { try { return localStorage.getItem("ledmask.cabRotOn") === "1"; } catch (e) { return false; } })();
+// 4.6.6: не запоминаются — при запуске, «Новом» и открытии проекта снова выключены (значение по умолчанию)
+let cabMoveOn = false;
+let cabRotOn = false;
+function cabPermReset() {
+  cabMoveOn = false;
+  cabRotOn = false;
+  try { localStorage.removeItem("ledmask.cabMoveOn"); localStorage.removeItem("ledmask.cabRotOn"); } catch (e) { /* нет хранилища */ }
+  if (typeof syncCabRotUI === "function") try { syncCabRotUI(); } catch (e) { /* интерфейс ещё не готов */ }
+}
 function ledRotInfo(st) {
   if (!cabRotOn) return null;
   if (!L || st.kind && st.kind !== "led" || !ui.selected.size) return null;

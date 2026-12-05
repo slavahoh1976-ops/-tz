@@ -2697,3 +2697,21 @@ html[data-page=out] .fbar .fb-ins {
 .tvsize .warn { color: #ff8a65; }
 /* 3.1.16: альфа-канал — под прозрачной генерацией «шахматка», как в графических редакторах */
 .tvprev.alpha { background-color: #3a3a3a; background-image: linear-gradient(45deg, #5a5a5a 25%, transparent 25%, transparent 75%, #5a5a5a 75%), linear-gradient(45deg, #5a5a5a 25%, transparent 25%, transparent 75%, #5a5a5a 75%); background-size: 16px 16px; background-position: 0 0, 8px 8px; }
+
+/* 4.6.6: тип маски — заметнее */
+.kindbox { display: flex; flex-direction: column; gap: 6px; align-self: stretch; border: 1px solid var(--accent); border-radius: 12px; padding: 8px 10px 10px; background: rgba(25,197,181,.06); }
+.kindcap { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.seg.kind { align-self: stretch; display: flex; flex-wrap: nowrap !important; }
+.seg.kind button { flex: 1 1 auto; white-space: nowrap; font-size: 13px; font-weight: 600; padding: 8px 6px; color: var(--fg); min-width: 0; }
+.seg.kind button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent), 0 0 14px rgba(25,197,181,.45); }
+/* 4.6.6: настройки генерации — компактнее */
+.tvcomp .row { grid-template-columns: 104px minmax(0, 1fr); gap: 6px; margin: 0; min-height: 0; }
+.tvcomp .row > .lbl, .tvcomp .row > label { font-size: 12px; }
+.tvcomp .seg { padding: 2px; }
+.tvcomp .seg button { padding: 4px 8px; font-size: 12px; }
+.tvcomp #tTvOpts { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }
+.tvcomp .tvprev { margin: 4px 0 6px; }
+/* 4.6.9: тип маски — всегда в один ряд; на узкой панели шрифт чуть меньше */
+.kindbox { container-type: inline-size; }
+@container (max-width: 380px) { .seg.kind button { font-size: 12px; padding: 7px 4px; } }
+@container (max-width: 320px) { .seg.kind button { font-size: 11px; padding: 6px 2px; } }
