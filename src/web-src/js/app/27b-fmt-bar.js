@@ -109,6 +109,12 @@ for (const [id, src] of FB_SH_NUM) $(id).addEventListener("input", (e) => {
   fbFire(src, e.target.value, "input");
   fbQueue();
 });
+// 4.6.10: подпись размера фигуры — зеркало «Размер на фигуре»
+const FB_SH_SEL = [["fbSz", "shapeSz"], ["fbSzU", "shapeSzU"]];
+for (const [id, src] of FB_SH_SEL) $(id).addEventListener("change", (e) => {
+  fbFire(src, e.target.value, "change");
+  fbSync();
+});
 const FB_SH_CHK = [["fbShLock", "shapeLock"], ["fbShFlip", "shapeFlip"], ["fbShInv", "shapeInv"]];
 for (const [id, src] of FB_SH_CHK) $(id).onclick = () => {
   fbFire(src, !$(src).checked, "change");
@@ -147,6 +153,10 @@ function fbShapeSync() {
     const a = $(id), b = $(src);
     if (document.activeElement !== a) a.value = b.value;
     a.disabled = b.disabled;
+  }
+  for (const [id, src] of FB_SH_SEL) {
+    setVal($(id), $(src).value);
+    $(id).disabled = $(src).disabled;
   }
   for (const [id, src] of FB_SH_CHK) {
     $(id).setAttribute("aria-pressed", String(!!$(src).checked));

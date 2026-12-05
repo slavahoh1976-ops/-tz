@@ -630,6 +630,7 @@ function drawCachePx(ctx, st, s, Wp, Hp) {
   };
   const lw = Math.max(1, Math.round((st.cacheLineW || 6) * s)), la = Math.max(0.05, Math.min(1, (st.cacheLineA == null ? 100 : +st.cacheLineA) / 100));
   for (const c of list) if (st.cacheLine !== false || c.frame) stroke(c, lw, st.cacheLineColor || "#FFFFFF", la);
+  drawShapeSizes(ctx, st, s);
 }
 // 3.0.3: заливка фигуры цветом (fill — включена, fc — цвет, fa — плотность %); поверх кабинетов, под сеткой и номерами.
 // Старое поле fa без fill (из давних версий) ни на что не влияет
@@ -642,6 +643,55 @@ function drawShapeFills(ctx, st, s) {
     ctx.globalAlpha = a;
     ctx.fillStyle = c.fc || "#FF0000";
     ctx.fill();
+    ctx.restore();
+  }
+}
+// 4.6.10: размер фигуры (м или см) прямо на каше — место выбирается по ПКМ: c.sz = tl/tr/bl/br/c/top/bot, c.szU = "cm" — сантиметры
+const SHAPE_SZ_POS = [["tl", "Слева сверху"], ["tr", "Справа сверху"], ["bl", "Слева снизу"], ["br", "Справа снизу"], ["c", "В центре"], ["top", "Над фигурой"], ["bot", "Под фигурой"]];
+function shapeSizeText(st, c) {
+  if (typeof shapeCm !== "function") return "";
+  const [wc, hc] = shapeCm(st, c), wm = wc / 100, hm = hc / 100;
+  if (!(wm > 0 && hm > 0)) return "";
+  const f = (v, d) => String(+v.toFixed(d)).replace(".", ",");
+  if (c.szU === "cm") return f(wc, 1) + " × " + f(hc, 1) + " см";
+  return f(wm, 3) + " × " + f(hm, 3) + " м";
+}
+function drawShapeSizes(ctx, st, s) {
+  for (const c of st.cacheShapes || []) {
+    if (!c.sz) continue;
+    const txt = shapeSizeText(st, c);
+    if (!txt) continue;
+    const hw = c.w / 2 * s, hh = c.h / 2 * s, out = c.sz === "top" || c.sz === "bot";
+    let fs = Math.max(8, Math.min(hw, hh) * 2 * 0.1);
+    ctx.save();
+    ctx.translate(c.x * s, c.y * s);
+    ctx.rotate((+c.rot || 0) * Math.PI / 180);
+    // строгий шрифт без обводки
+    const setF = () => { ctx.font = "500 " + Math.round(fs) + 'px "LMG Sans", Arial, "Liberation Sans", Helvetica, sans-serif'; };
+    setF();
+    // не шире фигуры (с полями)
+    const room = (out ? hw * 2 : hw * 2 * (c.t === "circle" ? 0.62 : c.t === "round" || c.t === "bez" ? 0.9 : 0.6)) - fs;
+    const tw0 = ctx.measureText(txt).width;
+    if (tw0 > room && room > 0) {
+      fs = Math.max(8, fs * room / tw0);
+      setF();
+    }
+    const pad = fs * 0.45 + Math.max(1, (st.cacheLineW || 6) * s);
+    // угол внутри фигуры: у круга/овала — точка на 45°, у остальных не-прямоугольников — немного внутрь
+    const k = c.t === "circle" ? 0.707 : c.t === "pent" ? 0.62 : c.t === "trap" ? 0.75 : c.t === "bez" ? 0.8 : 1;
+    let x = 0, y = 0, al = "center", bl = "middle";
+    const L = c.sz[1] === "l", T = c.sz[0] === "t";
+    if (c.sz === "c") { /* центр */ } else if (c.sz === "top") { y = -hh - pad; bl = "bottom"; } else if (c.sz === "bot") { y = hh + pad; bl = "top"; } else {
+      const rr = c.t === "round" ? (shapeR(c) || 0) * s * 0.3 : 0;
+      x = (L ? -1 : 1) * (hw * k - pad - rr);
+      y = (T ? -1 : 1) * (hh * k - pad - rr);
+      al = L ? "left" : "right";
+      bl = T ? "top" : "bottom";
+    }
+    ctx.textAlign = al;
+    ctx.textBaseline = bl;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillText(txt, x, y);
     ctx.restore();
   }
 }

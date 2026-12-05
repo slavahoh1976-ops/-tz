@@ -203,7 +203,7 @@ function bezFinish() {
     status("Нужно хотя бы 3 точки", true);
     return;
   }
-  const st = S(), pts = d.map((q) => ({ ...q })), c = { t: "bez", pts, x: 0, y: 0, w: 2, h: 2, rot: 0, r: 0, lock: false, inv: false, dimOnly: true, frame: false };
+  const st = S(), pts = d.map((q) => ({ ...q })), c = { t: "bez", pts, x: 0, y: 0, w: 2, h: 2, rot: 0, r: 0, lock: false, inv: false, dimOnly: true, frame: false, sz: "c", szU: "cm" };
   bezNormalize(c);
   (st.cacheShapes || (st.cacheShapes = [])).push(c);
   ui.bezDraw = null;
@@ -436,6 +436,12 @@ function trapLocal(c, rx, ry) {
   const tw = rx * trapTb(c), sk = trapSk(c), off = (rx - tw) * sk;
   return [sk > 0 ? -tw + off : tw + off, c.flip ? ry : -ry];
 }
+// 4.6.10: реальный размер фигуры в см — введённое вручную значение, пока размер в пикселях не меняли
+function shapeCm(st, c) {
+  const [mx, my] = mmPerPx(st);
+  const one = (k, f) => +c[k + "cm"] > 0 && c[k + "cmPx"] === c[k] ? +c[k + "cm"] : +(c[k] * f / 10).toFixed(1);
+  return [one("w", mx), one("h", my)];
+}
 function mmPerPx(st) {
   // 3.0.75: не LED (проекция, ТВ, pixel drop, кольцо…) — сантиметры по физическому размеру самой маски:
   // проекция 4×4 м — фигура 4×4 м ровно во всю проекцию (раньше считалось по кабинету LED, которого тут нет)
@@ -467,6 +473,12 @@ function syncShapes() {
     const cc = c || list[0], on = !!(cc && cc.fill);
     $("shapeFill").checked = on;
     $("shapeFill").disabled = !list.length;
+    {
+      const cz = c || list[0];
+      setVal($("shapeSz"), (cz && cz.sz) || "");
+      setVal($("shapeSzU"), cz && cz.szU === "cm" ? "cm" : "m");
+      $("shapeSz").disabled = $("shapeSzU").disabled = !list.length;
+    }
     setVal($("shapeFC"), ((cc && cc.fc) || "#FF0000").toLowerCase());
     const fa = cc && cc.fill && +cc.fa > 0 ? +cc.fa : 50;
     if (document.activeElement !== $("shapeFA")) setVal($("shapeFA"), fa);
@@ -486,7 +498,7 @@ function syncShapes() {
   {
     const [mx, my] = mmPerPx(st);
     for (const [id, k, f] of [["shapeWcm", "w", mx], ["shapeHcm", "h", my]]) {
-      if (document.activeElement !== $(id)) setVal($(id), c ? +(c[k] * f / 10).toFixed(1) : "");
+      if (document.activeElement !== $(id)) setVal($(id), c ? shapeCm(st, c)[k === "w" ? 0 : 1] : "");
       $(id).disabled = !c;
     }
   }
@@ -561,7 +573,7 @@ $("shapeAdd").onclick = () => {
   const c = isFinite(x0) ? { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: Math.min(x1 - x0, y1 - y0), h: Math.min(x1 - x0, y1 - y0), lock: false, inv: false } : { x: W / 2, y: H / 2, w: Math.round(Math.min(W, H) / 3), h: Math.round(Math.min(W, H) / 3), lock: false, inv: false }; // 3.0.75: по умолчанию без «Пропорции 1:1»
   // первая фигура экрана: прежнее затемнение по умолчанию (35%) → новое 45%
   if (!(st.cacheShapes || []).length && (st.cacheDim == null || +st.cacheDim === 35)) st.cacheDim = 45;
-  Object.assign(c, { dimOnly: true, rot: 0, t: ui.shapeType, r: Math.round(Math.min(c.w, c.h) * (ui.shapeType === "round" ? 0.2 : 0.06)), frame: false });
+  Object.assign(c, { dimOnly: true, rot: 0, t: ui.shapeType, r: Math.round(Math.min(c.w, c.h) * (ui.shapeType === "round" ? 0.2 : 0.06)), frame: false, sz: "c", szU: "cm" }); // 4.6.10: размер на фигуре — по умолчанию в центре, в см
   if (c.t === "trap") Object.assign(c, { tb: 60, sk: 0, flip: false });
   (st.cacheShapes || (st.cacheShapes = [])).push(c);
   ui.selShape = st.cacheShapes.length - 1;
@@ -649,14 +661,48 @@ function ctxShape(e, i) {
     cT("Перевернуть", "shapeFlip"),
     cT("Пропорции 1:1", "shapeLock"),
     { sep: true },
+    { label: "Показать размер", sub: shapeSizeMenu(i) },
+    { sep: true },
     cB("Удалить", "shapeDel", { danger: true, disabled: false })
   ]);
+}
+// 4.6.10: подпись размера на фигуре — место и единицы (отмена Ctrl+Z — через changed())
+function shapeSizeMenu(i) {
+  const st = S(), c = st.cacheShapes[i];
+  if (!c) return [];
+  const set = (f) => () => { f(c); requestDraw(); changed(); };
+  return [
+    ...SHAPE_SZ_POS.map(([k, t]) => ({ label: t, tog: true, checked: c.sz === k, fn: set((q) => { q.sz = k; }) })),
+    { sep: true },
+    { label: "Метры", tog: true, checked: c.szU !== "cm", fn: set((q) => { delete q.szU; if (!q.sz) q.sz = "tl"; }) },
+    { label: "Сантиметры", tog: true, checked: c.szU === "cm", fn: set((q) => { q.szU = "cm"; if (!q.sz) q.sz = "tl"; }) },
+    { sep: true },
+    { label: "Скрыть размер", disabled: !c.sz, fn: set((q) => { delete q.sz; }) }
+  ];
 }
 // 3.0.3: заливка — выбранной фигуры или всех, если ни одна не выбрана
 const fillTargets = () => {
   const list = S().cacheShapes || [], c = list[ui.selShape];
   return c ? [c] : list;
 };
+// 4.6.10: подпись размера — выбранной фигуре или всем, если ни одна не выбрана
+$("shapeSz").addEventListener("change", (e) => {
+  const v = e.target.value;
+  for (const c of fillTargets()) {
+    if (v) c.sz = v;
+    else delete c.sz;
+  }
+  syncShapes();
+  changed();
+});
+$("shapeSzU").addEventListener("change", (e) => {
+  for (const c of fillTargets()) {
+    if (e.target.value === "cm") c.szU = "cm";
+    else delete c.szU;
+  }
+  syncShapes();
+  changed();
+});
 $("shapeFill").addEventListener("change", (e) => {
   const ts = fillTargets();
   if (!ts.length) return status("Сначала добавьте фигуру", true);
@@ -732,6 +778,13 @@ for (const [id, k, ax] of [["shapeWcm", "w", 0], ["shapeHcm", "h", 1]]) $(id).ad
   if (c.lock) {
     c.w = c.h = px;
   } else c[k] = px;
+  // 4.6.10: запоминаем введённые сантиметры — показываем их, а не пересчёт из округлённых пикселей (270 → 1037 px → 270,1)
+  c[k + "cm"] = +v.toFixed(1);
+  c[k + "cmPx"] = c[k];
+  if (c.lock) {
+    const o = k === "w" ? "h" : "w";
+    delete c[o + "cm"];
+  }
   syncShapes();
   changed();
 });

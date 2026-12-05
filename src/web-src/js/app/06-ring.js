@@ -523,6 +523,7 @@ function drawMask(ctx, st, s, guides) {
       ctx.fillRect(x1 - rw, y0, rw, y1 - y0);
     }
   }
+  drawShapeSizes(ctx, st, s);
   if (guides.circle || guides.diag) {
     ctx.beginPath();
     if (guides.diag) {
