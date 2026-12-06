@@ -218,10 +218,27 @@ function rteBar(opts) {
   });
   return bar;
 }
+const tzBlkWait = {};
+function tzBlocksOf(lb) {
+  // блоки листа требований (ru или en|…); если ещё не прочитаны — прочитать и перерисовать
+  if (!tplCache[lb + "@all"] && !tzBlkWait[lb]) tzBlkWait[lb] = tplBlocks(lb).then(() => {
+    delete tzBlkWait[lb];
+    refreshTZText();
+    requestDraw();
+  }).catch(() => delete tzBlkWait[lb]);
+  return tplCache[lb + "@all"];
+}
 function tzTextSlides() {
   // Слайд 1: каждый текстовый блок шаблона — отдельный пункт; «req» — последний блок (выбран по умолчанию)
-  const blocks = tplCache[ui.tzTpl + "@all"];
-  const out = blocks ? blocks.map((b, i) => ({ key: i === blocks.length - 1 ? "req" : "req#" + i, title: "Слайд 1 · ".concat(b.title) })) : [{ key: "req", title: "Слайд 1 — требования шаблона ".concat(ui.tzTpl) }];
+  // 4.6.15: «Англ» — блоки английского шаблона; «Оба» — русский лист, за ним английский (ключи «en:…»)
+  const LG = tzLang(), out = [];
+  const addT = (en, pre, no) => {
+    const blocks = tzBlocksOf(tzLbl(ui.tzTpl, en)), sfx = LG === "both" && en ? " (англ.)" : "";
+    if (blocks) blocks.forEach((b, i) => out.push({ key: pre + (i === blocks.length - 1 ? "req" : "req#" + i), title: "Слайд ".concat(no, sfx, " · ").concat(b.title) }));
+    else out.push({ key: pre + "req", title: "Слайд ".concat(no, sfx, " — требования шаблона ").concat(ui.tzTpl) });
+  };
+  addT(LG === "en", "", 1);
+  if (LG === "both") addT(true, "en:", 2);
   const nReq = out.length, items = tzItems(), imgs = tzImages();
   for (const { g } of imgGroups(imgs)) {
     const ims = g.map((j) => imgs[j]);
@@ -231,14 +248,21 @@ function tzTextSlides() {
     const its = g.g.map((i) => items[i]);
     out.push({ key: noteKey(its), title: its.map((i) => i.kind === "field" ? i.f.name : i.name).join(", ") });
   }
+  const nT = LG === "both" ? 2 : 1;
   out.forEach((sl, i) => {
-    if (i >= nReq) sl.title = "Слайд ".concat(i - nReq + 2, " — ").concat(sl.title);
+    if (i >= nReq) sl.title = "Слайд ".concat(i - nReq + 1 + nT, " — ").concat(sl.title);
   });
   return out;
 }
 ui.tzSel = "req";
-const isReqSel = (k) => k === "req" || String(k).startsWith("req#");
-const selBk = () => ui.tzTpl + (String(ui.tzSel).startsWith("req#") ? ui.tzSel.slice(3) : "");
+// 4.6.15: «Оба» — у английского листа требований свои ключи выбора: «en:req», «en:req#N»
+const isReqSel = (k) => /^(en:)?req(#|$)/.test(String(k));
+const selIsEn = (k) => tzLang() === "en" || tzLang() === "both" && String(k).startsWith("en:");
+const selBase = () => tzLbl(ui.tzTpl, selIsEn(ui.tzSel));
+const selBk = () => {
+  const r = String(ui.tzSel).replace(/^en:/, "");
+  return selBase() + (r.startsWith("req#") ? r.slice(3) : "");
+};
 const tzSelPk = () => isReqSel(ui.tzSel) ? "req:" + selBk() : "note:" + ui.tzSel;
 function refreshTZText() {
   const slides = tzTextSlides(), sel = $("tTxtSel"), ta = $("tTxt");
@@ -253,12 +277,12 @@ function refreshTZText() {
   $("tTxtPos").hidden = !tzPos(tzSelPk());
   $("tTxtPos").textContent = isReq ? "Вернуть на место" : "Над масками";
   if (isReq) {
-    const tpl = ui.tzTpl, sel0 = ui.tzSel, bk = selBk(), had = !!tplCache[tpl + "@all"];
+    const tpl = ui.tzTpl, sel0 = ui.tzSel, base = selBase(), bk = selBk(), had = !!tplCache[base + "@all"];
     $("tTxtReset").disabled = reqText(bk) == null;
-    tplBlocks(tpl).then(() => {
+    tplBlocks(base).then(() => {
       if (!had) return refreshTZText();
       const info = tplCache[bk];
-      if (!info || ui.tzTpl !== tpl || ui.tzSel !== sel0 || document.activeElement === ta && ta.dataset.key === "req:" + bk) return;
+      if (!info || ui.tzTpl !== tpl || ui.tzSel !== sel0 || selBase() !== base || document.activeElement === ta && ta.dataset.key === "req:" + bk) return;
       rteRender(ta, reqParas(info, reqTextOr(info)), info.baseSz, reqTextOr(info).replace(/\r/g, "").split("\n"));
       ta.dataset.key = "req:" + bk;
       requestDraw();
@@ -948,6 +972,12 @@ document.querySelectorAll("#tTvDur button").forEach((b) => b.onclick = () => {
   tvSync();
   tzChanged();
 });
+// 4.6.15: язык ТЗ — Рус / Англ / Оба
+document.querySelectorAll("#tLang button").forEach((b) => b.onclick = () => {
+  project.tz.lang = b.dataset.v === "en" || b.dataset.v === "both" ? b.dataset.v : "ru";
+  document.querySelectorAll("#tLang button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  tzChanged();
+});
 document.querySelectorAll("#tFpsSet button").forEach((b) => b.onclick = () => {
   project.tz.fpsSet = +b.dataset.v === 30 ? 30 : 25;
   tvCfg(); // частота роликов переходит в выбранную пару: 25↔30, 50↔60
@@ -1194,14 +1224,16 @@ $("tTplSub").addEventListener("change", (e) => {
 });
 $("tSave").onclick = () => exportTZ(ui.tzTpl);
 const bgImgs = {};
-function bgImg(key2) {
-  if (!bgImgs[key2] && PDF_BG[key2]) {
+function bgImg(key2, en) {
+  // 4.6.15: en — английский фон (если есть; иначе общий)
+  const src = pdfBg(key2, en), ck = (en && src !== PDF_BG[key2] ? "en:" : "") + key2;
+  if (!bgImgs[ck] && src) {
     const im = new Image();
     im.onload = requestDraw;
-    im.src = "data:image/" + (/^(deco|logo_)/.test(key2) ? "png" : "jpeg") + ";base64," + PDF_BG[key2];
-    bgImgs[key2] = im;
+    im.src = "data:image/" + (/^(deco|logo_)/.test(key2) ? "png" : "jpeg") + ";base64," + src;
+    bgImgs[ck] = im;
   }
-  return bgImgs[key2] && bgImgs[key2].complete ? bgImgs[key2] : null;
+  return bgImgs[ck] && bgImgs[ck].complete ? bgImgs[ck] : null;
 }
 ui.tzTpl = "Resolume";
 const fieldThumbs = /* @__PURE__ */ new Map();
@@ -1282,7 +1314,8 @@ function drawTZ() {
   ui.tzSlideHits = [];
   ui.tzImgHits = [];
   ui.tzMaskHits = [];
-  const slides = [{ kind: "title" }];
+  const LG = tzLang(), slides = [{ kind: "title", en: LG === "en" }];
+  if (LG === "both") slides.push({ kind: "title", en: true }); // 4.6.15: английский лист требований — вторым
   for (const { hz, g } of imgGroups(imgs)) slides.push({ kind: "ov", hz, ims: g.map((j) => imgs[j]) });
   maskGroups(items).forEach((g, mgi) => slides.push({ kind: "g", mgi, ...g }));
   tzMposSync(slides, items);
@@ -1305,17 +1338,17 @@ function drawTZ() {
   const k = sw / SLIDE_W;
   slides.forEach((sl, si) => {
     const x = x0 + si % cols * (sw + gap), y = y0 + Math.floor(si / cols) * (sh + gap + 16);
-    const blocks = tplCache[ui.tzTpl + "@all"], ipPk = ui.tzEdit ? ui.tzEdit.pk : null, editedTitle = sl.kind === "title" && blocks && (blocks.some(reqDraw) || !!ipPk && ipPk.startsWith("req:"));
+    const blocks = sl.kind === "title" ? tzBlocksOf(tzLbl(ui.tzTpl, !!sl.en)) : null, SEN = sl.kind === "title" ? !!sl.en : LG === "en", ipPk = ui.tzEdit ? ui.tzEdit.pk : null, editedTitle = sl.kind === "title" && blocks && (blocks.some(reqDraw) || !!ipPk && ipPk.startsWith("req:") && blocks.some((b) => ipPk === "req:" + b.label));
     // 3.1.2: Resolume / D3 / MP4 — первый лист всегда как в PDF: пустой фон + текст требований вектором (полные JPEG не нужны)
     const vecTitle = !/^Vol/.test(ui.tzTpl) && !!PDF_BG[bgKey("bare", ui.tzTpl)];
     const fullKey = PDF_BG[ui.tzTpl] ? ui.tzTpl : "Resolume";
-    const bg = bgImg(sl.kind !== "title" ? bgKey("masks", ui.tzTpl) : editedTitle || vecTitle ? bgKey("bare", ui.tzTpl) : fullKey);
+    const bg = bgImg(sl.kind !== "title" ? bgKey("masks", ui.tzTpl) : editedTitle || vecTitle ? bgKey("bare", ui.tzTpl) : fullKey, SEN);
     c.fillStyle = "#fff";
     c.fillRect(x, y, sw, sh);
     if (bg) c.drawImage(bg, x, y, sw, sh);
     // 3.0.54: в фонах нет шапки, футера, рамки и логотипа продукта (в PDF/PPTX они вектором) — дорисовываем
     if (bg && typeof PDF_HEAD !== "undefined") {
-      const dk = bgImg("deco"), kx = sw / PDF_HEAD.w, ky = sh / PDF_HEAD.h, tk = PDF_HEAD.fcol[ui.tzTpl] ? ui.tzTpl : "Resolume";
+      const dk = bgImg("deco", SEN), kx = sw / PDF_HEAD.w, ky = sh / PDF_HEAD.h, tk = PDF_HEAD.fcol[ui.tzTpl] ? ui.tzTpl : "Resolume";
       if (dk) c.drawImage(dk, x, y, sw, sh);
       const fc = PDF_HEAD.fcol[tk][sl.kind === "title" ? 0 : 1].split(" ").map((v) => Math.round(+v * 255));
       c.fillStyle = "rgb(".concat(fc.join(","), ")");
@@ -1326,7 +1359,7 @@ function drawTZ() {
     }
     const kp = k * PT;
     if (sl.kind === "title" && blocks) {
-      const full = editedTitle || vecTitle ? null : bgImg(fullKey), clips = PDF_CLIPS[ui.tzTpl] || [], selBlock = isReqSel(ui.tzSel) ? selBk() : null;
+      const full = editedTitle || vecTitle ? null : bgImg(fullKey, SEN), clips = PDF_CLIPS[ui.tzTpl] || [], selBlock = isReqSel(ui.tzSel) ? selBk() : null;
       for (const info of blocks) {
         const r = reqRect(info), tx = x + (r.x + info.ins.l) * k, ty = y + (r.y + info.ins.t) * k, tw = (r.w - 2 * info.ins.l) / PT;
         const ip = ipPk === "req:" + info.label, ed = reqDraw(info);
@@ -1400,7 +1433,7 @@ function drawTZ() {
     };
     if (sl.kind === "ov") sl.ims.forEach((im, j) => {
       const lay = tzPlace(maskCellLayout(sl.hz, sl.ims.length, j, im.w, im.h, NL.box, null, !!NL.note), imgKey(im), im.w, im.h), [ix, iy, iw, ih] = lay.image;
-      cell(lay, im.img, im.caption || "");
+      cell(lay, im.img, tzT(im.caption || ""));
       ui.tzImgHits.push({ x: x + ix * k, y: y + iy * k, w: iw * k, h: ih * k, im });
       mhit(imgKey(im), lay, im.w, im.h, NL.box);
     });
@@ -1410,14 +1443,14 @@ function drawTZ() {
       mhit(it.key, lay, it.w, it.h, tzLabBox(NL.box), evenSc(emap, it));
       if (lay.info) {
         const [tx, ty, tw, th] = lay.info;
-        infoPaint(c, infoFit(it.info, tw, th), x + tx * k, y + ty * k, k * PT);
+        infoPaint(c, infoFit(LG === "en" && Array.isArray(it.info) ? it.info.map(tzT) : it.info, tw, th), x + tx * k, y + ty * k, k * PT);
       }
-      cell(lay, it.kind === "out" ? outThumb(it.m, it.scr) : it.kind === "cut" ? cutThumb(it.c) : it.kind === "cutsrc" ? cutSrcThumb(it.c) : it.kind === "field" ? fieldThumb(it.f) : it.kind === "volcom" || it.kind === "vol3d" ? volItemThumb(it) : thumb({ uid: it.st.uid, st: it.st, w0: it.w, h0: it.h }), it.label);
+      cell(lay, it.kind === "out" ? outThumb(it.m, it.scr) : it.kind === "cut" ? cutThumb(it.c) : it.kind === "cutsrc" ? cutSrcThumb(it.c) : it.kind === "field" ? fieldThumb(it.f) : it.kind === "volcom" || it.kind === "vol3d" ? volItemThumb(it) : thumb({ uid: it.st.uid, st: it.st, w0: it.w, h0: it.h }), tzT(it.label));
     });
     drawNote();
-    const skey = sl.kind === "title" ? "req" : sl.kind === "sum" ? "sum" : sl.kind === "ov" ? imgKey(sl.ims[0]) : noteKey(sl.g.map((i) => items[i]));
+    const skey = sl.kind === "title" ? (LG === "both" && sl.en ? "en:req" : "req") : sl.kind === "sum" ? "sum" : sl.kind === "ov" ? imgKey(sl.ims[0]) : noteKey(sl.g.map((i) => items[i]));
     ui.tzSlideHits.push({ x, y, w: sw, h: sh, key: skey, no: sl.no, mgi: sl.kind === "g" ? sl.mgi : null });
-    if (sl.kind === "title" ? isReqSel(ui.tzSel) : skey === ui.tzSel) {
+    if (sl.kind === "title" ? isReqSel(ui.tzSel) && (LG !== "both" || String(ui.tzSel).startsWith("en:") === !!sl.en) : skey === ui.tzSel) {
       c.strokeStyle = "#1ec8b4";
       c.lineWidth = 3;
       c.strokeRect(x - 1.5, y - 1.5, sw + 3, sh + 3);
@@ -1429,7 +1462,7 @@ function drawTZ() {
     c.fillStyle = "#8c9bab";
     c.font = "11px ".concat(FONT);
     c.textAlign = "center";
-    c.fillText(sl.kind === "title" ? "1 · шаблон ".concat(tzName(ui.tzTpl)) : sl.kind === "ov" ? "".concat(sl.no + 1, " · ").concat(sl.ims.length > 1 ? "картинки" : "картинка") : sl.kind === "sum" ? "техническая информация — отдельный PDF" : "".concat(sl.no + 1), x + sw / 2, y + sh + 13);
+    c.fillText(sl.kind === "title" ? "".concat(sl.no + 1, " · шаблон ", tzName(ui.tzTpl), LG === "en" ? " · англ." : LG === "both" ? sl.en ? " · англ." : " · рус." : "") : sl.kind === "ov" ? "".concat(sl.no + 1, " · ").concat(sl.ims.length > 1 ? "картинки" : "картинка") : sl.kind === "sum" ? "техническая информация — отдельный PDF" : "".concat(sl.no + 1), x + sw / 2, y + sh + 13);
     c.textAlign = "left";
   });
   if (!items.length) {
@@ -1486,7 +1519,7 @@ function tzZoomTo(i) {
 $("tZoom").onclick = () => {
   if (ui.tzZoom >= 0) return tzZoomTo(-1);
   // какой лист открыть: где выбран текст, иначе первый
-  const h = ui.tzSlideHits.find((q) => q.key === ui.tzSel || q.key === "req" && isReqSel(ui.tzSel));
+  const h = ui.tzSlideHits.find((q) => q.key === ui.tzSel || isReqSel(ui.tzSel) && q.key === (String(ui.tzSel).startsWith("en:") ? "en:req" : "req"));
   tzZoomTo(h ? h.no : 0);
 };
 $("tZoomPrev").onclick = () => ui.tzZoom > 0 && tzZoomTo(ui.tzZoom - 1);
@@ -1559,7 +1592,7 @@ window.addEventListener("keydown", (e) => {
 });
 ui.tzHover = null;
 ui.tzDrag = null;
-const pkKey = (pk) => pk.startsWith("req:") ? "req" + (pk.includes("#") ? pk.slice(pk.indexOf("#")) : "") : pk.slice(5);
+const pkKey = (pk) => pk.startsWith("req:") ? (tzLang() === "both" && pk.startsWith("req:en|") ? "en:" : "") + "req" + (pk.includes("#") ? pk.slice(pk.indexOf("#")) : "") : pk.slice(5);
 const tzHitAt = (p) => {
   for (let i = ui.tzHits.length - 1; i >= 0; i--) {
     const h = ui.tzHits[i];
@@ -2083,7 +2116,7 @@ function tzPointer(e, type) {
           ui.tzMaskWhich = which;
           refreshTZPanel();
         }
-        selectTZText(sh.key === "req" && isReqSel(ui.tzSel) ? ui.tzSel : sh.key);
+        selectTZText(isReqSel(sh.key) && isReqSel(ui.tzSel) && sh.key.startsWith("en:") === String(ui.tzSel).startsWith("en:") ? ui.tzSel : sh.key);
       }
       return;
     }

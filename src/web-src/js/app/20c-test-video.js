@@ -522,7 +522,8 @@ function tzFpsSet() {
 // текст требований под выбранную пару (в обе стороны — и для текста, правленного вручную)
 function tzFpsText(s) {
   if (typeof s !== "string") return s;
-  return tzFpsSet() === 30 ? s.replace(/\b25 или 50 FPS/g, "30 или 60 FPS").replace(/\b50 FPS/g, "60 FPS") : s.replace(/\b30 или 60 FPS/g, "25 или 50 FPS").replace(/\b60 FPS/g, "50 FPS");
+  // 4.6.15: и в английском тексте («25 or 50 fps», «50 fps»)
+  return tzFpsSet() === 30 ? s.replace(/\b25 или 50 FPS/g, "30 или 60 FPS").replace(/\b50 FPS/g, "60 FPS").replace(/\b25 or 50 fps/g, "30 or 60 fps").replace(/\b50 fps/g, "60 fps") : s.replace(/\b30 или 60 FPS/g, "25 или 50 FPS").replace(/\b60 FPS/g, "50 FPS").replace(/\b30 or 60 fps/g, "25 or 50 fps").replace(/\b60 fps/g, "50 fps");
 }
 function tvCfg() {
   const t = project.tz || (project.tz = {});

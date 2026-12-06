@@ -91,6 +91,7 @@ function loadFieldState(d, raw) {
   }
   // 3.0.98: частота кадров ТЗ — пара 25 / 50 (по умолчанию) или 30 / 60
   project.tz.fpsSet = tz.fpsSet === 30 ? 30 : 25;
+  project.tz.lang = tz.lang === "en" || tz.lang === "both" ? tz.lang : "ru"; // 4.6.15
   // 3.0.88: тестовые видео к ТЗ
   {
     const q = tz.tv && typeof tz.tv === "object" ? tz.tv : {};
