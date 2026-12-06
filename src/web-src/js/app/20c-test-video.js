@@ -576,12 +576,8 @@ const TV_OPTS = {
   fixer: { spd: 1 },
   tetris: { spd: 1 },
   domino: { spd: 1 },
-  jumper: { spd: 1 },
   barrels: { spd: 1 },
-  duck: { spd: 1 },
-  iceclimb: { spd: 1 },
-  maze: { spd: 1 },
-  moto: { spd: 1 }
+  duck: { spd: 1 }
 };
 // настройки выбранной генерации (с подстановкой значений по умолчанию)
 function tvOpt(cfg, gen) {
@@ -940,7 +936,7 @@ function tvCabImg(c, o, q) {
   }
 }
 // 4.6.7: генерации с техником — нужен значок VIDEO LAND на груди
-const tvNeedLogo = (g) => g === "logocab" || g === "logocabtz" || g === "cabfall" || g === "fixer" || ["jumper", "barrels", "iceclimb", "maze"].indexOf(g) >= 0;
+const tvNeedLogo = (g) => g === "logocab" || g === "logocabtz" || g === "cabfall" || g === "fixer" || g === "barrels";
 function tvHole(c, q) {
   c.save();
   tvCabPath(c, q, 1, 1);
@@ -1069,7 +1065,7 @@ function tvLit(c, o, q, a, boost) {
 }
 const TV_DIM = 0; // 3.1.3: маску не приглушаем
 function tvCabPaint(c, w, h, u0, o, N, i) {
-  const K = (sec) => tvK(o, N, sec), per = { cabchase: 0, cabframes: 4, cabmosaic: 8, cabwave: 6, cabfall: 10, fixer: 12, tetris: 14, domino: 7, smile: 6, jumper: 10, barrels: 14, duck: 10, iceclimb: 14, maze: 14, moto: 8 }[o.gen];
+  const K = (sec) => tvK(o, N, sec), per = { cabchase: 0, cabmosaic: 8, cabwave: 6, cabfall: 10, fixer: 12, tetris: 14, domino: 7, barrels: 14, duck: 10 }[o.gen];
   const kk = per ? K(per) : tvSpdK(o, 1), rep = per || kk > 1, u = rep ? tvFr(u0 * kk) : u0, cyc = rep ? Math.floor(u0 * kk) : 0;
   const g = o.gen, cabs = o.cabs, n = cabs.length, m = Math.min(w, h), TAU = Math.PI * 2, lwid = Math.max(2, m * 0.006);
   // 3.1.3: маску не затемняем — генерация светлее на фоне маски
@@ -1124,7 +1120,9 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
     const S = o.snake || (o.snake = tvSnake(cabs)), Tsec = N / (o.fps || 25), passes = Math.max(1, Math.round(Tsec * 5 / n / 2)), trail = Math.max(3, n * 0.08);
     // 3.1.0: туда-обратно по маршруту (без перескока из конца в начало) — петля без рывка при любой длительности
     const ph = tvFr(u * passes), k = (1 - Math.abs(1 - 2 * ph)) * (n - 1);
-    for (let j = 0; j < n; j++) {
+    // 4.6.13: один кабинет — обходить нечего, поэтому он плавно мигает (раньше картинка стояла)
+    if (n === 1) tvLit(c, o, S[0], 0.5 + 0.5 * Math.cos(TAU * tvFr(u * Math.max(2, Math.round(Tsec)))), 0);
+    else for (let j = 0; j < n; j++) {
       const d = Math.abs(k - j);
       if (d > trail) continue;
       tvLit(c, o, S[j], 1 - d / trail, d < 1 ? 0.5 * (1 - d) : 0);
@@ -1198,46 +1196,6 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
       if (lit < 0.01) continue;
       tvLit(c, o, q, Math.min(1, lit), 0.4 + edge * 1.2);
     }
-  } else if (g === "glitch") {
-    // «глюк приёмной карты»: каждые 3 кадра — новые сбойные кабинеты
-    const nbk = Math.max(1, Math.round(N / Math.max(3, Math.round((o.fps || 25) * 0.5)))), b = Math.floor(i * nbk / N) % nbk, cnt = Math.max(1, Math.round(n * 0.06));
-    for (let z = 0; z < cnt; z++) {
-      const q = cabs[Math.floor(tvHash(b * 31 + z * 7.3) * n)], kind = Math.floor(tvHash(b * 13 + z) * 5);
-      c.save();
-      tvCabPath(c, q, 1, 1);
-      c.clip();
-      if (kind === 0) {
-        // 3.1.3: «засвет» кабинета вместо чёрного
-        tvCabImg(c, o, q);
-        c.globalCompositeOperation = "lighter";
-        c.fillStyle = "rgba(255,255,255,0.55)";
-        c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
-      } else if (kind === 1) {
-        const o2 = cabs[Math.floor(tvHash(b * 5 + z) * n)];
-        tvCabImg(c, o, o2);
-      } else if (kind === 2) {
-        c.globalCompositeOperation = "lighter";
-        c.globalAlpha = 0.7;
-        c.translate(q.w * 0.08, 0);
-        tvCabImg(c, o, q);
-        c.fillStyle = "rgba(255,0,0,0.35)";
-        c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
-      } else if (kind === 3) {
-        for (let y = -q.h / 2; y < q.h / 2; y += Math.max(2, q.h / 12)) {
-          c.fillStyle = "hsl(" + Math.round(tvHash(y + b) * 360) + ",100%,50%)";
-          c.fillRect(-q.w / 2, y, q.w, Math.max(1, q.h / 24));
-        }
-      } else {
-        c.fillStyle = "#1030c0";
-        c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
-        c.fillStyle = "#fff";
-        c.font = "bold " + Math.round(Math.min(q.w, q.h) * 0.13) + "px " + (typeof FONT !== "undefined" ? FONT : "sans-serif");
-        c.textAlign = "center";
-        c.textBaseline = "middle";
-        c.fillText("NO SIGNAL", 0, 0);
-      }
-      c.restore();
-    }
   } else if (g === "snakes") {
     tvSnakesDraw(c, w, h, o, i, N);
   } else if (g === "pacman") {
@@ -1279,25 +1237,6 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
     c.fillText(String(S2.score).padStart(4, "0"), fs * 0.5, fs * 0.4);
     // 3.1.16: надпись GAME OVER убрана — змейка просто начинает заново
     c.restore();
-  } else if (g === "smile") {
-    // смайлик из кабинетов маски: лицо горит маской, глаза и рот тёмные; подмигивает
-    dimAll();
-    const R = Math.min(w, h) * 0.46, cx0 = w / 2, cy0 = h / 2, blink = u > 0.45 && u < 0.6, grin = 0.5 + 0.5 * Math.sin(TAU * u);
-    for (let j = 0; j < n; j++) {
-      const q = cabs[j], x = (q.cx - cx0) / R, y = (q.cy - cy0) / R, d = Math.hypot(x, y);
-      if (d > 1) continue;
-      const eyeL = Math.hypot(x + 0.35, y + 0.3) < 0.16, eyeR = Math.hypot(x - 0.35, y + 0.3) < 0.16;
-      const mouth = y > 0.1 && y < 0.6 && Math.abs(Math.hypot(x, y + 0.05 - 0.1 * grin) - 0.55) < 0.12;
-      if (eyeR || mouth || eyeL && !blink) continue;
-      tvLit(c, o, q, 1, d > 0.9 ? 0 : 0.45);
-      if (eyeL && blink) {
-        c.save();
-        tvCabPath(c, q, 1, 1);
-        c.fillStyle = "rgba(0,0,0,0.9)";
-        c.fillRect(-q.w / 2, -q.h * 0.1, q.w, q.h * 0.2);
-        c.restore();
-      }
-    }
   }
 }
 // 3.0.92: скорость движения — в секундах, не «один цикл за ролик»: на 30 с так же спокойно, как на 5 с;
@@ -1399,10 +1338,14 @@ function tvPacSim(cabs, N, fps) {
     }
     return b;
   };
-  const home = near((X0 + X1) / 2, Y0 + (Y1 - Y0) * 0.4), pacStart = near((X0 + X1) / 2, Y0 + (Y1 - Y0) * 0.8, [home]);
+  const home = near((X0 + X1) / 2, Y0 + (Y1 - Y0) * 0.4);
+  // 4.6.13: один кабинет — Пакману некуда встать отдельно от «домика», стартует там же (раньше генерация падала)
+  let pacStart = near((X0 + X1) / 2, Y0 + (Y1 - Y0) * 0.8, [home]);
+  if (pacStart < 0) pacStart = home;
   const powerAt = [near(X0, Y0), near(X1, Y0), near(X0, Y1), near(X1, Y1)].filter((v, i2, a) => a.indexOf(v) === i2 && v !== home && v !== pacStart);
   const bfs = (from, ok) => {
-    const prev = new Int32Array(n).fill(-2), d = new Int32Array(n).fill(-1), qu = [from];
+    const prev = new Int32Array(n).fill(-2), d = new Int32Array(n).fill(-1), qu = from >= 0 && from < n ? [from] : [];
+    if (!qu.length) return { prev, d };
     prev[from] = -1;
     d[from] = 0;
     for (let qi = 0; qi < qu.length; qi++) for (const k of nb[qu[qi]]) if (prev[k] === -2 && (!ok || ok(k))) {
@@ -2794,7 +2737,7 @@ function tvPaint(c, w, h, i, N, o) {
   if (g === "ticker") tvTicker(c, w, h, i, N, o);
   else if (typeof TV_NEW !== "undefined" && TV_NEW[g]) TV_NEW[g](c, w, h, i, N, o); // 4.6.8: из «Генератора масок»
   else if (TV_GEO.indexOf(g) >= 0) o.geoFree ? tvGeoFree(c, w, h, i, N, o) : tvGeoCab(c, w, h, i, N, o);
-  else if (/^cab|^logocab(tz)?$|^tetris$|^domino$|^glitch$|^smile$|^snakes?$|^pacman$|^fixer$|^tanks$|^jumper$|^barrels$|^duck$|^iceclimb$|^maze$|^moto$/.test(g)) {
+  else if (/^cab|^logocab(tz)?$|^tetris$|^domino$|^snakes?$|^pacman$|^fixer$|^tanks$|^barrels$|^duck$/.test(g)) {
     if (!o.cabs || !o.cabs.length) o.cabs = tvFakeCabs(w, h);
     tvCabPaint(c, w, h, u, o, N, i);
   }
@@ -3248,7 +3191,24 @@ async function tvMakeOne(png, w, h, name, label, onFrame, cabs, geo) {
   return { data, ext: cd.ext };
 }
 // ---- все видео для архива ТЗ: [{name, data}] в папке test-video
+// 4.6.11: пока считаются видео — превью генерации и холст не перерисовываются (всё время процессора — кодированию)
+let tvRenderBusy = 0;
 async function tvForTZ(pngs, folder, label) {
+  tvRenderBusy++;
+  try {
+    return await tvForTZRun(pngs, folder, label);
+  } finally {
+    tvRenderBusy = Math.max(0, tvRenderBusy - 1);
+    if (!tvRenderBusy) {
+      if (typeof tvPrevKick === "function") tvPrevKick();
+      if (typeof drawHeld !== "undefined" && drawHeld) {
+        drawHeld = false;
+        requestDraw();
+      }
+    }
+  }
+}
+async function tvForTZRun(pngs, folder, label) {
   // 3.0.97: каждая маска отдельно — ошибка одной не отменяет остальные; причины — в test-video/ERRORS.txt
   const out = [], errs = [], list = pngs.filter((p) => !p.noFile && p.png);
   let total = 0;

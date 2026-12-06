@@ -1,13 +1,13 @@
 {
- "version": "4.6.10",
- "notes": "4.6.10: размер фигуры прямо на каше — в центре/углах/над/под, в см или м (по умолчанию в центре, см), в настройках каше, быстром меню и по правой кнопке; введённые сантиметры не превращаются в 270,1; убран «Прыгун»; ремонтник без надписей; часы без строки «кадр»; тип маски в один ряд",
+ "version": "4.6.14",
+ "notes": "4.6.11–4.6.14: полная проверка — предохранитель размеров (огромные числа в полях больше не роняют программу), исправлен Pac-Man на одном кабинете, вычищен мёртвый код; погашенные кабинеты чисто чёрные, автоконтур по умолчанию; превью не мешает расчёту видео; подтверждение вторым нажатием («Точно …?») на «Новый» и кнопках удаления, «Новый» выделен бирюзовым",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "921270763d49b306cc87ef87e141c2d410e6bdc1d549a5d3a888fc4aaee6db89"
+  "sha256": "8b31296d0d730863c24763993c9c802823f495237dced1547a8047bf30b316d9"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "de38242a10a17b718b57fed4b51393aa537938e08bb8bf829db110b3529d952c"
+  "sha256": "4898345889d98fa53b02b185b97d595ecc84df3f858b6f687fa96d34362cf44f"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"

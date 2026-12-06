@@ -1306,7 +1306,7 @@ $("btnDelScreen").onclick = async () => {
     status(appMode() === "vol" ? "Это единственный волюметрик" : "Это единственный экран", true);
     return;
   }
-  const ok = await ask("Удалить экран?", "«".concat(S().name, "» будет удалён из проекта."), "", "Удалить", false);
+  const ok = armedOk() || await ask("Удалить экран?", "«".concat(S().name, "» будет удалён из проекта."), "", "Удалить", false);
   if (!ok) return;
   project.screens.splice(project.cur, 1);
   project.cur = Math.min(project.cur, project.screens.length - 1);
@@ -1327,7 +1327,7 @@ $("btnDelScreen").onclick = async () => {
 $("btnNewProj").onclick = async () => {
   if (isDirty()) {
     if (!await guardUnsaved()) return;
-  } else if (!await ask("Новый проект?", "Все экраны, общие поля и настройки ТЗ вернутся к значениям по умолчанию — как раньше по кнопке «Сброс».", "", "Новый", false)) return;
+  } else if (!armedOk() && !await ask("Новый проект?", "Все экраны, общие поля и настройки ТЗ вернутся к значениям по умолчанию — как раньше по кнопке «Сброс».", "", "Новый", false)) return;
   project = { name: "Проект", screens: [defaultScreen()], cur: 0, guides: { circle: false, diag: false }, ...freshFieldState() };
   cabPermReset(); // 4.6.6: «Двигать» и «Поворот» кабинетов — снова выключены
   clearOverview();

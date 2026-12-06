@@ -71,8 +71,13 @@ function ask(title, text, value, okText = "OK", withInput = true) {
   });
 }
 const pv = $("pv"), pctx = pv.getContext("2d");
-let L = null, drawQueued = false;
+let L = null, drawQueued = false, drawHeld = false;
 function requestDraw() {
+  // 4.6.11: во время расчёта тестовых видео — одна перерисовка после окончания
+  if (typeof tvRenderBusy !== "undefined" && tvRenderBusy) {
+    drawHeld = true;
+    return;
+  }
   if (!drawQueued) {
     drawQueued = true;
     requestAnimationFrame(draw);

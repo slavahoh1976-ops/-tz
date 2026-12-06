@@ -2733,6 +2733,27 @@ html[data-page=out] .fbar .fb-ins {
 .kindbox { container-type: inline-size; }
 @container (max-width: 380px) { .seg.kind button { font-size: 12px; padding: 7px 4px; } }
 @container (max-width: 320px) { .seg.kind button { font-size: 11px; padding: 6px 2px; } }
+/* 4.6.14: опасные кнопки — как в «Генераторе масок»: первое нажатие — «Точно …?» красным, второе — действие */
+button.b.arm, button.b.sq.arm {
+  background: var(--export);
+  border-color: var(--export-hi);
+  color: #fff;
+  font-weight: 700;
+}
+button.b.sq.arm {
+  width: auto;
+  padding: 7px 10px;
+  font-family: inherit;
+}
+/* «Новый» — выделена фирменным бирюзовым */
+button.b#btnNewProj:not(.arm) {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+button.b#btnNewProj:not(.arm):hover {
+  background: rgba(25, 197, 181, 0.12);
+}
 </style>
 
 </head>
@@ -3440,7 +3461,7 @@ html[data-page=out] .fbar .fb-ins {
         <button data-tool="black" aria-pressed="false">Гашение</button>
         <button data-tool="pan" aria-pressed="false">Рука</button>
       </div>
-      <div class="undo"><button class="b sq" id="btnUndo" title="Отменить (Ctrl/⌘+Z)" aria-label="Отменить шаг" disabled>↶</button><button class="b sq" id="btnRedo" title="Вернуть (Ctrl/⌘+Shift+Z, Ctrl+Y)" aria-label="Вернуть шаг" disabled>↷</button><button class="b sq" id="btnHelpTop" title="Как пользоваться" aria-label="Как пользоваться">?</button><button class="b verbtn" id="btnVer" title="Обновить"><span class="vic" aria-hidden="true">⟳</span><span class="vno" id="btnVerNo">4.6.10</span></button></div>
+      <div class="undo"><button class="b sq" id="btnUndo" title="Отменить (Ctrl/⌘+Z)" aria-label="Отменить шаг" disabled>↶</button><button class="b sq" id="btnRedo" title="Вернуть (Ctrl/⌘+Shift+Z, Ctrl+Y)" aria-label="Вернуть шаг" disabled>↷</button><button class="b sq" id="btnHelpTop" title="Как пользоваться" aria-label="Как пользоваться">?</button><button class="b verbtn" id="btnVer" title="Обновить"><span class="vic" aria-hidden="true">⟳</span><span class="vno" id="btnVerNo">4.6.14</span></button></div>
       <div class="ttools tzoom"><button class="b sq" id="tZoomPrev" title="Предыдущий лист (←)" aria-label="Предыдущий лист" hidden>◀</button><button class="b" id="tZoom" title="Один лист крупно — проверить мелкий текст и расставить маски: тянуть маску — переставить, угол — размер, Shift — свободно, без помощника и прилипания; несколько масок — Ctrl/Cmd+щелчок или рамкой, Ctrl/Cmd+A — все (или двойной щелчок по листу)">Крупно</button><button class="b sq" id="tZoomNext" title="Следующий лист (→)" aria-label="Следующий лист" hidden>▶</button><span class="num" id="tZoomNo"></span><button class="b" id="tZoomAssist" aria-pressed="true" title="Помощник расстановки: перетащите маску в ряд к другой — маски встанут рядом, одной высоты, ровно и по центру; угол меняет высоту всего ряда. Shift при перетаскивании — свободно" hidden>Помощник</button><button class="b" id="tZoomSame" title="Выделенные маски — одного размера (по последней выбранной); с помощником — ещё и ровно рядами" hidden>Одного размера</button><button class="b" id="tZoomReset" title="Вернуть маски этого листа на автоматические места" hidden>Вернуть расстановку</button></div>
       <div class="ttools" id="tSummary"></div>
       <div class="ftools"><button class="b sq" id="fzMinus" aria-label="Уменьшить">−</button><span class="num" id="fzLabel">100%</span><button class="b sq" id="fzPlus" aria-label="Увеличить">+</button><button class="b" id="fzFit">Вписать</button></div>
@@ -3605,7 +3626,7 @@ html[data-page=out] .fbar .fb-ins {
   <div class="help-card">
     <div class="help-head"><h2 id="helpTitle">Как пользоваться</h2><button class="b sq x2" id="helpClose" aria-label="Закрыть">✕</button></div>
     <nav class="help-toc" aria-label="Разделы"><a href="#help-s1" data-h="help-s1">Где открыть</a><a href="#help-s2" data-h="help-s2">Вкладка «Маска»</a><a href="#help-sm" data-h="help-sm">Режимы LED / Волюметрик</a><a href="#help-sc" data-h="help-sc">Нарезка</a><a href="#help-s3" data-h="help-s3">Вкладка «Общее поле»</a><a href="#help-so" data-h="help-so">Мэппинг выходов</a><a href="#help-sv" data-h="help-sv">Волюметрик</a><a href="#help-s4" data-h="help-s4">Вкладка «Формирование ТЗ»</a><a href="#help-s5" data-h="help-s5">Проект</a><a href="#help-s6" data-h="help-s6">Имена файлов</a><a href="#help-s7" data-h="help-s7">Клавиши и жесты</a><a href="#help-s8" data-h="help-s8">Авторы и связь</a></nav>
-    <div class="help-body" id="helpBody"><p>LED Pixel Mask Generator делает пиксельные маски LED-экранов (PNG в точном разрешении) и ТЗ для подрядчиков контента (PPTX + PDF). Инструкция обновлена по версии 4.6.10. Кроме масок и ТЗ в программе есть два режима (LED/Маски и Волюметрик), нарезка длинных экранов, мэппинг масок на выходы и генерация адресации для MADRIX, MAD-SHOW и TouchDesigner. Разрешение масок, полей, нарезок и выходов всегда чётное.</p>
+    <div class="help-body" id="helpBody"><p>LED Pixel Mask Generator делает пиксельные маски LED-экранов (PNG в точном разрешении) и ТЗ для подрядчиков контента (PPTX + PDF). Инструкция обновлена по версии 4.6.14. Кроме масок и ТЗ в программе есть два режима (LED/Маски и Волюметрик), нарезка длинных экранов, мэппинг масок на выходы и генерация адресации для MADRIX, MAD-SHOW и TouchDesigner. Разрешение масок, полей, нарезок и выходов всегда чётное.</p>
 <h2 id="help-s1">Где открыть</h2>
 <table>
 <thead>
@@ -3969,7 +3990,7 @@ html[data-page=out] .fbar .fb-ins {
 <li>Khokhryakov Viatcheslav (Вячеслав Хохряков) — <a target="_blank" rel="noopener" href="https://t.me/slavahoh">@slavahoh</a></li>
 <li>Nikonov Konstantin (Константин Никонов) — <a target="_blank" rel="noopener" href="https://t.me/NKNVOFFICIAL">@NKNVOFFICIAL</a></li>
 </ul>
-<p>© 2026 Khokhryakov Viatcheslav, Nikonov Konstantin · LED Pixel Mask Generator, версия 4.6.10</p></div>
+<p>© 2026 Khokhryakov Viatcheslav, Nikonov Konstantin · LED Pixel Mask Generator, версия 4.6.14</p></div>
   </div>
 </div>
 <div class="busy" id="busy" hidden><div id="busyText">Экспорт…</div></div>
@@ -5256,8 +5277,8 @@ if (typeof String !== "undefined" && !String.prototype.matchAll) {
 }
 const ICON_B64 = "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";
 const STANDALONE = true;
-const APP_VERSION = "4.6.10";
-const BUILD_STAMP = "05.12 15:41";
+const APP_VERSION = "4.6.14";
+const BUILD_STAMP = "06.12 20:26";
 const UPDATE_URL = "https://slavahoh1976-ops.github.io/-tz/download/version.json";
 const QS = new URLSearchParams(location.search);
 let PLATFORM = window.AndroidBridge ? "android" : window.LEDMASK_PLATFORM || QS.get("platform") || (window.pywebview ? "windows" : "web");
@@ -5430,6 +5451,7 @@ function defaultScreen(name = "screen 1") {
     numberFormatIndex: 0,
     numberOriginIndex: 0,
     blackCabinets: [],
+    autoContour: true, // 4.6.12: автоконтур вокруг убранных кабинетов — по умолчанию включён
     cabGroups: [],
     cabRot: {},
     cabinetColors: {},
@@ -8089,6 +8111,30 @@ function drawMask(ctx, st, s, guides) {
         ctx.fillRect(x + w - ow, y, ow, h);
       });
     }
+  } else if (black.size) {
+    // 4.6.11: погашенные кабинеты — чисто чёрные: серую сетку и белую рамку края рисуем только у живых кабинетов
+    const half = Math.floor(bw / 2), live = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && !black.has(key(c, r));
+    for (let r = 0; r < rows; r++) for (let c = 1; c < cols; c++) {
+      if (!live(c - 1, r) && !live(c, r)) continue;
+      const [x, y, , h] = cell(c, r);
+      ctx.fillRect(x - half, y, bw, h);
+    }
+    for (let r = 1; r < rows; r++) for (let c = 0; c < cols; c++) {
+      if (!live(c, r - 1) && !live(c, r)) continue;
+      const [x, , w, h] = cell(c, r - 1), y = cell(c, r - 1)[1];
+      ctx.fillRect(x, y - half, w, bw);
+    }
+    ctx.fillStyle = "#fff";
+    for (let c = 0; c < cols; c++) {
+      const [x, , w] = cell(c, 0);
+      if (live(c, rows - 1)) ctx.fillRect(x, 0, w, ow);
+      if (live(c, 0)) ctx.fillRect(x, Hp - ow, w, ow);
+    }
+    for (let r = 0; r < rows; r++) {
+      const [, y, , h] = cell(0, r);
+      if (live(0, r)) ctx.fillRect(0, y, ow, h);
+      if (live(cols - 1, r)) ctx.fillRect(Wp - ow, y, ow, h);
+    }
   } else {
     for (let c = 1; c < cols; c++) ctx.fillRect(fx(xs[c]) - Math.floor(bw / 2), 0, bw, Hp);
     for (let r = 1; r < rows; r++) ctx.fillRect(0, fy(ys[r]) - Math.floor(bw / 2), Wp, bw);
@@ -8419,7 +8465,7 @@ function normalizeScreen(d) {
   var _a;
   const st = defaultScreen();
   if (!d || typeof d !== "object") return st;
-  for (const k of ["cabWpx", "cabHpx", "cabCols", "cabRows"]) st[k] = Math.max(1, pint(d[k], st[k]));
+  for (const k of ["cabWpx", "cabHpx", "cabCols", "cabRows"]) st[k] = Math.max(1, Math.min(k === "cabCols" || k === "cabRows" ? 1000 : 16384, pint(d[k], st[k]))); // 4.6.13: пределы — испорченный файл не уронит программу
   st.name = String((_a = d.name) != null ? _a : st.name);
   st.file = typeof d.file === "string" ? d.file : "";
   if (typeof d.cabinetTypeName === "string") st.cabinetTypeName = d.cabinetTypeName === "большой  NIC - (172x86)" ? "StarColor 1.8 - (172x86)" : d.cabinetTypeName; // 2.0.41: переименован
@@ -8469,7 +8515,7 @@ function normalizeScreen(d) {
   st.showPersistentContour = d.showPersistentContour == null ? true : !!d.showPersistentContour;
   st.borders = (Array.isArray(d.borders) ? d.borders : []).map(String).filter((k) => /^[vh]:\d+,\d+$/.test(k));
   st.showInfo = !!d.showInfo;
-  st.autoContour = !!d.autoContour;
+  st.autoContour = d.autoContour == null ? true : !!d.autoContour;
   st.cacheShapes = (Array.isArray(d.cacheShapes) ? d.cacheShapes : []).filter((x) => x && isFinite(+x.x) && isFinite(+x.y) && (+x.d > 0 || +x.w > 0 && +x.h > 0)).map((x) => ({ x: +x.x, y: +x.y, w: +x.w > 0 ? +x.w : +x.d, h: +x.h > 0 ? +x.h : +x.d, lock: x.lock == null ? true : !!x.lock, inv: !!x.inv, frame: !!x.frame, fill: !!x.fill, fa: Math.max(0, Math.min(100, +x.fa || 0)), fc: typeof x.fc === "string" && /^#[0-9a-f]{6}$/i.test(x.fc) ? x.fc.toUpperCase() : "#FF0000", dimOnly: !!x.dimOnly, t: x.t === "circle" || x.t == null ? "circle" : x.t === "trap" || x.t === "pent" || x.t === "bez" && bezLoad(x.pts) ? x.t : "round", rot: normRot(+x.rot || 0), ...x.t === "bez" ? { pts: bezLoad(x.pts) } : {}, tb: x.tb == null ? 60 : Math.max(5, Math.min(100, +x.tb || 60)), sk: Math.max(-100, Math.min(100, +x.sk || 0)), flip: !!x.flip, ...(typeof x.sz === "string" && /^(tl|tr|bl|br|c|top|bot)$/.test(x.sz) ? { sz: x.sz } : {}), ...(x.szU === "cm" ? { szU: "cm" } : {}), ...(+x.wcm > 0 && isFinite(+x.wcmPx) ? { wcm: +x.wcm, wcmPx: +x.wcmPx } : {}), ...(+x.hcm > 0 && isFinite(+x.hcmPx) ? { hcm: +x.hcm, hcmPx: +x.hcmPx } : {}), r: x.t === "rect" ? 0 : +x.r >= 0 && x.r !== "" && x.r != null ? +x.r : Math.round(Math.min(+x.w || +x.d || 0, +x.h || +x.d || 0) * 0.2) }));
   {
     const R = d.cacheRef;
@@ -8529,7 +8575,7 @@ function normalizeScreen(d) {
   }
   {
     const P = defProj(), q = d.proj && typeof d.proj === "object" ? d.proj : {};
-    for (const k of ["pw", "ph", "nx", "ny", "grid"]) if (q[k] != null) P[k] = Math.max(1, pint(q[k], P[k]));
+    for (const k of ["pw", "ph", "nx", "ny", "grid"]) if (q[k] != null) P[k] = Math.max(1, Math.min(k === "nx" || k === "ny" ? 64 : 16384, pint(q[k], P[k])));
     for (const k of ["ox", "oy", "wm", "cw", "ch"]) if (q[k] != null && isFinite(+q[k])) P[k] = Math.max(0, +q[k]);
     P.rot = [-90, 0, 90].includes(+q.rot) ? +q.rot : 0;
     for (const k of ["bg", "line", "text"]) if (typeof q[k] === "string" && /^#[0-9a-f]{6}$/i.test(q[k])) P[k] = q[k].toUpperCase();
@@ -8829,8 +8875,13 @@ function ask(title, text, value, okText = "OK", withInput = true) {
   });
 }
 const pv = $("pv"), pctx = pv.getContext("2d");
-let L = null, drawQueued = false;
+let L = null, drawQueued = false, drawHeld = false;
 function requestDraw() {
+  // 4.6.11: во время расчёта тестовых видео — одна перерисовка после окончания
+  if (typeof tvRenderBusy !== "undefined" && tvRenderBusy) {
+    drawHeld = true;
+    return;
+  }
   if (!drawQueued) {
     drawQueued = true;
     requestAnimationFrame(draw);
@@ -11599,7 +11650,7 @@ $("btnDelScreen").onclick = async () => {
     status(appMode() === "vol" ? "Это единственный волюметрик" : "Это единственный экран", true);
     return;
   }
-  const ok = await ask("Удалить экран?", "«".concat(S().name, "» будет удалён из проекта."), "", "Удалить", false);
+  const ok = armedOk() || await ask("Удалить экран?", "«".concat(S().name, "» будет удалён из проекта."), "", "Удалить", false);
   if (!ok) return;
   project.screens.splice(project.cur, 1);
   project.cur = Math.min(project.cur, project.screens.length - 1);
@@ -11620,7 +11671,7 @@ $("btnDelScreen").onclick = async () => {
 $("btnNewProj").onclick = async () => {
   if (isDirty()) {
     if (!await guardUnsaved()) return;
-  } else if (!await ask("Новый проект?", "Все экраны, общие поля и настройки ТЗ вернутся к значениям по умолчанию — как раньше по кнопке «Сброс».", "", "Новый", false)) return;
+  } else if (!armedOk() && !await ask("Новый проект?", "Все экраны, общие поля и настройки ТЗ вернутся к значениям по умолчанию — как раньше по кнопке «Сброс».", "", "Новый", false)) return;
   project = { name: "Проект", screens: [defaultScreen()], cur: 0, guides: { circle: false, diag: false }, ...freshFieldState() };
   cabPermReset(); // 4.6.6: «Двигать» и «Поворот» кабинетов — снова выключены
   clearOverview();
@@ -15702,7 +15753,7 @@ $("recent").addEventListener("click", (e) => {
 });
 $("recentClear").onclick = async () => {
   $("recent").hidden = true;
-  if (await ask("Очистить список последних проектов?", "Сами файлы проектов не удаляются.", "", "Очистить", false)) recentPut([]);
+  if (armedOk() || await ask("Очистить список последних проектов?", "Сами файлы проектов не удаляются.", "", "Очистить", false)) recentPut([]);
   renderRecent();
   $("recent").hidden = false;
 };
@@ -17629,7 +17680,7 @@ $("cAdd2").onclick = addCut;
 $("cDel").onclick = async () => {
   if (!project.cuts.length) return;
   const c = CC();
-  if (!await ask("Удалить нарезку?", "«".concat(c.name, "» будет удалена. Маска останется в проекте."), "", "Удалить", false)) return;
+  if (!armedOk() && !await ask("Удалить нарезку?", "«".concat(c.name, "» будет удалена. Маска останется в проекте."), "", "Удалить", false)) return;
   project.cuts.splice(project.cutCur, 1);
   project.cutCur = Math.max(0, Math.min(project.cutCur, project.cuts.length - 1));
   cutChanged(true);
@@ -19444,7 +19495,7 @@ $("oAdd").onclick = addOut;
 $("oAdd2").onclick = addOut;
 $("oDel").onclick = async () => {
   const o = OC();
-  if (!o || !await ask("Удалить мэппинг?", "«".concat(o.name, "» будет удалён. Маски останутся в проекте."), "", "Удалить", false)) return;
+  if (!o || !armedOk() && !await ask("Удалить мэппинг?", "«".concat(o.name, "» будет удалён. Маски останутся в проекте."), "", "Удалить", false)) return;
   project.outs.splice(project.outCur, 1);
   project.outCur = Math.max(0, Math.min(project.outCur, project.outs.length - 1));
   outChanged(true);
@@ -19960,7 +20011,7 @@ $("oSlDel").onclick = () => {
 };
 $("oSlClear").onclick = async () => {
   const o = OC();
-  if (!o.slices.length || !await ask("Удалить все слайсы?", "", "", "Удалить", false)) return;
+  if (!o.slices.length || !armedOk() && !await ask("Удалить все слайсы?", "", "", "Удалить", false)) return;
   o.slices = [];
   ui_out.sel = "";
   outChanged(true);
@@ -20927,12 +20978,8 @@ const TV_OPTS = {
   fixer: { spd: 1 },
   tetris: { spd: 1 },
   domino: { spd: 1 },
-  jumper: { spd: 1 },
   barrels: { spd: 1 },
-  duck: { spd: 1 },
-  iceclimb: { spd: 1 },
-  maze: { spd: 1 },
-  moto: { spd: 1 }
+  duck: { spd: 1 }
 };
 // настройки выбранной генерации (с подстановкой значений по умолчанию)
 function tvOpt(cfg, gen) {
@@ -21291,7 +21338,7 @@ function tvCabImg(c, o, q) {
   }
 }
 // 4.6.7: генерации с техником — нужен значок VIDEO LAND на груди
-const tvNeedLogo = (g) => g === "logocab" || g === "logocabtz" || g === "cabfall" || g === "fixer" || ["jumper", "barrels", "iceclimb", "maze"].indexOf(g) >= 0;
+const tvNeedLogo = (g) => g === "logocab" || g === "logocabtz" || g === "cabfall" || g === "fixer" || g === "barrels";
 function tvHole(c, q) {
   c.save();
   tvCabPath(c, q, 1, 1);
@@ -21420,7 +21467,7 @@ function tvLit(c, o, q, a, boost) {
 }
 const TV_DIM = 0; // 3.1.3: маску не приглушаем
 function tvCabPaint(c, w, h, u0, o, N, i) {
-  const K = (sec) => tvK(o, N, sec), per = { cabchase: 0, cabframes: 4, cabmosaic: 8, cabwave: 6, cabfall: 10, fixer: 12, tetris: 14, domino: 7, smile: 6, jumper: 10, barrels: 14, duck: 10, iceclimb: 14, maze: 14, moto: 8 }[o.gen];
+  const K = (sec) => tvK(o, N, sec), per = { cabchase: 0, cabmosaic: 8, cabwave: 6, cabfall: 10, fixer: 12, tetris: 14, domino: 7, barrels: 14, duck: 10 }[o.gen];
   const kk = per ? K(per) : tvSpdK(o, 1), rep = per || kk > 1, u = rep ? tvFr(u0 * kk) : u0, cyc = rep ? Math.floor(u0 * kk) : 0;
   const g = o.gen, cabs = o.cabs, n = cabs.length, m = Math.min(w, h), TAU = Math.PI * 2, lwid = Math.max(2, m * 0.006);
   // 3.1.3: маску не затемняем — генерация светлее на фоне маски
@@ -21475,7 +21522,9 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
     const S = o.snake || (o.snake = tvSnake(cabs)), Tsec = N / (o.fps || 25), passes = Math.max(1, Math.round(Tsec * 5 / n / 2)), trail = Math.max(3, n * 0.08);
     // 3.1.0: туда-обратно по маршруту (без перескока из конца в начало) — петля без рывка при любой длительности
     const ph = tvFr(u * passes), k = (1 - Math.abs(1 - 2 * ph)) * (n - 1);
-    for (let j = 0; j < n; j++) {
+    // 4.6.13: один кабинет — обходить нечего, поэтому он плавно мигает (раньше картинка стояла)
+    if (n === 1) tvLit(c, o, S[0], 0.5 + 0.5 * Math.cos(TAU * tvFr(u * Math.max(2, Math.round(Tsec)))), 0);
+    else for (let j = 0; j < n; j++) {
       const d = Math.abs(k - j);
       if (d > trail) continue;
       tvLit(c, o, S[j], 1 - d / trail, d < 1 ? 0.5 * (1 - d) : 0);
@@ -21549,46 +21598,6 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
       if (lit < 0.01) continue;
       tvLit(c, o, q, Math.min(1, lit), 0.4 + edge * 1.2);
     }
-  } else if (g === "glitch") {
-    // «глюк приёмной карты»: каждые 3 кадра — новые сбойные кабинеты
-    const nbk = Math.max(1, Math.round(N / Math.max(3, Math.round((o.fps || 25) * 0.5)))), b = Math.floor(i * nbk / N) % nbk, cnt = Math.max(1, Math.round(n * 0.06));
-    for (let z = 0; z < cnt; z++) {
-      const q = cabs[Math.floor(tvHash(b * 31 + z * 7.3) * n)], kind = Math.floor(tvHash(b * 13 + z) * 5);
-      c.save();
-      tvCabPath(c, q, 1, 1);
-      c.clip();
-      if (kind === 0) {
-        // 3.1.3: «засвет» кабинета вместо чёрного
-        tvCabImg(c, o, q);
-        c.globalCompositeOperation = "lighter";
-        c.fillStyle = "rgba(255,255,255,0.55)";
-        c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
-      } else if (kind === 1) {
-        const o2 = cabs[Math.floor(tvHash(b * 5 + z) * n)];
-        tvCabImg(c, o, o2);
-      } else if (kind === 2) {
-        c.globalCompositeOperation = "lighter";
-        c.globalAlpha = 0.7;
-        c.translate(q.w * 0.08, 0);
-        tvCabImg(c, o, q);
-        c.fillStyle = "rgba(255,0,0,0.35)";
-        c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
-      } else if (kind === 3) {
-        for (let y = -q.h / 2; y < q.h / 2; y += Math.max(2, q.h / 12)) {
-          c.fillStyle = "hsl(" + Math.round(tvHash(y + b) * 360) + ",100%,50%)";
-          c.fillRect(-q.w / 2, y, q.w, Math.max(1, q.h / 24));
-        }
-      } else {
-        c.fillStyle = "#1030c0";
-        c.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
-        c.fillStyle = "#fff";
-        c.font = "bold " + Math.round(Math.min(q.w, q.h) * 0.13) + "px " + (typeof FONT !== "undefined" ? FONT : "sans-serif");
-        c.textAlign = "center";
-        c.textBaseline = "middle";
-        c.fillText("NO SIGNAL", 0, 0);
-      }
-      c.restore();
-    }
   } else if (g === "snakes") {
     tvSnakesDraw(c, w, h, o, i, N);
   } else if (g === "pacman") {
@@ -21630,25 +21639,6 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
     c.fillText(String(S2.score).padStart(4, "0"), fs * 0.5, fs * 0.4);
     // 3.1.16: надпись GAME OVER убрана — змейка просто начинает заново
     c.restore();
-  } else if (g === "smile") {
-    // смайлик из кабинетов маски: лицо горит маской, глаза и рот тёмные; подмигивает
-    dimAll();
-    const R = Math.min(w, h) * 0.46, cx0 = w / 2, cy0 = h / 2, blink = u > 0.45 && u < 0.6, grin = 0.5 + 0.5 * Math.sin(TAU * u);
-    for (let j = 0; j < n; j++) {
-      const q = cabs[j], x = (q.cx - cx0) / R, y = (q.cy - cy0) / R, d = Math.hypot(x, y);
-      if (d > 1) continue;
-      const eyeL = Math.hypot(x + 0.35, y + 0.3) < 0.16, eyeR = Math.hypot(x - 0.35, y + 0.3) < 0.16;
-      const mouth = y > 0.1 && y < 0.6 && Math.abs(Math.hypot(x, y + 0.05 - 0.1 * grin) - 0.55) < 0.12;
-      if (eyeR || mouth || eyeL && !blink) continue;
-      tvLit(c, o, q, 1, d > 0.9 ? 0 : 0.45);
-      if (eyeL && blink) {
-        c.save();
-        tvCabPath(c, q, 1, 1);
-        c.fillStyle = "rgba(0,0,0,0.9)";
-        c.fillRect(-q.w / 2, -q.h * 0.1, q.w, q.h * 0.2);
-        c.restore();
-      }
-    }
   }
 }
 // 3.0.92: скорость движения — в секундах, не «один цикл за ролик»: на 30 с так же спокойно, как на 5 с;
@@ -21750,10 +21740,14 @@ function tvPacSim(cabs, N, fps) {
     }
     return b;
   };
-  const home = near((X0 + X1) / 2, Y0 + (Y1 - Y0) * 0.4), pacStart = near((X0 + X1) / 2, Y0 + (Y1 - Y0) * 0.8, [home]);
+  const home = near((X0 + X1) / 2, Y0 + (Y1 - Y0) * 0.4);
+  // 4.6.13: один кабинет — Пакману некуда встать отдельно от «домика», стартует там же (раньше генерация падала)
+  let pacStart = near((X0 + X1) / 2, Y0 + (Y1 - Y0) * 0.8, [home]);
+  if (pacStart < 0) pacStart = home;
   const powerAt = [near(X0, Y0), near(X1, Y0), near(X0, Y1), near(X1, Y1)].filter((v, i2, a) => a.indexOf(v) === i2 && v !== home && v !== pacStart);
   const bfs = (from, ok) => {
-    const prev = new Int32Array(n).fill(-2), d = new Int32Array(n).fill(-1), qu = [from];
+    const prev = new Int32Array(n).fill(-2), d = new Int32Array(n).fill(-1), qu = from >= 0 && from < n ? [from] : [];
+    if (!qu.length) return { prev, d };
     prev[from] = -1;
     d[from] = 0;
     for (let qi = 0; qi < qu.length; qi++) for (const k of nb[qu[qi]]) if (prev[k] === -2 && (!ok || ok(k))) {
@@ -23145,7 +23139,7 @@ function tvPaint(c, w, h, i, N, o) {
   if (g === "ticker") tvTicker(c, w, h, i, N, o);
   else if (typeof TV_NEW !== "undefined" && TV_NEW[g]) TV_NEW[g](c, w, h, i, N, o); // 4.6.8: из «Генератора масок»
   else if (TV_GEO.indexOf(g) >= 0) o.geoFree ? tvGeoFree(c, w, h, i, N, o) : tvGeoCab(c, w, h, i, N, o);
-  else if (/^cab|^logocab(tz)?$|^tetris$|^domino$|^glitch$|^smile$|^snakes?$|^pacman$|^fixer$|^tanks$|^jumper$|^barrels$|^duck$|^iceclimb$|^maze$|^moto$/.test(g)) {
+  else if (/^cab|^logocab(tz)?$|^tetris$|^domino$|^snakes?$|^pacman$|^fixer$|^tanks$|^barrels$|^duck$/.test(g)) {
     if (!o.cabs || !o.cabs.length) o.cabs = tvFakeCabs(w, h);
     tvCabPaint(c, w, h, u, o, N, i);
   }
@@ -23599,7 +23593,24 @@ async function tvMakeOne(png, w, h, name, label, onFrame, cabs, geo) {
   return { data, ext: cd.ext };
 }
 // ---- все видео для архива ТЗ: [{name, data}] в папке test-video
+// 4.6.11: пока считаются видео — превью генерации и холст не перерисовываются (всё время процессора — кодированию)
+let tvRenderBusy = 0;
 async function tvForTZ(pngs, folder, label) {
+  tvRenderBusy++;
+  try {
+    return await tvForTZRun(pngs, folder, label);
+  } finally {
+    tvRenderBusy = Math.max(0, tvRenderBusy - 1);
+    if (!tvRenderBusy) {
+      if (typeof tvPrevKick === "function") tvPrevKick();
+      if (typeof drawHeld !== "undefined" && drawHeld) {
+        drawHeld = false;
+        requestDraw();
+      }
+    }
+  }
+}
+async function tvForTZRun(pngs, folder, label) {
   // 3.0.97: каждая маска отдельно — ошибка одной не отменяет остальные; причины — в test-video/ERRORS.txt
   const out = [], errs = [], list = pngs.filter((p) => !p.noFile && p.png);
   let total = 0;
@@ -23627,7 +23638,7 @@ async function tvForTZ(pngs, folder, label) {
 if (typeof module !== "undefined" && module.exports) module.exports = { tvDxt1, tvDxvFrame, tvSnappy, tvHapFrame, tvMuxer, tvPaint };
 // ===== 4.6.7: игры по кабинетам — механика в духе популярных игр Nintendo, герои свои (техник VIDEO LAND).
 // Всё — функция от u (0…1 за круг): кадр не зависит от предыдущих, ролик закольцован без скачка.
-// «Прыгун», «Бочки», «Утиная охота», «Ледолаз», «Лабиринт с сундуком», «Мотогонка»
+// «Бочки на балках», «Утиная охота»
 const TV_GAMES = ["barrels", "duck"]; // 4.6.9: «Прыгун» убран; 4.6.8: «Ледолаз», «Лабиринт», «Мотогонка» убраны
 // ряды кабинетов сверху вниз, в ряду — слева направо
 function tvgRows(o) {
@@ -23648,7 +23659,6 @@ function tvgRows(o) {
   return R;
 }
 const tvgLerp = (a, b, f) => a + (b - a) * f;
-const tvgNear = (row, x) => row.cabs.reduce((b, q) => (Math.abs(q.cx - x) < Math.abs(b.cx - x) ? q : b), row.cabs[0]);
 // путь героя: отрезки с длительностями в условных единицах → u ∈ [ua, ub]
 function tvgPath(list, ua, ub) {
   const tot = list.reduce((s, q) => s + q.d, 0) || 1;
@@ -23674,63 +23684,7 @@ function tvgHero(P, u, H) {
   }
   return null;
 }
-function tvgCoin(c, x, y, r, spin, a) {
-  c.save();
-  c.globalAlpha = a;
-  c.translate(x, y);
-  c.scale(Math.max(0.08, Math.abs(Math.cos(spin))), 1);
-  c.fillStyle = "#ffd21f";
-  c.strokeStyle = "#a66a00";
-  c.lineWidth = r * 0.18;
-  c.beginPath();
-  c.arc(0, 0, r, 0, Math.PI * 2);
-  c.fill();
-  c.stroke();
-  c.fillStyle = "#fff6b0";
-  c.fillRect(-r * 0.12, -r * 0.55, r * 0.24, r * 1.1);
-  c.restore();
-}
-// кабинет подпрыгнул: на месте — чёрное, сам кабинет выше на dy
-function tvgBump(c, o, q, dy) {
-  tvHole(c, q);
-  c.save();
-  tvCabPath(c, q, 1, 1, 0, dy);
-  c.clip();
-  tvCabImg(c, o, q);
-  c.restore();
-}
 
-// ---- «Прыгун»: бежит по нижнему ряду, головой бьёт кабинеты ряда выше — вспышка и монетка
-function tvgJumper(c, w, h, u, o) {
-  const R = tvgRows(o), bot = R[R.length - 1], tgt = R.length > 1 ? R[R.length - 2] : bot, rowH = bot.h;
-  const H = Math.max(14, Math.min(rowH * 0.9, w * 0.14)), floor = h - 1, x0 = -H, x1 = w + H, ua = 0.04, ub = 0.94;
-  const T = tgt.cabs.filter((q, i) => i % 2 === (tgt.cabs.length > 2 ? 1 : 0)).map((q) => {
-    const ut = ua + (q.cx - x0) / (x1 - x0) * (ub - ua), head = q.cy + q.h / 2;
-    return { q, ut, lift: Math.max(rowH * 0.3, floor - H - head) };
-  });
-  const J = Math.max(rowH * 0.7, H * 0.6), p = (u - ua) / (ub - ua), x = x0 + (x1 - x0) * p;
-  for (const t of T) {
-    const age = u - t.ut;
-    if (age < 0) continue;
-    const q = t.q;
-    if (age < 0.025) tvgBump(c, o, q, -Math.sin(Math.PI * age / 0.025) * q.h * 0.18);
-    if (age < 0.1) tvLit(c, o, q, 1 - age / 0.1, 1.5);
-    if (age < 0.075) {
-      const f = age / 0.075;
-      tvgCoin(c, q.cx, q.cy - q.h * 0.55 - Math.sin(Math.PI * f) * q.h * 0.9, Math.min(q.w, q.h) * 0.2, f * 18, f < 0.8 ? 1 : (1 - f) / 0.2);
-    }
-  }
-  if (p < 0 || p > 1) return;
-  let y = floor, pose = "run";
-  for (const t of T) {
-    const d = x - (t.q.cx - J);
-    if (d >= 0 && d <= 2 * J) {
-      y = floor - Math.sin(Math.PI * d / (2 * J)) * t.lift;
-      pose = "jump";
-    }
-  }
-  tvWorker(c, x, y, H, 1, pose, x / (H * 0.22), o.logo);
-}
 
 // ---- «Бочки»: ряды — наклонные балки, по ним катятся бочки; герой перепрыгивает и поднимается по лестницам
 function tvgBarrels(c, w, h, u, o) {
@@ -23938,293 +23892,12 @@ function tvgDuck(c, w, h, u, o, cyc) {
   tvgCross(c, prev[0], prev[1], s * 0.7, a);
 }
 
-// ---- «Ледолаз»: снизу вверх — бьёт головой кабинет над собой, он разлетается льдинками, запрыгивает в дыру
-function tvgIce(c, w, h, u, o, cyc) {
-  const R = tvgRows(o), nR = R.length, rowH = R[nR - 1].h, H = Math.max(14, Math.min(rowH * 0.8, w * 0.14));
-  const P = o._ice && o._ice.cyc === cyc && o._ice.cabs === o.cabs ? o._ice : (o._ice = (() => {
-    const segs = [], hits = [];
-    let x = -H, y = h - 1;
-    const start = tvgNear(R[nR - 1], w * (0.25 + tvHash(cyc * 1.7) * 0.2));
-    segs.push({ type: "run", d: Math.abs(start.cx - x), x0: x, x1: start.cx, y0: y, y1: y });
-    x = start.cx;
-    let side = 1;
-    for (let i = nR - 2; i >= 0; i--) {
-      const rw = R[i], cw = rw.cabs[0].w, want = Math.max(cw / 2, Math.min(w - cw / 2, x + side * cw * (tvHash(i + cyc * 5.3) < 0.5 ? 0 : 1)));
-      side = -side;
-      const q = tvgNear(rw, want), yl = R[i + 1].y1;
-      if (Math.abs(q.cx - x) > 1) segs.push({ type: "run", d: Math.abs(q.cx - x), x0: x, x1: q.cx, y0: y, y1: y });
-      x = q.cx;
-      const hit = { type: "jump", d: H * 1.1, x0: x, x1: x, y0: y, y1: y, apex: Math.max(H * 0.3, y - H - (q.cy + q.h / 2) + H * 0.05), q };
-      segs.push(hit);
-      hits.push(hit);
-      segs.push({ type: "jump", d: H * 1.4, x0: x, x1: x, y0: y, y1: rw.y1, apex: H * 0.35 });
-      y = rw.y1;
-    }
-    segs.push({ type: "jump", d: H * 2, x0: x, x1: x, y0: y, y1: -H * 1.2, apex: H * 0.2 });
-    tvgPath(segs, 0.04, 0.8);
-    hits.forEach((s, k) => { s.th = (s.a + s.b) / 2; s.tr = 0.84 + (k / Math.max(1, hits.length)) * 0.12; });
-    return { cyc, cabs: o.cabs, segs, hits };
-  })());
-  for (const s of P.hits) {
-    const q = s.q;
-    if (u >= s.th && u < s.tr) tvHole(c, q);
-    // льдинки
-    const a = u - s.th;
-    if (a >= 0 && a < 0.09) {
-      c.save();
-      c.fillStyle = "#bfeaff";
-      c.strokeStyle = "#ffffff";
-      c.lineWidth = 1;
-      for (let k = 0; k < 7; k++) {
-        const vx = (tvHash(k * 3.3 + q.cx) - 0.5) * q.w * 9, vy = -tvHash(k * 1.9 + q.cy) * q.h * 10, t = a / 0.09;
-        const px = q.cx + vx * t * 0.09, py = q.cy + vy * t * 0.09 + t * t * q.h * 3, r = Math.min(q.w, q.h) * 0.16;
-        c.globalAlpha = 1 - t;
-        c.save();
-        c.translate(px, py);
-        c.rotate(t * 8 + k);
-        c.beginPath();
-        c.moveTo(0, -r);
-        c.lineTo(r * 0.8, r * 0.6);
-        c.lineTo(-r * 0.7, r * 0.4);
-        c.closePath();
-        c.fill();
-        c.stroke();
-        c.restore();
-      }
-      c.restore();
-    }
-    // лёд нарастает обратно — кабинет снова горит
-    const g = u - s.tr;
-    if (g >= 0 && g < 0.04) tvLit(c, o, q, 1 - g / 0.04, 2);
-  }
-  const hp = tvgHero(P.segs, u, H);
-  if (hp) tvWorker(c, hp.x, hp.y, H, hp.face, hp.pose, hp.x / (H * 0.22) + u * 40, o.logo);
-}
 
-// ---- «Лабиринт с сундуком»: комната — кабинет; герой с мечом обходит комнаты и открывает сундук
-function tvgMaze(c, w, h, u, o, cyc) {
-  const R = tvgRows(o);
-  const P = o._maze && o._maze.cyc === cyc && o._maze.cabs === o.cabs ? o._maze : (o._maze = (() => {
-    const nb = (q) => {
-      const out = [];
-      R.forEach((r, i) => {
-        const j = r.cabs.indexOf(q);
-        if (j < 0) return;
-        if (j > 0) out.push(r.cabs[j - 1]);
-        if (j < r.cabs.length - 1) out.push(r.cabs[j + 1]);
-        for (const i2 of [i - 1, i + 1]) if (R[i2]) {
-          const v = tvgNear(R[i2], q.cx);
-          if (Math.abs(v.cx - q.cx) < Math.max(v.w, q.w) * 0.6) out.push(v);
-        }
-      });
-      return out;
-    };
-    const bot = R[R.length - 1], M = Math.max(3, Math.min(12, o.cabs.length)), start = bot.cabs[Math.floor(tvHash(cyc * 2.9) * Math.min(2, bot.cabs.length))];
-    let best = [start];
-    const seen = new Set([start]), stack = [start];
-    let guard = 0;
-    const dfs = () => {
-      if (++guard > 4000 || best.length >= M) return;
-      const q = stack[stack.length - 1], L = nb(q).filter((v) => !seen.has(v)).sort((a, b) => tvHash(a.cx * 0.13 + a.cy * 0.71 + cyc) - tvHash(b.cx * 0.13 + b.cy * 0.71 + cyc));
-      for (const v of L) {
-        seen.add(v);
-        stack.push(v);
-        if (stack.length > best.length) best = stack.slice();
-        dfs();
-        if (best.length >= M) return;
-        stack.pop();
-      }
-    };
-    dfs();
-    const path = best, H = Math.max(14, Math.min.apply(null, path.map((q) => Math.min(q.w, q.h))) * 0.72), segs = [];
-    path.forEach((q, k) => {
-      if (k) segs.push({ type: "run", d: 1, x0: path[k - 1].cx, x1: q.cx, y0: path[k - 1].cy + H / 2, y1: q.cy + H / 2, pose: "swordrun" });
-      const fight = k > 0 && k < path.length - 1 && tvHash(k * 4.7 + cyc) < 0.45;
-      segs.push({ type: "stay", d: fight ? 0.7 : 0.25, x0: q.cx, x1: q.cx, y0: q.cy + H / 2, y1: q.cy + H / 2, pose: fight ? "slash" : "swordrun", room: k, fight });
-    });
-    const end = path[path.length - 1];
-    segs.push({ type: "stay", d: 1.2, x0: end.cx, x1: end.cx, y0: end.cy + H / 2, y1: end.cy + H / 2, pose: "thumb", chest: true });
-    tvgPath(segs, 0.04, 0.84);
-    path.forEach((q, k) => { q._in = segs.find((s) => s.room === k).a; });
-    return { cyc, cabs: o.cabs, path, segs, H, open: segs[segs.length - 1].a };
-  })());
-  const fade = u < 0.86 ? 1 : Math.max(0, 1 - (u - 0.86) / 0.1);
-  // открытые комнаты светятся, стены — каменная рамка
-  for (const q of P.path) if (u >= q._in) {
-    tvLit(c, o, q, 0.5 * fade, 0);
-    c.save();
-    tvCabPath(c, q, 1, 1);
-    c.globalAlpha = fade;
-    c.lineWidth = Math.max(2, Math.min(q.w, q.h) * 0.06);
-    c.strokeStyle = "#9c8a66";
-    c.stroke();
-    c.restore();
-  }
-  const end = P.path[P.path.length - 1], s = Math.min(end.w, end.h) * 0.42, op = Math.max(0, Math.min(1, (u - P.open) / 0.04));
-  if (u >= P.open) tvLit(c, o, end, Math.max(0, 1 - (u - P.open) / 0.12) * 1.5, 2);
-  // сундук
-  if (fade > 0) {
-    c.save();
-    c.globalAlpha = fade;
-    const x = end.cx + s * 0.55, y = end.cy + s * 0.35;
-    if (op > 0) {
-      const g = c.createRadialGradient(x, y - s * 0.4, 0, x, y - s * 0.4, s * 1.6);
-      g.addColorStop(0, "rgba(255,226,90," + 0.85 * op + ")");
-      g.addColorStop(1, "rgba(255,226,90,0)");
-      c.fillStyle = g;
-      c.fillRect(x - s * 1.6, y - s * 2, s * 3.2, s * 3.2);
-    }
-    c.fillStyle = "#7b4a1e";
-    c.fillRect(x - s / 2, y - s * 0.35, s, s * 0.55);
-    c.fillStyle = "#e0b21c";
-    c.fillRect(x - s / 2, y - s * 0.12, s, s * 0.08);
-    c.fillRect(x - s * 0.06, y - s * 0.2, s * 0.12, s * 0.22);
-    c.translate(x - s / 2, y - s * 0.35);
-    c.rotate(-op * 1.9);
-    c.fillStyle = "#8f5826";
-    c.fillRect(0, -s * 0.28, s, s * 0.28);
-    c.fillStyle = "#e0b21c";
-    c.fillRect(0, -s * 0.06, s, s * 0.06);
-    c.restore();
-  }
-  const hp = tvgHero(P.segs, u, P.H);
-  if (!hp) return;
-  c.save();
-  c.globalAlpha = fade;
-  tvWorker(c, hp.x - (hp.s.chest ? s * 0.4 : 0), hp.y, P.H, hp.face, hp.pose, hp.pose === "slash" ? hp.f * 26 : hp.x / (P.H * 0.22), o.logo);
-  if (hp.pose === "slash") {
-    // взмах мечом — белая дуга
-    const a = Math.sin(hp.f * 26);
-    c.strokeStyle = "rgba(255,255,255," + (0.35 + 0.5 * Math.abs(a)).toFixed(2) + ")";
-    c.lineWidth = Math.max(2, P.H * 0.05);
-    c.beginPath();
-    c.arc(hp.x + hp.face * P.H * 0.2, hp.y - P.H * 0.55, P.H * 0.42, -1.2 + a * 0.6, 0.3 + a * 0.6);
-    c.stroke();
-  }
-  c.restore();
-}
 
-// ---- «Мотогонка»: мотоцикл по нижнему ряду, каждый третий кабинет — трамплин
-function tvgBike(c, x, y, L, pitch, spin) {
-  const r = L * 0.22;
-  c.save();
-  c.translate(x, y);
-  c.rotate(pitch);
-  const wheel = (wx) => {
-    c.save();
-    c.translate(wx, -r);
-    c.fillStyle = "#151515";
-    c.beginPath();
-    c.arc(0, 0, r, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = "#bfc6cf";
-    c.lineWidth = r * 0.12;
-    c.beginPath();
-    for (let k = 0; k < 3; k++) {
-      const a = spin + k * Math.PI / 3;
-      c.moveTo(Math.cos(a) * r * 0.75, Math.sin(a) * r * 0.75);
-      c.lineTo(-Math.cos(a) * r * 0.75, -Math.sin(a) * r * 0.75);
-    }
-    c.stroke();
-    c.restore();
-  };
-  wheel(-L * 0.36);
-  wheel(L * 0.36);
-  c.fillStyle = "#e0262b";
-  c.beginPath();
-  c.moveTo(-L * 0.36, -r);
-  c.lineTo(-L * 0.1, -r * 2.1);
-  c.lineTo(L * 0.25, -r * 2.2);
-  c.lineTo(L * 0.36, -r);
-  c.lineTo(L * 0.05, -r * 1.2);
-  c.closePath();
-  c.fill();
-  c.strokeStyle = "#cfd5dd";
-  c.lineWidth = r * 0.18;
-  c.beginPath();
-  c.moveTo(L * 0.36, -r);
-  c.lineTo(L * 0.22, -r * 2.6);
-  c.stroke();
-  // гонщик
-  c.fillStyle = "#2a5db0";
-  c.beginPath();
-  c.moveTo(-L * 0.12, -r * 2.1);
-  c.lineTo(L * 0.1, -r * 3.6);
-  c.lineTo(L * 0.22, -r * 3.3);
-  c.lineTo(L * 0.05, -r * 2.0);
-  c.closePath();
-  c.fill();
-  c.strokeStyle = "#2a5db0";
-  c.lineWidth = r * 0.35;
-  c.beginPath();
-  c.moveTo(L * 0.14, -r * 3.3);
-  c.lineTo(L * 0.22, -r * 2.6);
-  c.stroke();
-  c.fillStyle = "#f4f6f8";
-  c.beginPath();
-  c.arc(L * 0.16, -r * 4.0, r * 0.62, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = "#1b2a3a";
-  c.fillRect(L * 0.18, -r * 4.15, r * 0.5, r * 0.3);
-  c.restore();
-}
-function tvgMoto(c, w, h, u, o) {
-  const R = tvgRows(o), bot = R[R.length - 1], rowH = bot.h, L = Math.max(24, Math.min(rowH * 1.4, w * 0.2)), floor = h - 1;
-  const ramps = bot.cabs.filter((q, i) => i % 3 === 2 && i < bot.cabs.length - 1).map((q) => ({ q, xs: q.cx - q.w / 2, xe: q.cx + q.w / 2, rh: Math.min(q.h * 0.45, L * 0.55), dj: q.w * 1.7 }));
-  // трамплины — всегда видны: светлый клин с полосами
-  c.save();
-  for (const r of ramps) {
-    c.fillStyle = "rgba(255,214,64,0.55)";
-    c.beginPath();
-    c.moveTo(r.xs, floor);
-    c.lineTo(r.xe, floor - r.rh);
-    c.lineTo(r.xe, floor);
-    c.closePath();
-    c.fill();
-    c.strokeStyle = "rgba(255,255,255,0.7)";
-    c.lineWidth = Math.max(1, r.rh * 0.06);
-    c.stroke();
-  }
-  c.restore();
-  const ua = 0.04, ub = 0.94, x0 = -L, x1 = w + L, p = (u - ua) / (ub - ua), x = x0 + (x1 - x0) * p, ut = (xx) => ua + (xx - x0) / (x1 - x0) * (ub - ua);
-  // след: кабинеты нижнего ряда загораются, когда по ним проехали
-  for (const q of bot.cabs) {
-    const a = u - ut(q.cx);
-    if (a >= 0 && a < 0.06) tvLit(c, o, q, (1 - a / 0.06) * 0.8, 0.5);
-  }
-  if (p < 0 || p > 1) return;
-  let y = floor, pitch = 0;
-  for (const r of ramps) {
-    if (x >= r.xs && x < r.xe) {
-      y = floor - (x - r.xs) / (r.xe - r.xs) * r.rh;
-      pitch = -Math.atan2(r.rh, r.xe - r.xs);
-    } else if (x >= r.xe && x < r.xe + r.dj) {
-      const f = (x - r.xe) / r.dj;
-      y = floor - (r.rh * (1 - f) + 4 * r.rh * 1.2 * f * (1 - f));
-      pitch = -Math.atan2(r.rh, r.xe - r.xs) * (1 - 2 * f) * 0.9;
-    } else if (x >= r.xe + r.dj && x < r.xe + r.dj + L * 1.2) {
-      // пыль после приземления
-      const f = (x - r.xe - r.dj) / (L * 1.2);
-      c.save();
-      c.fillStyle = "rgba(200,190,170," + (0.6 * (1 - f)).toFixed(2) + ")";
-      for (let k = 0; k < 4; k++) {
-        c.beginPath();
-        c.arc(r.xe + r.dj - k * L * 0.15, floor - L * 0.08 - f * L * 0.2, L * (0.08 + f * 0.12), 0, Math.PI * 2);
-        c.fill();
-      }
-      c.restore();
-    }
-  }
-  tvgBike(c, x, y, L, pitch, x / (L * 0.22));
-}
 function tvGamePaint(c, w, h, u, o, cyc) {
   const g = o.gen;
-  if (g === "jumper") tvgJumper(c, w, h, u, o);
-  else if (g === "barrels") tvgBarrels(c, w, h, u, o);
+  if (g === "barrels") tvgBarrels(c, w, h, u, o);
   else if (g === "duck") tvgDuck(c, w, h, u, o, cyc);
-  else if (g === "iceclimb") tvgIce(c, w, h, u, o, cyc);
-  else if (g === "maze") tvgMaze(c, w, h, u, o, cyc);
-  else if (g === "moto") tvgMoto(c, w, h, u, o);
 }
 // ===== 3.0.97: значок VIDEO LAND (без надписи) — готовый PNG 384 px (из VL_LOGO.pdf, стр. 4).
 // PNG, а не SVG: в WebKit (Mac) SVG на холсте может «запачкать» холст, и тогда кадры не прочитать.
@@ -26058,7 +25731,7 @@ $("fRename").onclick = async () => {
 };
 $("fDelete").onclick = async () => {
   if (project.fields.length <= 1) return;
-  const f = CF(), ok = await ask("Удалить поле?", "«".concat(f.name, "» будет удалено. Экраны останутся в проекте."), "", "Удалить", false);
+  const f = CF(), ok = armedOk() || await ask("Удалить поле?", "«".concat(f.name, "» будет удалено. Экраны останутся в проекте."), "", "Удалить", false);
   if (!ok) return;
   project.fields.splice(project.fieldCur, 1);
   project.fieldCur = Math.max(0, project.fieldCur - 1);
@@ -27316,13 +26989,13 @@ async function tvPrevKick() {
     } catch (e) {}
     Object.assign(tvPv, { W, H, k: k * dpr, bg, o: { bg: v.mask === false || alpha ? null : bg, alpha, gen: v.gen, fps: v.fps, text: v.text, geoFree: v.geo === "free", opt, logo, cabs: tvCabs(st), name: "preview" }, t0: performance.now() });
   }
-  if (!tvPv.tm) tvPrevTick();
+  if (!tvPv.tm && !tvRenderBusy) tvPrevTick();
 }
 function tvPrevTick() {
   tvPv.tm = 0;
   const cv = $("tTvPrev"), box = $("tTvPrevBox");
   // рисуем, только пока окошко видно (страница ТЗ, тестовые видео включены)
-  if (!cv || !box || box.offsetParent === null || document.hidden || !tvPv.o) return;
+  if (!cv || !box || box.offsetParent === null || document.hidden || !tvPv.o || tvRenderBusy) return;
   const v = tvCfg(), N = Math.max(1, v.dur * v.fps), i = Math.floor((performance.now() - tvPv.t0) / 1000 * v.fps) % N;
   const c = cv.getContext("2d"), dw = tvPv.W * tvPv.k, dh = tvPv.H * tvPv.k, ox = (cv.width - dw) / 2, oy = (cv.height - dh) / 2;
   c.setTransform(1, 0, 0, 1, 0, 0);
@@ -33430,6 +33103,90 @@ window.addEventListener("keydown", (e) => {
     }
   }, true);
 })();
+// 4.6.13: предохранитель размеров. Раньше в полях размера не было верхнего предела: 99999 проекторов,
+// кабинетов или пикселей делали маску в миллионы пикселей — программа зависала или падала.
+// Перед вводом в числовое поле запоминаем текущий экран; если после ввода маска стала больше
+// SIZE_MAX по стороне (или кабинетов/проекторов слишком много) — возвращаем экран как было.
+const SIZE_MAX = 32768, CAB_MAX = 1000, PROJ_MAX = 64, RING_MAX = 4000;
+function sizeGuardBad(st) {
+  try {
+    const [W, H] = dims(st);
+    if (!(W > 0 && H > 0 && W <= SIZE_MAX && H <= SIZE_MAX)) return "маска больше " + SIZE_MAX + " px по стороне";
+    if (st.kind === "led" && (st.cabCols > CAB_MAX || st.cabRows > CAB_MAX)) return "больше " + CAB_MAX + " кабинетов в ряду или столбце";
+    if (st.kind === "proj" && st.proj && ((st.proj.nx | 0) > PROJ_MAX || (st.proj.ny | 0) > PROJ_MAX)) return "больше " + PROJ_MAX + " проекторов в ряду или столбце";
+    if (st.kind === "ring" && st.ring && (st.ring.rings || []).reduce((a, r) => a + (+r.n || 0), 0) > RING_MAX) return "больше " + RING_MAX + " кабинетов в кольцах";
+  } catch (e) {
+    return "";
+  }
+  return "";
+}
+const sizeGuard = { snap: null, cur: -1, was: "" };
+function sizeGuardTarget(t) {
+  return t && t.tagName === "INPUT" && (t.type === "number" || t.id === "physW" || t.id === "physH");
+}
+for (const ev of ["input", "change"]) {
+  window.addEventListener(ev, (e) => {
+    if (!sizeGuardTarget(e.target) || typeof project === "undefined") return;
+    const st = project.screens && project.screens[project.cur];
+    if (!st) return;
+    sizeGuard.cur = project.cur;
+    sizeGuard.was = sizeGuardBad(st);
+    sizeGuard.snap = sizeGuard.was ? null : JSON.stringify(st); // экран уже был «больше нормы» (старый файл) — не мешаем
+  }, true);
+  window.addEventListener(ev, (e) => {
+    if (!sizeGuardTarget(e.target) || !sizeGuard.snap) return;
+    const snap = sizeGuard.snap;
+    sizeGuard.snap = null;
+    if (project.cur !== sizeGuard.cur) return;
+    const why = sizeGuardBad(project.screens[project.cur]);
+    if (!why) return;
+    project.screens[project.cur] = JSON.parse(snap);
+    syncUI();
+    changed({ forcePhys: true });
+    status("Слишком много: " + why + " — значение не принято", true);
+  });
+}
+// 4.6.14: подтверждение как в «Генераторе масок»: первое нажатие — кнопка краснеет и спрашивает «Точно …?»,
+// второе (в течение 4 с) — действие без лишнего окна. Нажатие из меню или с клавиатуры кодом — как раньше, с окном.
+const ARM_BTNS = { btnNewProj: "Точно новый?", btnDelScreen: "Точно?", cDel: "Точно?", oDel: "Точно?", fDelete: "Точно?", oSlClear: "Точно удалить все?", recentClear: "Точно очистить?" };
+let armPass = false;
+// обработчик кнопки спрашивает «Да/Нет» — если кнопку уже подтвердили вторым нажатием, окно не нужно
+function armedOk() {
+  if (!armPass) return false;
+  armPass = false;
+  return true;
+}
+function armDisarm(b) {
+  clearTimeout(b._armT);
+  if (!b.classList.contains("arm")) return;
+  b.classList.remove("arm");
+  b.textContent = b._armTxt;
+  if (b._armAria != null) b.setAttribute("aria-label", b._armAria);
+}
+for (const [id, q] of Object.entries(ARM_BTNS)) {
+  const b = $(id);
+  if (!b) continue;
+  b.addEventListener("click", (e) => {
+    if (!e.isTrusted || b.disabled) return;
+    if (b.classList.contains("arm")) {
+      armDisarm(b);
+      armPass = true;
+      setTimeout(() => armPass = false, 0);
+      return; // дальше — обычный обработчик кнопки
+    }
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    b._armTxt = b.textContent;
+    b._armAria = b.getAttribute("aria-label");
+    b.classList.add("arm");
+    b.textContent = q;
+    b._armT = setTimeout(() => armDisarm(b), 4000);
+  }, true);
+  b.addEventListener("blur", () => setTimeout(() => armDisarm(b), 150));
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") for (const id of Object.keys(ARM_BTNS)) if ($(id)) armDisarm($(id));
+});
 </script>
 
 </body>

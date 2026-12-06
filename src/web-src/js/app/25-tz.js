@@ -832,13 +832,13 @@ async function tvPrevKick() {
     } catch (e) {}
     Object.assign(tvPv, { W, H, k: k * dpr, bg, o: { bg: v.mask === false || alpha ? null : bg, alpha, gen: v.gen, fps: v.fps, text: v.text, geoFree: v.geo === "free", opt, logo, cabs: tvCabs(st), name: "preview" }, t0: performance.now() });
   }
-  if (!tvPv.tm) tvPrevTick();
+  if (!tvPv.tm && !tvRenderBusy) tvPrevTick();
 }
 function tvPrevTick() {
   tvPv.tm = 0;
   const cv = $("tTvPrev"), box = $("tTvPrevBox");
   // рисуем, только пока окошко видно (страница ТЗ, тестовые видео включены)
-  if (!cv || !box || box.offsetParent === null || document.hidden || !tvPv.o) return;
+  if (!cv || !box || box.offsetParent === null || document.hidden || !tvPv.o || tvRenderBusy) return;
   const v = tvCfg(), N = Math.max(1, v.dur * v.fps), i = Math.floor((performance.now() - tvPv.t0) / 1000 * v.fps) % N;
   const c = cv.getContext("2d"), dw = tvPv.W * tvPv.k, dh = tvPv.H * tvPv.k, ox = (cv.width - dw) / 2, oy = (cv.height - dh) / 2;
   c.setTransform(1, 0, 0, 1, 0, 0);

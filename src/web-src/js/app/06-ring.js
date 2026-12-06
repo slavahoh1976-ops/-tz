@@ -457,6 +457,30 @@ function drawMask(ctx, st, s, guides) {
         ctx.fillRect(x + w - ow, y, ow, h);
       });
     }
+  } else if (black.size) {
+    // 4.6.11: погашенные кабинеты — чисто чёрные: серую сетку и белую рамку края рисуем только у живых кабинетов
+    const half = Math.floor(bw / 2), live = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && !black.has(key(c, r));
+    for (let r = 0; r < rows; r++) for (let c = 1; c < cols; c++) {
+      if (!live(c - 1, r) && !live(c, r)) continue;
+      const [x, y, , h] = cell(c, r);
+      ctx.fillRect(x - half, y, bw, h);
+    }
+    for (let r = 1; r < rows; r++) for (let c = 0; c < cols; c++) {
+      if (!live(c, r - 1) && !live(c, r)) continue;
+      const [x, , w, h] = cell(c, r - 1), y = cell(c, r - 1)[1];
+      ctx.fillRect(x, y - half, w, bw);
+    }
+    ctx.fillStyle = "#fff";
+    for (let c = 0; c < cols; c++) {
+      const [x, , w] = cell(c, 0);
+      if (live(c, rows - 1)) ctx.fillRect(x, 0, w, ow);
+      if (live(c, 0)) ctx.fillRect(x, Hp - ow, w, ow);
+    }
+    for (let r = 0; r < rows; r++) {
+      const [, y, , h] = cell(0, r);
+      if (live(0, r)) ctx.fillRect(0, y, ow, h);
+      if (live(cols - 1, r)) ctx.fillRect(Wp - ow, y, ow, h);
+    }
   } else {
     for (let c = 1; c < cols; c++) ctx.fillRect(fx(xs[c]) - Math.floor(bw / 2), 0, bw, Hp);
     for (let r = 1; r < rows; r++) ctx.fillRect(0, fy(ys[r]) - Math.floor(bw / 2), Wp, bw);

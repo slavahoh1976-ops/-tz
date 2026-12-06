@@ -67,7 +67,7 @@ $("fRename").onclick = async () => {
 };
 $("fDelete").onclick = async () => {
   if (project.fields.length <= 1) return;
-  const f = CF(), ok = await ask("Удалить поле?", "«".concat(f.name, "» будет удалено. Экраны останутся в проекте."), "", "Удалить", false);
+  const f = CF(), ok = armedOk() || await ask("Удалить поле?", "«".concat(f.name, "» будет удалено. Экраны останутся в проекте."), "", "Удалить", false);
   if (!ok) return;
   project.fields.splice(project.fieldCur, 1);
   project.fieldCur = Math.max(0, project.fieldCur - 1);

@@ -534,7 +534,7 @@ $("oAdd").onclick = addOut;
 $("oAdd2").onclick = addOut;
 $("oDel").onclick = async () => {
   const o = OC();
-  if (!o || !await ask("Удалить мэппинг?", "«".concat(o.name, "» будет удалён. Маски останутся в проекте."), "", "Удалить", false)) return;
+  if (!o || !armedOk() && !await ask("Удалить мэппинг?", "«".concat(o.name, "» будет удалён. Маски останутся в проекте."), "", "Удалить", false)) return;
   project.outs.splice(project.outCur, 1);
   project.outCur = Math.max(0, Math.min(project.outCur, project.outs.length - 1));
   outChanged(true);
@@ -1050,7 +1050,7 @@ $("oSlDel").onclick = () => {
 };
 $("oSlClear").onclick = async () => {
   const o = OC();
-  if (!o.slices.length || !await ask("Удалить все слайсы?", "", "", "Удалить", false)) return;
+  if (!o.slices.length || !armedOk() && !await ask("Удалить все слайсы?", "", "", "Удалить", false)) return;
   o.slices = [];
   ui_out.sel = "";
   outChanged(true);
