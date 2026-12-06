@@ -221,7 +221,9 @@ async function exportTZ(label, noCheck, auto) {
   } catch (e) {
   }
   // 2.0.150: если ТЗ с таким именем в этом браузере уже выгружали — предложить поднять версию (v2, v3 …)
-  const tzBase0 = "".concat(safeName(project.name, "Проект"), " ТЗ_").concat(tzTag(label)).concat(verSfx());
+  // 4.6.15: язык ТЗ — «Англ»: всё по-английски, имена файлов «Spec_…»; «Оба»: русское ТЗ + английский лист требований
+  const LANG = tzLang(), EN = LANG === "en";
+  const tzBase0 = "".concat(safeName(project.name, EN ? "Project" : "Проект"), " ").concat(tzWord(EN), "_").concat(tzTagL(label, EN)).concat(verSfx());
   if (!auto && tzWasSaved(tzBase0)) {
     const r = await askBump("Такая версия ТЗ уже сохранялась", "Файл «".concat(tzBase0, ".zip» в этом браузере уже выгружался. Если сохраняете в ту же папку, поднимите версию, чтобы не затереть предыдущую — или оставьте имя как есть."), nextVer(project.ver));
     if (r === null) return;
@@ -233,8 +235,10 @@ async function exportTZ(label, noCheck, auto) {
       scheduleAutosave();
     }
   }
+  if (EN) tzEnBegin();
   try {
-    const project_ = safeName(project.name, "Проект"), tag = tzTag(label), folder = "".concat(project_, " ТЗ_").concat(tag).concat(verSfx(), "/"), pngs = [], uniq = uniqueNamer();
+    if (LANG !== "ru") await tplEnPrep(label);
+    const project_ = safeName(project.name, EN ? "Project" : "Проект"), tag = tzTagL(label, EN), W = tzWord(EN), folder = "".concat(project_, " ").concat(W, "_").concat(tag).concat(verSfx(), "/"), pngs = [], uniq = uniqueNamer();
     for (let n = 0; n < items.length; n++) {
       const it = items[n];
       busy("Рендер ".concat(n + 1, " из ").concat(items.length, ": ").concat(it.w, "×").concat(it.h, "…"));
@@ -247,17 +251,28 @@ async function exportTZ(label, noCheck, auto) {
     busy("Подготовка картинок для PPTX и PDF…");
     await tick();
     const ov = await docImgs(tzImages());
+    if (EN) ov.forEach((im) => {
+      if (im && im.caption) im.caption = tzT(im.caption);
+    });
     busy("Сборка PPTX…");
     await tick();
-    const masks = await docMasks(pngs.map((p) => ({ png: p.png, w: p.w, h: p.h, label: p.label, key: p.key, info: p.info, vec: p.vec })));
-    await tplInfo(label);
-    const pptBytes = new Uint8Array(await (await buildPptx(TPL[label], masks, ov, label)).arrayBuffer());
+    const masks = await docMasks(pngs.map((p) => ({ png: p.png, w: p.w, h: p.h, label: tzT(p.label), key: p.key, info: EN && Array.isArray(p.info) ? p.info.map(tzT) : p.info, vec: p.vec })));
+    await tplInfo(tzLbl(label, EN));
+    let pptBytes = new Uint8Array(await (await buildPptx(tzSrc(label, EN), masks, ov, tzLbl(label, EN))).arrayBuffer());
+    if (EN) pptBytes = await pptxLangEn(pptBytes);
+    if (LANG === "both" && TPL_EN[label]) {
+      busy("Английский лист требований…");
+      await tick();
+      await tplInfo(tzLbl(label, true));
+      const enOnly = new Uint8Array(await (await buildPptx(TPL_EN[label], [], null, tzLbl(label, true))).arrayBuffer());
+      pptBytes = new Uint8Array(await (await pptxInsertEnTitle(pptBytes, await pptxLangEn(enOnly))).arrayBuffer());
+    }
     busy("Сборка PDF…");
     await tick();
     const pdfBytes = new Uint8Array(await (await buildPdf(label, masks, ov)).arrayBuffer());
     busy("Упаковка ZIP…");
     await tick();
-    const files = [{ name: "".concat(folder).concat(project_, "_ТЗ_").concat(tag).concat(verSfx(), ".pptx"), data: pptBytes }, { name: "".concat(folder).concat(project_, "_ТЗ_").concat(tag).concat(verSfx(), ".pdf"), data: pdfBytes }, ...pngs.filter((p) => !p.noFile).map((p) => ({ name: p.file, data: p.png }))];
+    const files = [{ name: "".concat(folder).concat(project_, "_").concat(W, "_").concat(tag).concat(verSfx(), ".pptx"), data: pptBytes }, { name: "".concat(folder).concat(project_, "_").concat(W, "_").concat(tag).concat(verSfx(), ".pdf"), data: pdfBytes }, ...pngs.filter((p) => !p.noFile).map((p) => ({ name: p.file, data: p.png }))];
     // 3.0.80: сводка по экранам — таблица CSV (Excel)
     // 3.1.0: «Техническая информация» — отдельная папка: PDF (лист сводки, вектором) и CSV; в главное ТЗ не входит
     // 3.1.7: «Техническая информация» в ТЗ не входит — сохраняется отдельно кнопкой в своём разделе
@@ -291,7 +306,7 @@ async function exportTZ(label, noCheck, auto) {
       await tick();
     }
     // 2.0.131: ТЗ «Волюметрик» — готовые сетапы с адресацией (MADRIX, MAD-SHOW, TouchDesigner) в папке «Адресация»
-    if (/^Vol/.test(label)) files.push(...await volSetupAll(folder + "Адресация/"));
+    if (/^Vol/.test(label)) files.push(...await volSetupAll(folder + (EN ? "Addressing/" : "Адресация/")));
     if (project.tz.projZip !== false) {
       // 2.0.37: файл проекта — в тот же архив, рядом с PPTX, PDF и PNG (галочка «Файл проекта в архив», по умолчанию включена)
       const f = projectFile();
@@ -299,10 +314,10 @@ async function exportTZ(label, noCheck, auto) {
     }
     const z = await zip(files);
     busy("");
-    const zok = await save("".concat(project_, " ТЗ_").concat(tag).concat(verSfx(), ".zip"), z);
+    const zok = await save("".concat(project_, " ").concat(W, "_").concat(tag).concat(verSfx(), ".zip"), z);
     if (zok !== false) {
-      tzMarkSaved("".concat(project_, " ТЗ_").concat(tag).concat(verSfx()));
-      recentAdd("ТЗ " + tzName(label) + (project.tz.projZip !== false ? " (проект в архиве)" : ""));
+      tzMarkSaved("".concat(project_, " ").concat(W, "_").concat(tag).concat(verSfx()));
+      recentAdd("ТЗ " + tzName(label) + (LANG === "en" ? " (англ.)" : LANG === "both" ? " (рус.+англ.)" : "") + (project.tz.projZip !== false ? " (проект в архиве)" : ""));
     }
     // 3.0.97: если тестовые видео не все получились — сказать об этом последним сообщением, окном
     if (typeof tvForTZ === "function" && tvForTZ.lastErr) {
@@ -314,6 +329,8 @@ async function exportTZ(label, noCheck, auto) {
   } catch (e) {
     busy("");
     status("Ошибка экспорта ТЗ: " + e.message, true);
+  } finally {
+    tzEnEnd();
   }
 }
 $("btnPNG").onclick = exportCurrentPNG;

@@ -454,6 +454,7 @@ function refreshTZPanel() {
   syncTzOrdBtns();
   $("tOverview").checked = tz.overview;
   $("tSaveProj").checked = tz.projZip !== false;
+  document.querySelectorAll("#tLang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === tzLang()))); // 4.6.15
   $("tSvg").checked = tz.svgMasks === true;
   $("tSvgRow").hidden = /^Vol/.test(ui.tzTpl || "");
   if (typeof tvSync === "function") tvSync(); // 3.0.88: тестовые видео

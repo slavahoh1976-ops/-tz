@@ -452,7 +452,10 @@ const tplCache = {};
 // (как в прошлых версиях, чтобы старые правки сохранились), остальные — label#номер.
 async function tplBlocks(label) {
   if (tplCache[label + "@all"]) return tplCache[label + "@all"];
-  const files = await unzip(b64ToBytes(TPL[label])), get = (n) => {
+  // 4.6.15: «en|Resolume» — английский шаблон (свои блоки: правки текста и положения отдельно от русских)
+  const real = tzReal(label), en = real !== label;
+  if (en) await tplEnPrep(real);
+  const files = await unzip(b64ToBytes(tzSrc(real, en))), get = (n) => {
     const f = files.find((x) => x.name === n);
     return f ? dec.decode(f.data) : "";
   };
@@ -466,9 +469,9 @@ async function tplBlocks(label) {
     if (id && /hyperlink/.test(m[0])) link[id] = xmlUn(t);
   }
   const sps = (slide.match(/<p:sp>[\s\S]*?<\/p:sp>/g) || []).filter((x) => x.includes("<p:txBody>") && /<a:t>[^<]+<\/a:t>/.test(x));
-  const blocks = sps.map((sp, idx) => tplBlock(label, idx === sps.length - 1 ? label : label + "#" + idx, idx, sp, clr, link));
+  const blocks = sps.map((sp, idx) => tplBlock(real, idx === sps.length - 1 ? label : label + "#" + idx, idx, sp, clr, link));
   // 3.0.8: шаблоны, первый лист которых изменён после отрисовки готовой картинки (PDF_BG), — лист рисуется программой
-  if (TPL_FRESH.includes(label)) for (const b of blocks) b.fresh = true;
+  if (TPL_FRESH.includes(real)) for (const b of blocks) b.fresh = true;
   blocks.forEach((b) => tplCache[b.label] = b);
   tplCache[label + "@all"] = blocks;
   return blocks;
@@ -759,16 +762,17 @@ function volNoteDefault(key2) {
 const noteText = (key2) => {
   const n = project.tz.notes;
   if (volNoteKey(key2) && project.tz.volInfo === false) return ""; // галочка «Информация» в ТЗ выключена
-  if (n && Object.prototype.hasOwnProperty.call(n, key2)) return n[key2] || "";
-  if (/^c:/.test(key2 || "")) return cutNoteDefault(key2);
-  if (/^cs:/.test(key2 || "")) return "**Нарезка — исходная маска (пример)**\nКрасным пунктиром отмечены места разреза, крупные метки режутся вместе с маской — по ним видно, какая часть с какой соединяется. Это пример для контентщиков, отдельным файлом не сохраняется.";
-  return volNoteKey(key2) ? volNoteDefault(key2) : "";
+  if (n && Object.prototype.hasOwnProperty.call(n, key2)) return n[key2] || ""; // свой текст — как написан
+  // 4.6.15: тексты по умолчанию — в английском ТЗ по-английски
+  if (/^c:/.test(key2 || "")) return tzT(cutNoteDefault(key2));
+  if (/^cs:/.test(key2 || "")) return tzT("**Нарезка — исходная маска (пример)**\nКрасным пунктиром отмечены места разреза, крупные метки режутся вместе с маской — по ним видно, какая часть с какой соединяется. Это пример для контентщиков, отдельным файлом не сохраняется.");
+  return volNoteKey(key2) ? tzT(volNoteDefault(key2)) : "";
 };
 function noteShapeXml(id, note) {
   const [x, y, w, h] = note.rect, sz = Math.round(note.sz * 100);
   const rp = (b, c, rs) => '<a:rPr lang="ru-RU" sz="'.concat(rs ? Math.round(rs * 100) : sz, '"').concat(b ? ' b="1"' : "", ' dirty="0"><a:solidFill><a:srgbClr val="').concat((c || "#222222").slice(1), '"/></a:solidFill><a:latin typeface="Arial"/><a:cs typeface="Arial"/></a:rPr>');
   const ps = note.paras.map((runs) => "<a:p>".concat(runs.map((r) => "<a:r>".concat(rp(r.b, r.link ? "#0563C1" : r.color, r.sz), "<a:t>").concat(xmlEsc(r.t), "</a:t></a:r>")).join(""), '<a:endParaRPr lang="ru-RU" sz="').concat(sz, '" dirty="0"/></a:p>')).join("");
-  return '<p:sp><p:nvSpPr><p:cNvPr id="'.concat(id, '" name="Свой текст"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="').concat(x, '" y="').concat(y, '"/><a:ext cx="').concat(w, '" cy="').concat(h, '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0"><a:noAutofit/></a:bodyPr><a:lstStyle/>').concat(ps, "</p:txBody></p:sp>");
+  return '<p:sp><p:nvSpPr><p:cNvPr id="'.concat(id, '" name="', TZ_EN ? "Custom text" : "Свой текст", '"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="').concat(x, '" y="').concat(y, '"/><a:ext cx="').concat(w, '" cy="').concat(h, '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0"><a:noAutofit/></a:bodyPr><a:lstStyle/>').concat(ps, "</p:txBody></p:sp>");
 }
 async function rtImage(paras, wPt, hPt, defSz, defColor = "#000", k = 4, cols) {
   const W = Math.max(1, Math.round(wPt * k)), H = Math.max(1, Math.round(hPt * k));
@@ -1022,7 +1026,7 @@ function infoFit(lines, wEmu, hEmu) {
   const c = document.createElement("canvas").getContext("2d");
   for (let pt = 10; pt >= 5; pt -= 0.5) {
     c.font = "".concat(pt, "px ").concat(INFO_FONT);
-    const maxW = wEmu / PT, rows = [{ t: "Информация", b: true }];
+    const maxW = wEmu / PT, rows = [{ t: tzT("Информация"), b: true }];
     for (const ln of lines) {
       // переносим по « · », а слишком длинный кусок — по словам
       let cur = "";
@@ -1126,24 +1130,28 @@ async function buildPdf(label, masks, overview_, opt) {
     return stream("/Type /XObject /Subtype /Image /Width ".concat(w, " /Height ").concat(h, " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode"), d);
   };
   const catalog = add(null), pagesId = add(null), VEC0 = !/^Vol/.test(label);
-  const blocks = await tplBlocks(label), edited = blocks.some(reqDraw);
-  const bg1 = VEC0 && PDF_BG[bgKey("bare", label)] ? 0 : jpeg(PDF_BG[PDF_BG[label] ? label : "Resolume"]), bg0 = edited && !(VEC0 && PDF_BG[bgKey("bare", label)]) ? jpeg(PDF_BG[bgKey("bare", label)]) : 0, bg2 = jpeg(PDF_BG[bgKey("masks", label)]);
+  // 4.6.15: язык ТЗ — EN: лист требований из английского шаблона; «Оба»: русский лист + английский сразу за ним
+  const LANG = SO ? "ru" : tzLang(), EN1 = LANG === "en";
+  const bg2 = jpeg(PDF_BG[bgKey("masks", label)]);
   const pages = [], f = (n) => n.toFixed(4);
   // 3.0.53–3.0.54: оформление вектором поверх фона без него: шапка, футер (Form /HD), рамка (цвет первого листа и остальных), логотип продукта на первом листе
   const HDV = typeof PDF_HEAD !== "undefined", tk = HDV && PDF_HEAD.fcol[label] ? label : "Resolume";
   const pxcm = HDV ? "q ".concat((PDF_W / PDF_HEAD.w).toFixed(8), " 0 0 ").concat((-PDF_H / PDF_HEAD.h).toFixed(8), " 0 ").concat(f(PDF_H), " cm\n") : "";
-  let hdId = 0;
+  let hdId = 0, hdEn = 0;
   if (HDV) {
     const shd = Object.keys(PDF_HEAD.sh).map((k) => "/".concat(k, " ").concat(PDF_HEAD.sh[k])).join(" ");
-    hdId = stream("/Type /XObject /Subtype /Form /BBox [0 0 ".concat(f(PDF_W), " ").concat(f(PDF_H), "] /Resources << /Shading << ").concat(shd, " >> >> /Filter /FlateDecode"), await zlibDeflate(enc.encode(pxcm + PDF_HEAD.ops + "\n" + PDF_HEAD.foot + "\nQ\n")));
+    const hdForm = async (foot) => stream("/Type /XObject /Subtype /Form /BBox [0 0 ".concat(f(PDF_W), " ").concat(f(PDF_H), "] /Resources << /Shading << ").concat(shd, " >> >> /Filter /FlateDecode"), await zlibDeflate(enc.encode(pxcm + PDF_HEAD.ops + "\n" + foot + "\nQ\n")));
+    const fEn = PDF_HEAD.footEn || PDF_HEAD.foot;
+    hdId = await hdForm(EN1 ? fEn : PDF_HEAD.foot);
+    if (LANG === "both") hdEn = await hdForm(fEn);
   }
   const frameOps = (i) => pxcm.concat(PDF_HEAD.fcol[tk][i], " rg 0 0 ").concat(PDF_HEAD.fx, " ").concat(PDF_HEAD.h, " re 0 ").concat(PDF_HEAD.fy, " ").concat(PDF_HEAD.w, " ").concat(PDF_HEAD.h - PDF_HEAD.fy + 2, " re f Q\n");
   const bgFull = "q ".concat(f(PDF_W), " 0 0 ").concat(f(PDF_H), " 0 0 cm /BG Do Q\n");
   const full = bgFull + (hdId ? "/HD Do\n" + frameOps(1) : "");
   const lg = HDV && PDF_HEAD.logo[label];
   const full1 = bgFull + (hdId ? "/HD Do\n" + frameOps(0) + (lg ? pxcm + lg.ops + "\nQ\n" : "") : "");
-  const page = (xobj, content, annots2 = "") => {
-    if (hdId && content.indexOf("/HD Do") >= 0) xobj = xobj.concat([["HD", hdId]]);
+  const page = (xobj, content, annots2 = "", hd = hdId) => {
+    if (hd && content.indexOf("/HD Do") >= 0) xobj = xobj.concat([["HD", hd]]);
     const cs = stream("", str(content));
     pages.push(add(str("<< /Type /Page /Parent ".concat(pagesId, " 0 R /MediaBox [0 0 ").concat(f(PDF_W), " ").concat(f(PDF_H), "] /Resources << /XObject << ").concat(xobj.map(([n, id]) => "/".concat(n, " ").concat(id, " 0 R")).join(" "), " >> >> /Contents ").concat(cs, " 0 R").concat(annots2, " >>"))));
   };
@@ -1186,11 +1194,13 @@ async function buildPdf(label, masks, overview_, opt) {
     const m = c.measureText(text), asc = m.fontBoundingBoxAscent != null ? m.fontBoundingBoxAscent : pt * 0.905, desc = m.fontBoundingBoxDescent != null ? m.fontBoundingBoxDescent : pt * 0.212;
     c.fillText(text, (wPt - m.width) / 2, (hPt - (asc + desc)) / 2 + asc);
   };
-  const bareKey = bgKey("bare", label);
-  if (SO) {
-  } else if (VEC && PDF_BG[bareKey]) {
+  // лист требований на языке en (false — русский): свои блоки, фоны и футер
+  const titlePage = async (en, hd) => {
+  const blocks = await tplBlocks(tzLbl(label, en)), edited = blocks.some(reqDraw), bareKey = bgKey("bare", label);
+  const bg1 = VEC0 && PDF_BG[bareKey] ? 0 : jpeg(pdfBg(PDF_BG[label] ? label : "Resolume", en)), bg0 = edited && !(VEC0 && PDF_BG[bareKey]) ? jpeg(pdfBg(bareKey, en)) : 0;
+  if (VEC && PDF_BG[bareKey]) {
     // 3.0.39: первый лист — фон шаблона без текста + весь текст кривыми (как в PDF из Keynote/Pages)
-    const xo = [["BG", jpeg(PDF_BG[bareKey])]], ann = [];
+    const xo = [["BG", jpeg(pdfBg(bareKey, en))]], ann = [];
     let content = full1;
     for (const info of blocks) {
       const r = reqRect(info), tx = (r.x + info.ins.l) / EMU_PT, ty = (r.y + info.ins.t) / EMU_PT, tw = (r.w - 2 * info.ins.l) / EMU_PT;
@@ -1211,10 +1221,10 @@ async function buildPdf(label, masks, overview_, opt) {
       }
       links.filter((l) => l.y < th).forEach((l) => ann.push(linkAnn([f(tx + l.x), f(PDF_H - ty - l.y - l.h), f(tx + l.x + l.w), f(PDF_H - ty - l.y)], l.url)));
     }
-    page(xo, content, annots(ann));
+    page(xo, content, annots(ann), hd);
   } else if (!edited) {
     const ann = (PDF_LINKS[label] || []).map(([r, uri]) => linkAnn(r, uri));
-    page([["BG", bg1]], full1, annots(ann));
+    page([["BG", bg1]], full1, annots(ann), hd);
   } else {
     // Неизменённые блоки — вырезаны из отрисовки шаблона по рамкам PDF_CLIPS, изменённые — нарисованы заново
     const xo = [["BG", bg0], ["F", bg1]], ann = [], clips = PDF_CLIPS[label] || [], links = PDF_LINKS[label] || [];
@@ -1236,7 +1246,12 @@ async function buildPdf(label, masks, overview_, opt) {
       img.links.filter((l) => l.y < th).forEach((l) => ann.push(linkAnn([f(tx + l.x), f(PDF_H - ty - l.y - l.h), f(tx + l.x + l.w), f(PDF_H - ty - l.y)], l.url)));
     }
     links.filter(([r2]) => !blocks.some((b) => inClip(r2, clipOf(b)))).forEach(([r2, uri]) => ann.push(linkAnn(r2, uri)));
-    page(xo, content, annots(ann));
+    page(xo, content, annots(ann), hd);
+  }
+  };
+  if (!SO) {
+    await titlePage(EN1, hdId);
+    if (LANG === "both") await titlePage(true, hdEn);
   }
   const notePdf = async (NL, xo, name) => {
     if (!NL.note) return "";
