@@ -197,6 +197,7 @@ function defaultScreen(name = "screen 1") {
     numberFormatIndex: 0,
     numberOriginIndex: 0,
     blackCabinets: [],
+    autoContour: true, // 4.6.12: автоконтур вокруг убранных кабинетов — по умолчанию включён
     cabGroups: [],
     cabRot: {},
     cabinetColors: {},

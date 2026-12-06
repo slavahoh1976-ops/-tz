@@ -257,7 +257,7 @@ $("recent").addEventListener("click", (e) => {
 });
 $("recentClear").onclick = async () => {
   $("recent").hidden = true;
-  if (await ask("Очистить список последних проектов?", "Сами файлы проектов не удаляются.", "", "Очистить", false)) recentPut([]);
+  if (armedOk() || await ask("Очистить список последних проектов?", "Сами файлы проектов не удаляются.", "", "Очистить", false)) recentPut([]);
   renderRecent();
   $("recent").hidden = false;
 };

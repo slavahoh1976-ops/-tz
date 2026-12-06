@@ -491,7 +491,7 @@ $("cAdd2").onclick = addCut;
 $("cDel").onclick = async () => {
   if (!project.cuts.length) return;
   const c = CC();
-  if (!await ask("Удалить нарезку?", "«".concat(c.name, "» будет удалена. Маска останется в проекте."), "", "Удалить", false)) return;
+  if (!armedOk() && !await ask("Удалить нарезку?", "«".concat(c.name, "» будет удалена. Маска останется в проекте."), "", "Удалить", false)) return;
   project.cuts.splice(project.cutCur, 1);
   project.cutCur = Math.max(0, Math.min(project.cutCur, project.cuts.length - 1));
   cutChanged(true);

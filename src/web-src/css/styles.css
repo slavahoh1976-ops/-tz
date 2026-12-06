@@ -2715,3 +2715,24 @@ html[data-page=out] .fbar .fb-ins {
 .kindbox { container-type: inline-size; }
 @container (max-width: 380px) { .seg.kind button { font-size: 12px; padding: 7px 4px; } }
 @container (max-width: 320px) { .seg.kind button { font-size: 11px; padding: 6px 2px; } }
+/* 4.6.14: опасные кнопки — как в «Генераторе масок»: первое нажатие — «Точно …?» красным, второе — действие */
+button.b.arm, button.b.sq.arm {
+  background: var(--export);
+  border-color: var(--export-hi);
+  color: #fff;
+  font-weight: 700;
+}
+button.b.sq.arm {
+  width: auto;
+  padding: 7px 10px;
+  font-family: inherit;
+}
+/* «Новый» — выделена фирменным бирюзовым */
+button.b#btnNewProj:not(.arm) {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+button.b#btnNewProj:not(.arm):hover {
+  background: rgba(25, 197, 181, 0.12);
+}

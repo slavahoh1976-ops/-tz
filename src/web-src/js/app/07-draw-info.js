@@ -184,7 +184,7 @@ function normalizeScreen(d) {
   var _a;
   const st = defaultScreen();
   if (!d || typeof d !== "object") return st;
-  for (const k of ["cabWpx", "cabHpx", "cabCols", "cabRows"]) st[k] = Math.max(1, pint(d[k], st[k]));
+  for (const k of ["cabWpx", "cabHpx", "cabCols", "cabRows"]) st[k] = Math.max(1, Math.min(k === "cabCols" || k === "cabRows" ? 1000 : 16384, pint(d[k], st[k]))); // 4.6.13: пределы — испорченный файл не уронит программу
   st.name = String((_a = d.name) != null ? _a : st.name);
   st.file = typeof d.file === "string" ? d.file : "";
   if (typeof d.cabinetTypeName === "string") st.cabinetTypeName = d.cabinetTypeName === "большой  NIC - (172x86)" ? "StarColor 1.8 - (172x86)" : d.cabinetTypeName; // 2.0.41: переименован
@@ -234,7 +234,7 @@ function normalizeScreen(d) {
   st.showPersistentContour = d.showPersistentContour == null ? true : !!d.showPersistentContour;
   st.borders = (Array.isArray(d.borders) ? d.borders : []).map(String).filter((k) => /^[vh]:\d+,\d+$/.test(k));
   st.showInfo = !!d.showInfo;
-  st.autoContour = !!d.autoContour;
+  st.autoContour = d.autoContour == null ? true : !!d.autoContour;
   st.cacheShapes = (Array.isArray(d.cacheShapes) ? d.cacheShapes : []).filter((x) => x && isFinite(+x.x) && isFinite(+x.y) && (+x.d > 0 || +x.w > 0 && +x.h > 0)).map((x) => ({ x: +x.x, y: +x.y, w: +x.w > 0 ? +x.w : +x.d, h: +x.h > 0 ? +x.h : +x.d, lock: x.lock == null ? true : !!x.lock, inv: !!x.inv, frame: !!x.frame, fill: !!x.fill, fa: Math.max(0, Math.min(100, +x.fa || 0)), fc: typeof x.fc === "string" && /^#[0-9a-f]{6}$/i.test(x.fc) ? x.fc.toUpperCase() : "#FF0000", dimOnly: !!x.dimOnly, t: x.t === "circle" || x.t == null ? "circle" : x.t === "trap" || x.t === "pent" || x.t === "bez" && bezLoad(x.pts) ? x.t : "round", rot: normRot(+x.rot || 0), ...x.t === "bez" ? { pts: bezLoad(x.pts) } : {}, tb: x.tb == null ? 60 : Math.max(5, Math.min(100, +x.tb || 60)), sk: Math.max(-100, Math.min(100, +x.sk || 0)), flip: !!x.flip, ...(typeof x.sz === "string" && /^(tl|tr|bl|br|c|top|bot)$/.test(x.sz) ? { sz: x.sz } : {}), ...(x.szU === "cm" ? { szU: "cm" } : {}), ...(+x.wcm > 0 && isFinite(+x.wcmPx) ? { wcm: +x.wcm, wcmPx: +x.wcmPx } : {}), ...(+x.hcm > 0 && isFinite(+x.hcmPx) ? { hcm: +x.hcm, hcmPx: +x.hcmPx } : {}), r: x.t === "rect" ? 0 : +x.r >= 0 && x.r !== "" && x.r != null ? +x.r : Math.round(Math.min(+x.w || +x.d || 0, +x.h || +x.d || 0) * 0.2) }));
   {
     const R = d.cacheRef;
@@ -294,7 +294,7 @@ function normalizeScreen(d) {
   }
   {
     const P = defProj(), q = d.proj && typeof d.proj === "object" ? d.proj : {};
-    for (const k of ["pw", "ph", "nx", "ny", "grid"]) if (q[k] != null) P[k] = Math.max(1, pint(q[k], P[k]));
+    for (const k of ["pw", "ph", "nx", "ny", "grid"]) if (q[k] != null) P[k] = Math.max(1, Math.min(k === "nx" || k === "ny" ? 64 : 16384, pint(q[k], P[k])));
     for (const k of ["ox", "oy", "wm", "cw", "ch"]) if (q[k] != null && isFinite(+q[k])) P[k] = Math.max(0, +q[k]);
     P.rot = [-90, 0, 90].includes(+q.rot) ? +q.rot : 0;
     for (const k of ["bg", "line", "text"]) if (typeof q[k] === "string" && /^#[0-9a-f]{6}$/i.test(q[k])) P[k] = q[k].toUpperCase();
