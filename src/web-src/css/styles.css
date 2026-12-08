@@ -2752,4 +2752,5 @@ button.b#btnNewProj:not(.arm):hover {
 .tvlrow label { display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer; }
 .tvlrow label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tvlrow select { min-width: 0; font-size: 12px; }
+.tvlrow select.own { border-color: var(--accent); color: var(--accent); }
 .tvlrow.off label span { color: var(--muted); text-decoration: line-through; }
