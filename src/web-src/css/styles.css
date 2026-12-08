@@ -1886,6 +1886,14 @@ select.ssel-src { display: none !important; }
 .csizes { display: flex; flex-wrap: wrap; gap: 6px; }
 .csz { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
 .csz input { width: 64px; }
+/* 4.6.16: раскладка частей нарезки */
+.clay { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; }
+.clay .crow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--muted); }
+.clay .crow > span:first-child { min-width: 18px; }
+.clay .crow .csz input { width: 46px; }
+.clay .crow .cbtns { display: flex; gap: 4px; margin-left: auto; }
+.clay .crow .cbtns .b { min-width: 28px; padding: 0 5px; }
+.clay .crow.bad { color: #FF6B60; }
 #cEmpty .b { margin-left: 6px; }
 /* 2.0.122: выходы */
 #oScrList { max-height: 260px; overflow: auto; }

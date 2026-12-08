@@ -1,13 +1,13 @@
 {
- "version": "4.6.15",
- "notes": "Формирование ТЗ: язык ТЗ — Рус / Англ / Оба. «Англ» — всё ТЗ по-английски (требования, подписи, «Информация», надписи на масках, адрес, имена файлов Spec_…). «Оба» — русское ТЗ и сразу за листом требований такой же лист на английском.",
+ "version": "4.6.16",
+ "notes": "Нарезка со сдвигом: у каждой части — полоса и сдвиг (кратно кабинетам или в px), несколько частей на одной полосе, перетаскивание мышкой, кнопки «прижать к началу/концу», «Сбросить раскладку».",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "66b83c857ccf69b3895a0815654825716e8e7bed33cb55f4cca9998d651c36f3"
+  "sha256": "fee2c5b05ef4013deb100cffa8d6a5384d253c9e561e3aa2eb7086a346f423d9"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "5f2212c894f7b76f73fc038f1b68640f8253ab9a69beb09228b47816815a4b12"
+  "sha256": "ee88f528c8cffe6cbf99edb60b8b542fb5828dfff6ecc07df7cf2d1fba2300d5"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"
