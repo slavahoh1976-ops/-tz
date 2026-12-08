@@ -627,18 +627,36 @@ function tvRecolor(g2, w, h, i, N, o) {
 const TV_TICKER_TEXT = "Съешь же ещё этих мягких французских булок, да выпей чаю";
 // широкий экран (в 3 раза шире высоты и больше) — для него в первую очередь предлагаем бегущую строку
 const tvWide = (w, h) => w >= h * 3;
+// 4.6.19: скорость строки — в знаках в секунду, как у телевизионной «бегущей строки», удобно читать:
+// «Медленно» 4, «Обычно» 6, «Быстро» 9 знаков/с — на любом экране и любом размере текста одинаково читаемо
+const TV_TICK_CPS = (spd) => spd < 1 ? 4 : spd > 1 ? 9 : 6;
+let tvTickCtx = null;
+function tvTickerGeo(w, h, text, opt) {
+  const txt = String(text == null ? TV_TICKER_TEXT : text).replace(/\s+/g, " ").trim() || TV_TICKER_TEXT;
+  // не крупнее 1/14 ширины: на обычном (не широком) экране видно сразу хотя бы ~25 знаков — читать удобно
+  const O = opt || TV_OPT_DEF, fs = Math.max(8, Math.min(h * 0.92, h * 0.56 * O.size, w / 14 * O.size));
+  const c = tvTickCtx || (tvTickCtx = document.createElement("canvas").getContext("2d"));
+  c.font = "bold " + fs + "px " + FONT;
+  const tw = c.measureText(txt).width, gap = Math.max(fs * 1.6, c.measureText("  •  ").width), unit = tw + gap;
+  const len = Math.max(1, Array.from(txt).length), v = TV_TICK_CPS(O.spd) * (tw / len); // px в секунду
+  return { txt, fs, tw, gap, unit, v };
+}
+// длина ролика с бегущей строкой: строка идёт с удобной скоростью и за ролик проходит целое число повторов —
+// стык без скачка. Длительность — ближайшая к выбранной (длинный текст — ролик длиннее)
+function tvTickerPlan(w, h, text, opt, fps, dur) {
+  const g = tvTickerGeo(w, h, text, opt), m = Math.max(1, Math.round(dur * g.v / g.unit)), T = m * g.unit / g.v;
+  return { m, N: Math.max(1, Math.round(T * fps)), T };
+}
 // крупный текст едет справа налево по всей длине экрана; повторяется через « • », закольцован без скачка
 function tvTicker(c, w, h, i, N, o) {
-  const txt = String(o.text == null ? TV_TICKER_TEXT : o.text).replace(/\s+/g, " ").trim() || TV_TICKER_TEXT;
-  const O = tvO(o), fs = Math.max(8, Math.min(h * 0.92, h * 0.56 * O.size, w * 0.3 * O.size));
+  const O = tvO(o), G = tvTickerGeo(w, h, o.text, O), txt = G.txt, fs = G.fs;
   c.save();
   c.font = "bold " + fs + "px " + FONT;
-  const key = txt + "|" + fs;
+  const key = txt + "|" + fs + "|" + N + "|" + (o.tkM || 0);
   if (!o.tk || o.tk.key !== key) {
-    const tw = c.measureText(txt).width, gap = Math.max(fs * 1.6, c.measureText("  •  ").width), unit = tw + gap;
     // за весь ролик строка сдвигается на целое число повторов — конец ролика стыкуется с началом
-    const want = w / (6 * (o.fps || 25)) * N, m = tvSpdK(o, Math.max(1, Math.round(want / unit)));
-    o.tk = { key, tw, gap, unit, m };
+    const m = o.tkM || Math.max(1, Math.round(N / (o.fps || 25) * G.v / G.unit));
+    o.tk = { key, tw: G.tw, gap: G.gap, unit: G.unit, m };
   }
   const T = o.tk, off0 = (i / N) * T.m * T.unit, off = O.dir === 1 ? -off0 : off0, y = h / 2;
   let fill = "#fff";
@@ -1090,7 +1108,7 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
   if (g === "logocab" || g === "logocabtz") {
     // 3.0.96: значок VIDEO LAND (без надписи) появляется и гаснет в случайных кабинетах маски.
     // Маска своим цветом; кабинет со значком слегка подсвечен. События разложены по кругу ролика — стык без рывка
-    const T = N / (o.fps || 25), M = Math.max(3, Math.round(T * 1.4)), life = Math.min(0.9, 2.4 / T);
+    const T = N / (o.fps || 25), M = Math.max(3, Math.round(T * 1.4 / TV_SLOW)), life = Math.min(0.9, 2.4 * TV_SLOW / T); // 4.6.19: втрое реже и дольше
     const ev = o.lcEv || (o.lcEv = (() => {
       let seed = 7;
       const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, out = [], recent = [], keep = Math.min(n - 1, 6);
@@ -1130,11 +1148,11 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
   } else if (g === "cabchase") {
     // обход змейкой: кабинеты маски загораются по очереди, хвост гаснет
     dimAll();
-    const S = o.snake || (o.snake = tvSnake(cabs)), Tsec = N / (o.fps || 25), passes = Math.max(1, Math.round(Tsec * 5 / n / 2)), trail = Math.max(3, n * 0.08);
+    const S = o.snake || (o.snake = tvSnake(cabs)), Tsec = N / (o.fps || 25), passes = Math.max(1, Math.round(Tsec * 5 / n / 2 / TV_SLOW)), trail = Math.max(3, n * 0.08);
     // 3.1.0: туда-обратно по маршруту (без перескока из конца в начало) — петля без рывка при любой длительности
     const ph = tvFr(u * passes), k = (1 - Math.abs(1 - 2 * ph)) * (n - 1);
     // 4.6.13: один кабинет — обходить нечего, поэтому он плавно мигает (раньше картинка стояла)
-    if (n === 1) tvLit(c, o, S[0], 0.5 + 0.5 * Math.cos(TAU * tvFr(u * Math.max(2, Math.round(Tsec)))), 0);
+    if (n === 1) tvLit(c, o, S[0], 0.5 + 0.5 * Math.cos(TAU * tvFr(u * Math.max(2, Math.round(Tsec / TV_SLOW)))), 0);
     else for (let j = 0; j < n; j++) {
       const d = Math.abs(k - j);
       if (d > trail) continue;
@@ -1256,8 +1274,10 @@ function tvCabPaint(c, w, h, u0, o, N, i) {
 // число циклов за ролик целое — петля остаётся бесшовной
 // 3.1.16: скорость — целое число кругов за ролик (петля без скачка): «Быстро» — вдвое больше кругов,
 // «Медленно» — вдвое меньше, но не меньше одного (в коротком ролике медленнее одного круга нельзя)
-const tvSpdK = (o, b) => {
-  const sp = o && o.opt ? o.opt.spd : 1;
+// 4.6.19: общий множитель замедления генераций — оставлен 1 (замедлена только бегущая строка, у неё своя скорость)
+const TV_SLOW = 1;
+const tvSpdK = (o, b0) => {
+  const sp = o && o.opt ? o.opt.spd : 1, b = Math.max(1, Math.round(b0 / TV_SLOW));
   return sp > 1 ? b * 2 : sp < 1 ? Math.max(1, Math.round(b / 2)) : b;
 };
 const tvK = (o, N, sec) => tvSpdK(o, Math.max(1, Math.round(N / (o.fps || 25) / sec)));
@@ -1851,6 +1871,8 @@ function tvSnakesDraw(c, w, h, o, i, N) {
   const S2 = P.states[Math.min(P.states.length - 1, Math.floor(i / P.every))];
   const F = Math.max(1, Math.round((o.fps || 25) * 0.8)), env = Math.max(0, Math.min(1, i / F, (N - 1 - i) / F));
   if (env <= 0) return;
+  // 4.6.19: один кабинет — змейкам ползти некуда, кабинет плавно мигает (картинка не стоит)
+  if (cabs.length === 1) return void tvLit(c, o, cabs[0], env * (0.5 + 0.5 * Math.cos(Math.PI * 2 * tvFr(i / N * Math.max(2, Math.round(N / (o.fps || 25) / TV_SLOW))))), 2);
   const blinkOn = Math.floor(i / Math.max(1, Math.round((o.fps || 25) / 2))) % 2 === 0;
   for (const f of S2.foods) tvLit(c, o, cabs[f], env, blinkOn ? 2.2 : 0.6);
   S2.sn.forEach((z, zi) => {
@@ -3112,7 +3134,7 @@ async function tvMakeCut(c, w, h, name, label, onFrame, gen) {
   const G = cutGeom(c);
   if (!G) throw new Error("у нарезки нет исходной маски");
   if (G.W !== w || G.H !== h) throw new Error("размер нарезки изменился — пересохраните ТЗ");
-  const W0 = G.W0, H0 = G.H0, N = cfg.dur * cfg.fps;
+  const W0 = G.W0, H0 = G.H0, TP = cfg.gen === "ticker" ? tvTickerPlan(W0, H0, cfg.text, tvOpt(cfg, cfg.gen), cfg.fps, cfg.dur) : null, N = TP ? TP.N : cfg.dur * cfg.fps;
   // исходная маска — как в частях нарезки: без главной надписи
   const st2 = { ...G.st, line1Enabled: false, line2Enabled: false, line3Enabled: false };
   const r = await renderBands(W0, H0, (x) => drawMask(x, st2, 1, guidesOf(st2)));
@@ -3125,7 +3147,7 @@ async function tvMakeCut(c, w, h, name, label, onFrame, gen) {
       logo = null;
     }
   }
-  const o = { bg: cfg.mask === false || alpha ? null : bg, alpha, gen: cfg.gen, fps: cfg.fps, name, codec: cd.name, text: cfg.text, geoFree: cfg.geo === "free", opt: tvOpt(cfg, cfg.gen), logo, cabs: tvCabs(G.st) };
+  const o = { bg: cfg.mask === false || alpha ? null : bg, alpha, gen: cfg.gen, fps: cfg.fps, name, codec: cd.name, text: cfg.text, geoFree: cfg.geo === "free", opt: tvOpt(cfg, cfg.gen), logo, cabs: tvCabs(G.st), tkM: TP ? TP.m : 0 };
   const mk = (cw, ch) => {
     const cv = document.createElement("canvas");
     cv.width = cw;
@@ -3169,7 +3191,8 @@ async function tvMakeOne(png, w, h, name, label, onFrame, cabs, geo, gen) {
   if (geo && geo.kind === "cut") return tvMakeCut(geo.c, w, h, name, label, onFrame, gen);
   const cfg = gen ? { ...tvCfg(), gen } : tvCfg(), cd = tvCodecFor(label, cfg), alpha = !!cd && (cd.k === "hapa" || cd.k === "dxva");
   if (!cd) throw new Error("для этого типа ТЗ тестовые видео не делаются");
-  const N = cfg.dur * cfg.fps, bg = png ? await tvBitmap(png) : null;
+  // 4.6.19: бегущая строка — длина ролика под удобную скорость чтения (стык без скачка)
+  const TP = cfg.gen === "ticker" ? tvTickerPlan(w, h, cfg.text, tvOpt(cfg, cfg.gen), cfg.fps, cfg.dur) : null, N = TP ? TP.N : cfg.dur * cfg.fps, bg = png ? await tvBitmap(png) : null;
   let logo = null;
   if (tvNeedLogo(cfg.gen)) {
     try {
@@ -3178,7 +3201,7 @@ async function tvMakeOne(png, w, h, name, label, onFrame, cabs, geo, gen) {
       logo = null;
     }
   }
-  const o = { bg, gen: cfg.gen, fps: cfg.fps, name, codec: cd.name, text: cfg.text, geoFree: cfg.geo === "free", opt: tvOpt(cfg, cfg.gen), logo, cabs: cabs || null };
+  const o = { bg, gen: cfg.gen, fps: cfg.fps, name, codec: cd.name, text: cfg.text, geoFree: cfg.geo === "free", opt: tvOpt(cfg, cfg.gen), logo, cabs: cabs || null, tkM: TP ? TP.m : 0 };
   // генерации — по маске без главной надписи; надпись одна, поверх (нигде не дублируется обрывками)
   const L = await tvCapLayer(png, geo), cap = L ? L.cap : null;
   if (L && L.clean) o.bg = L.clean;

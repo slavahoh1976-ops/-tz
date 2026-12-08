@@ -1,13 +1,13 @@
 {
- "version": "4.6.18",
- "notes": "Тестовые видео: выбор масок — галочка, делать ли видео на маску, и у каждой маски своя генерация (например, бегущая строка только на строку). Кнопки «Все» и «Ни одной».",
+ "version": "4.6.19",
+ "notes": "Бегущая строка: медленно и удобно читать (6 знаков/с), без скачка на стыке, превью как в видео. Маски тестовых видео: смена общей генерации ставит её на все, потом у любой маски — своя или выключить.",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "b8cee525e4dbfd8f986d54d0fc1478b68797b2fa930fdbf2e635e8acf220f991"
+  "sha256": "e9ffc2b9fbca1b016625be69bad90be976ee259eb61595ae2ee91f93d52b34a6"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "4d9b73a97419e490cc8ca43f16e799641b07db48f11251d700fc553b700c2d46"
+  "sha256": "2e585117524bccf603dbd99b444bed4900274c80d7cd17e33ccb0249c503fa4c"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"
