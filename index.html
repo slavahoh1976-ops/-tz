@@ -1900,6 +1900,7 @@ select.ssel-src { display: none !important; }
 .txpos { display: grid; grid-template-columns: repeat(3, 34px); gap: 4px; }
 .txpos button { height: 30px; border-radius: 6px; border: 1px solid var(--line); background: var(--field); color: var(--fg); font-size: 15px; cursor: pointer; padding: 0; }
 .txpos button:hover { border-color: var(--accent); color: var(--accent); }
+.txpos button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 /* 2.0.118: нарезка */
 .csizes { display: flex; flex-wrap: wrap; gap: 6px; }
 .csz { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
@@ -2903,6 +2904,7 @@ button.b#btnNewProj:not(.arm):hover {
         <button data-pos="l" title="Слева по центру">←</button><button data-pos="c" title="По центру">•</button><button data-pos="r" title="Справа по центру">→</button>
         <button data-pos="bl" title="Слева снизу">↙</button><button data-pos="b" title="По центру снизу">↓</button><button data-pos="br" title="Справа снизу">↘</button>
       </div></div></div>
+      <p class="hint">Текст можно перетащить мышкой в окне «Результат нарезки» в любое место поля. <span id="cInfoHand" hidden>Сейчас он сдвинут вручную — стрелка положения вернёт его в первую часть.</span></p>
       <div class="tgroup">ИТОГ</div>
       <div class="info" id="cInfo"></div>
       <div class="ctl ffile"><span class="ffile-lbl">Имя файла</span><span class="ffile-pre" id="cFilePre">—</span><input type="text" id="cFile" class="grow" spellcheck="false" aria-label="Имя файла нарезки"></div>
@@ -3475,7 +3477,7 @@ button.b#btnNewProj:not(.arm):hover {
         <button data-tool="black" aria-pressed="false">Гашение</button>
         <button data-tool="pan" aria-pressed="false">Рука</button>
       </div>
-      <div class="undo"><button class="b sq" id="btnUndo" title="Отменить (Ctrl/⌘+Z)" aria-label="Отменить шаг" disabled>↶</button><button class="b sq" id="btnRedo" title="Вернуть (Ctrl/⌘+Shift+Z, Ctrl+Y)" aria-label="Вернуть шаг" disabled>↷</button><button class="b sq" id="btnHelpTop" title="Как пользоваться" aria-label="Как пользоваться">?</button><button class="b verbtn" id="btnVer" title="Обновить"><span class="vic" aria-hidden="true">⟳</span><span class="vno" id="btnVerNo">4.6.16</span></button></div>
+      <div class="undo"><button class="b sq" id="btnUndo" title="Отменить (Ctrl/⌘+Z)" aria-label="Отменить шаг" disabled>↶</button><button class="b sq" id="btnRedo" title="Вернуть (Ctrl/⌘+Shift+Z, Ctrl+Y)" aria-label="Вернуть шаг" disabled>↷</button><button class="b sq" id="btnHelpTop" title="Как пользоваться" aria-label="Как пользоваться">?</button><button class="b verbtn" id="btnVer" title="Обновить"><span class="vic" aria-hidden="true">⟳</span><span class="vno" id="btnVerNo">4.6.17</span></button></div>
       <div class="ttools tzoom"><button class="b sq" id="tZoomPrev" title="Предыдущий лист (←)" aria-label="Предыдущий лист" hidden>◀</button><button class="b" id="tZoom" title="Один лист крупно — проверить мелкий текст и расставить маски: тянуть маску — переставить, угол — размер, Shift — свободно, без помощника и прилипания; несколько масок — Ctrl/Cmd+щелчок или рамкой, Ctrl/Cmd+A — все (или двойной щелчок по листу)">Крупно</button><button class="b sq" id="tZoomNext" title="Следующий лист (→)" aria-label="Следующий лист" hidden>▶</button><span class="num" id="tZoomNo"></span><button class="b" id="tZoomAssist" aria-pressed="true" title="Помощник расстановки: перетащите маску в ряд к другой — маски встанут рядом, одной высоты, ровно и по центру; угол меняет высоту всего ряда. Shift при перетаскивании — свободно" hidden>Помощник</button><button class="b" id="tZoomSame" title="Выделенные маски — одного размера (по последней выбранной); с помощником — ещё и ровно рядами" hidden>Одного размера</button><button class="b" id="tZoomReset" title="Вернуть маски этого листа на автоматические места" hidden>Вернуть расстановку</button></div>
       <div class="ttools" id="tSummary"></div>
       <div class="ftools"><button class="b sq" id="fzMinus" aria-label="Уменьшить">−</button><span class="num" id="fzLabel">100%</span><button class="b sq" id="fzPlus" aria-label="Увеличить">+</button><button class="b" id="fzFit">Вписать</button></div>
@@ -3640,7 +3642,7 @@ button.b#btnNewProj:not(.arm):hover {
   <div class="help-card">
     <div class="help-head"><h2 id="helpTitle">Как пользоваться</h2><button class="b sq x2" id="helpClose" aria-label="Закрыть">✕</button></div>
     <nav class="help-toc" aria-label="Разделы"><a href="#help-s1" data-h="help-s1">Где открыть</a><a href="#help-s2" data-h="help-s2">Вкладка «Маска»</a><a href="#help-sm" data-h="help-sm">Режимы LED / Волюметрик</a><a href="#help-sc" data-h="help-sc">Нарезка</a><a href="#help-s3" data-h="help-s3">Вкладка «Общее поле»</a><a href="#help-so" data-h="help-so">Мэппинг выходов</a><a href="#help-sv" data-h="help-sv">Волюметрик</a><a href="#help-s4" data-h="help-s4">Вкладка «Формирование ТЗ»</a><a href="#help-s5" data-h="help-s5">Проект</a><a href="#help-s6" data-h="help-s6">Имена файлов</a><a href="#help-s7" data-h="help-s7">Клавиши и жесты</a><a href="#help-s8" data-h="help-s8">Авторы и связь</a></nav>
-    <div class="help-body" id="helpBody"><p>LED Pixel Mask Generator делает пиксельные маски LED-экранов (PNG в точном разрешении) и ТЗ для подрядчиков контента (PPTX + PDF). Инструкция обновлена по версии 4.6.16. Кроме масок и ТЗ в программе есть два режима (LED/Маски и Волюметрик), нарезка длинных экранов, мэппинг масок на выходы и генерация адресации для MADRIX, MAD-SHOW и TouchDesigner. Разрешение масок, полей, нарезок и выходов всегда чётное.</p>
+    <div class="help-body" id="helpBody"><p>LED Pixel Mask Generator делает пиксельные маски LED-экранов (PNG в точном разрешении) и ТЗ для подрядчиков контента (PPTX + PDF). Инструкция обновлена по версии 4.6.17. Кроме масок и ТЗ в программе есть два режима (LED/Маски и Волюметрик), нарезка длинных экранов, мэппинг масок на выходы и генерация адресации для MADRIX, MAD-SHOW и TouchDesigner. Разрешение масок, полей, нарезок и выходов всегда чётное.</p>
 <h2 id="help-s1">Где открыть</h2>
 <table>
 <thead>
@@ -4004,7 +4006,7 @@ button.b#btnNewProj:not(.arm):hover {
 <li>Khokhryakov Viatcheslav (Вячеслав Хохряков) — <a target="_blank" rel="noopener" href="https://t.me/slavahoh">@slavahoh</a></li>
 <li>Nikonov Konstantin (Константин Никонов) — <a target="_blank" rel="noopener" href="https://t.me/NKNVOFFICIAL">@NKNVOFFICIAL</a></li>
 </ul>
-<p>© 2026 Khokhryakov Viatcheslav, Nikonov Konstantin · LED Pixel Mask Generator, версия 4.6.16</p></div>
+<p>© 2026 Khokhryakov Viatcheslav, Nikonov Konstantin · LED Pixel Mask Generator, версия 4.6.17</p></div>
   </div>
 </div>
 <div class="busy" id="busy" hidden><div id="busyText">Экспорт…</div></div>
@@ -5291,8 +5293,8 @@ if (typeof String !== "undefined" && !String.prototype.matchAll) {
 }
 const ICON_B64 = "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";
 const STANDALONE = true;
-const APP_VERSION = "4.6.16";
-const BUILD_STAMP = "08.12 18:18";
+const APP_VERSION = "4.6.17";
+const BUILD_STAMP = "08.12 19:49";
 const UPDATE_URL = "https://slavahoh1976-ops.github.io/-tz/download/version.json";
 const QS = new URLSearchParams(location.search);
 let PLATFORM = window.AndroidBridge ? "android" : window.LEDMASK_PLATFORM || QS.get("platform") || (window.pywebview ? "windows" : "web");
@@ -17491,7 +17493,7 @@ function normCut(c, k) {
     sep: q.sep !== false,
     marks: q.marks !== false,
     big: { on: !!b.on, mode: b.mode === "text" ? "text" : "num", step: Math.max(0, pint(b.step, 0)), text: typeof b.text === "string" ? b.text.slice(0, 200) : d.big.text, op: Math.max(5, Math.min(100, b.op == null ? 42 : pint(b.op, 42))) },
-    info: { on: i.on !== false, src: !!i.src, size: Math.max(0, pint(i.size, 0)), color: typeof i.color === "string" && /^#[0-9a-f]{6}$/i.test(i.color) ? i.color.toUpperCase() : "#FFFFFF", pos: ["tl", "t", "tr", "l", "c", "r", "bl", "b", "br"].includes(i.pos) ? i.pos : "c" },
+    info: { on: i.on !== false, src: !!i.src, size: Math.max(0, pint(i.size, 0)), color: typeof i.color === "string" && /^#[0-9a-f]{6}$/i.test(i.color) ? i.color.toUpperCase() : "#FFFFFF", pos: ["tl", "t", "tr", "l", "c", "r", "bl", "b", "br"].includes(i.pos) ? i.pos : "c", xy: Array.isArray(i.xy) && i.xy.length === 2 && i.xy.every((v) => isFinite(v)) ? i.xy.map((v) => Math.max(0, Math.min(32768, Math.round(+v)))) : null },
     file: typeof q.file === "string" ? q.file.slice(0, 120) : "",
     // 4.6.16: раскладка частей — полоса (b) и сдвиг вдоль неё в px (o); [] — как раньше, каждая часть на своей полосе
     lay: (Array.isArray(q.lay) ? q.lay : []).slice(0, 64).map((v) => ({ b: Math.max(0, Math.min(63, pint(v && v.b, 0))), o: Math.max(0, Math.min(32e3, pint(v && v.o, 0))) })),
@@ -17528,6 +17530,7 @@ function cutBestParts(st, dir) {
   }
   return best;
 }
+let cutInfoBox = null; // где нарисован главный текст (px маски) — для перетаскивания
 function cutGeom(c) {
   const st = cutSrc(c);
   if (!st) return null;
@@ -17681,6 +17684,9 @@ function paintCut(ctx, c, s, onlyOver) {
   for (let band = 0; band * (G.thick + G.gap) < thickAll; band++) for (const [f0, f1] of cutFree(G, band)) {
     const rest = f1 - f0, t0 = band * (G.thick + G.gap), th = Math.min(G.thick, thickAll - t0);
     if (rest < G.thick * 0.25 || th < G.thick * 0.25) continue;
+    // 4.6.17: сюда перетащен главный текст — «пусто» не пишем, чтобы не мешало
+    const XY = c.info.on && c.info.xy, al = XY && (G.h ? XY[0] : XY[1]), ac = XY && (G.h ? XY[1] : XY[0]);
+    if (XY && al >= f0 && al <= f1 && ac >= t0 && ac <= t0 + th) continue;
     ctx.save();
     ctx.fillStyle = "rgba(255,255,255,0.28)";
     ctx.font = "".concat(fs, "px ").concat(FONT);
@@ -17775,7 +17781,8 @@ function paintCut(ctx, c, s, onlyOver) {
     if (I.src) lines0.push("исходник ".concat(G.W0, "×").concat(G.H0));
     let big = I.size > 0 ? I.size : Math.max(12, Math.min(p.w, p.h) * 0.28), lines = lines0.map((t, k) => [t, (k ? big * 0.5 : big) * s]);
     let b = blockSize(lines, TITLE_GAP * s);
-    const m = Math.min(p.w, p.h) * 0.06 * s, fitK = Math.min(1, (p.w * s - 2 * m) / b.w, (p.h * s - 2 * m) / b.h);
+    // 4.6.17: текст сдвинут вручную (xy — центр блока в px маски) — может стоять где угодно в поле, не шире поля
+    const XY = I.xy, m = Math.min(p.w, p.h) * 0.06 * s, fitK = XY ? Math.min(1, G.W * s / b.w, G.H * s / b.h) : Math.min(1, (p.w * s - 2 * m) / b.w, (p.h * s - 2 * m) / b.h);
     if (fitK < 1) {
       // текст не шире и не выше первой части
       big *= fitK;
@@ -17783,11 +17790,13 @@ function paintCut(ctx, c, s, onlyOver) {
       b = blockSize(lines, TITLE_GAP * s);
     }
     const pw = p.w * s, ph = p.h * s, pos = I.pos;
-    const cx = p.dx * s + (pos.includes("l") ? m + b.w / 2 : pos.includes("r") ? pw - m - b.w / 2 : pw / 2);
-    const cy = p.dy * s + (pos.includes("t") ? m + b.h / 2 : pos.includes("b") ? ph - m - b.h / 2 : ph / 2);
+    const cx = XY ? XY[0] * s : p.dx * s + (pos.includes("l") ? m + b.w / 2 : pos.includes("r") ? pw - m - b.w / 2 : pw / 2);
+    const cy = XY ? XY[1] * s : p.dy * s + (pos.includes("t") ? m + b.h / 2 : pos.includes("b") ? ph - m - b.h / 2 : ph / 2);
+    cutInfoBox = { id: c.id, cx: cx / s, cy: cy / s, w: b.w / s, h: b.h / s };
     ctx.save();
     ctx.beginPath();
-    ctx.rect(p.dx * s, p.dy * s, pw, ph);
+    if (XY) ctx.rect(0, 0, G.W * s, G.H * s);
+    else ctx.rect(p.dx * s, p.dy * s, pw, ph);
     ctx.clip();
     ctx.fillStyle = I.color;
     ctx.textBaseline = "alphabetic";
@@ -17968,6 +17977,7 @@ function refreshCutPanel() {
   $("cInfoSrc").checked = c.info.src;
   $("cInfoSize").value = c.info.size > 0 ? String(c.info.size) : "";
   $("cInfoColor").value = c.info.color;
+  cutInfoPosSync(c);
   updateCutInfo();
 }
 // ---- 4.6.16: раскладка частей — полоса и сдвиг (кратно кабинетам или в px)
@@ -18064,6 +18074,10 @@ function cutPress(i, end) {
   cutLayFields();
 }
 // поля раскладки обновляем на месте (стрелки ▲▼ не сбиваются)
+function cutInfoPosSync(c) {
+  document.querySelectorAll("#cInfoPos button").forEach((b) => b.setAttribute("aria-pressed", String(!c.info.xy && b.dataset.pos === c.info.pos)));
+  $("cInfoHand").hidden = !c.info.xy;
+}
 function cutLayFields() {
   const c = CC(), G = c && cutGeom(c);
   if (!G) return;
@@ -18238,6 +18252,8 @@ $("cInfoColor").oninput = (e) => {
 };
 document.querySelectorAll("#cInfoPos button").forEach((b) => b.onclick = () => {
   CC().info.pos = b.dataset.pos;
+  CC().info.xy = null; // кнопка положения отменяет ручной сдвиг
+  cutInfoPosSync(CC());
   CC().info.on = true;
   $("cInfoOn").checked = true;
   cutChanged(false);
@@ -18293,6 +18309,13 @@ function cutResPt(p) {
   if (!r) return null;
   return [((p[0] - V.x) / V.z - r.ox) / r.s, ((p[1] - V.y) / V.z - r.oy) / r.s];
 }
+// 4.6.17: попали ли в главный текст (разрешение и название)
+function cutTextAt(p) {
+  const c = CC(), G = c && cutGeom(c), q = G && cutResPt(p), B = cutInfoBox;
+  if (!q || !c.info.on || !B || B.id !== c.id) return null;
+  const pad = Math.max(B.h * 0.1, 4 / ui.cutRes.s);
+  return Math.abs(q[0] - B.cx) <= B.w / 2 + pad && Math.abs(q[1] - B.cy) <= B.h / 2 + pad ? { G, q } : null;
+}
 function cutPartAt(p) {
   const c = CC(), G = c && cutGeom(c), q = G && cutResPt(p);
   if (!q) return null;
@@ -18306,6 +18329,13 @@ function cutPointer(e, type) {
   const p = local(e);
   if (type === "down") {
     // часть в окне результата — тащим её: вдоль полосы (кратно кабинетам) и на другую полосу
+    const th = e.button === 0 && cutTextAt(p);
+    if (th) {
+      pv.setPointerCapture(e.pointerId);
+      cutDrag = { text: true, q0: th.q, xy0: [cutInfoBox.cx, cutInfoBox.cy], moved: false };
+      pv.style.cursor = "move";
+      return;
+    }
     const hit = e.button === 0 && cutPartAt(p);
     if (hit) {
       pv.setPointerCapture(e.pointerId);
@@ -18319,7 +18349,34 @@ function cutPointer(e, type) {
     pv.style.cursor = "grabbing";
   } else if (type === "move") {
     if (!cutDrag) {
-      pv.style.cursor = cutPartAt(p) ? "move" : ui.cutV.z > 1 ? "grab" : "default";
+      pv.style.cursor = cutTextAt(p) || cutPartAt(p) ? "move" : ui.cutV.z > 1 ? "grab" : "default";
+      return;
+    }
+    if (cutDrag.text) {
+      const c = CC(), G = c && cutGeom(c), q = G && cutResPt(p), B = cutInfoBox;
+      if (!q || !B) return;
+      let x = cutDrag.xy0[0] + q[0] - cutDrag.q0[0], y = cutDrag.xy0[1] + q[1] - cutDrag.q0[1];
+      // магнит: к центру поля и центрам частей и пустых мест (Shift — без магнита)
+      if (!e.shiftKey) {
+        const mag = Math.max(G.thick * 0.06, 6 / ui.cutRes.s), xs = [G.W / 2], ys = [G.H / 2];
+        for (const P of G.parts) xs.push(P.dx + P.w / 2), ys.push(P.dy + P.h / 2);
+        for (let band = 0; band < G.nb; band++) for (const [f0, f1] of cutFree(G, band)) {
+          const t = band * (G.thick + G.gap) + G.thick / 2;
+          if (G.h) xs.push((f0 + f1) / 2), ys.push(t);
+          else ys.push((f0 + f1) / 2), xs.push(t);
+        }
+        const near = (v, arr) => arr.reduce((bst, a) => Math.abs(a - v) < Math.abs(bst - v) ? a : bst, Infinity);
+        const nx = near(x, xs), ny = near(y, ys);
+        if (Math.abs(nx - x) < mag) x = nx;
+        if (Math.abs(ny - y) < mag) y = ny;
+      }
+      // не уводим текст за поле
+      x = Math.max(Math.min(B.w / 2, G.W / 2), Math.min(G.W - Math.min(B.w / 2, G.W / 2), x));
+      y = Math.max(Math.min(B.h / 2, G.H / 2), Math.min(G.H - Math.min(B.h / 2, G.H / 2), y));
+      c.info.xy = [Math.round(x), Math.round(y)];
+      c.info.on = true;
+      cutDrag.moved = true;
+      requestDraw();
       return;
     }
     if (cutDrag.part != null) {
@@ -18340,11 +18397,15 @@ function cutPointer(e, type) {
     ui.cutV.y = cutDrag.y0 + p[1] - cutDrag.py;
     requestDraw();
   } else {
-    const was = cutDrag && cutDrag.part != null && cutDrag.moved;
+    const was = cutDrag && cutDrag.part != null && cutDrag.moved, wasT = cutDrag && cutDrag.text && cutDrag.moved;
     cutDrag = null;
     if (was) {
       cutChanged(false);
       cutLayFields();
+    }
+    if (wasT) {
+      cutChanged(false);
+      cutInfoPosSync(CC());
     }
     pv.style.cursor = ui.cutV.z > 1 ? "grab" : "default";
   }

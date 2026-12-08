@@ -1882,6 +1882,7 @@ select.ssel-src { display: none !important; }
 .txpos { display: grid; grid-template-columns: repeat(3, 34px); gap: 4px; }
 .txpos button { height: 30px; border-radius: 6px; border: 1px solid var(--line); background: var(--field); color: var(--fg); font-size: 15px; cursor: pointer; padding: 0; }
 .txpos button:hover { border-color: var(--accent); color: var(--accent); }
+.txpos button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 /* 2.0.118: нарезка */
 .csizes { display: flex; flex-wrap: wrap; gap: 6px; }
 .csz { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }

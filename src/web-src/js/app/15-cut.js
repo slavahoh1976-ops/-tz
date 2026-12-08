@@ -22,7 +22,7 @@ function normCut(c, k) {
     sep: q.sep !== false,
     marks: q.marks !== false,
     big: { on: !!b.on, mode: b.mode === "text" ? "text" : "num", step: Math.max(0, pint(b.step, 0)), text: typeof b.text === "string" ? b.text.slice(0, 200) : d.big.text, op: Math.max(5, Math.min(100, b.op == null ? 42 : pint(b.op, 42))) },
-    info: { on: i.on !== false, src: !!i.src, size: Math.max(0, pint(i.size, 0)), color: typeof i.color === "string" && /^#[0-9a-f]{6}$/i.test(i.color) ? i.color.toUpperCase() : "#FFFFFF", pos: ["tl", "t", "tr", "l", "c", "r", "bl", "b", "br"].includes(i.pos) ? i.pos : "c" },
+    info: { on: i.on !== false, src: !!i.src, size: Math.max(0, pint(i.size, 0)), color: typeof i.color === "string" && /^#[0-9a-f]{6}$/i.test(i.color) ? i.color.toUpperCase() : "#FFFFFF", pos: ["tl", "t", "tr", "l", "c", "r", "bl", "b", "br"].includes(i.pos) ? i.pos : "c", xy: Array.isArray(i.xy) && i.xy.length === 2 && i.xy.every((v) => isFinite(v)) ? i.xy.map((v) => Math.max(0, Math.min(32768, Math.round(+v)))) : null },
     file: typeof q.file === "string" ? q.file.slice(0, 120) : "",
     // 4.6.16: раскладка частей — полоса (b) и сдвиг вдоль неё в px (o); [] — как раньше, каждая часть на своей полосе
     lay: (Array.isArray(q.lay) ? q.lay : []).slice(0, 64).map((v) => ({ b: Math.max(0, Math.min(63, pint(v && v.b, 0))), o: Math.max(0, Math.min(32e3, pint(v && v.o, 0))) })),
@@ -59,6 +59,7 @@ function cutBestParts(st, dir) {
   }
   return best;
 }
+let cutInfoBox = null; // где нарисован главный текст (px маски) — для перетаскивания
 function cutGeom(c) {
   const st = cutSrc(c);
   if (!st) return null;
@@ -212,6 +213,9 @@ function paintCut(ctx, c, s, onlyOver) {
   for (let band = 0; band * (G.thick + G.gap) < thickAll; band++) for (const [f0, f1] of cutFree(G, band)) {
     const rest = f1 - f0, t0 = band * (G.thick + G.gap), th = Math.min(G.thick, thickAll - t0);
     if (rest < G.thick * 0.25 || th < G.thick * 0.25) continue;
+    // 4.6.17: сюда перетащен главный текст — «пусто» не пишем, чтобы не мешало
+    const XY = c.info.on && c.info.xy, al = XY && (G.h ? XY[0] : XY[1]), ac = XY && (G.h ? XY[1] : XY[0]);
+    if (XY && al >= f0 && al <= f1 && ac >= t0 && ac <= t0 + th) continue;
     ctx.save();
     ctx.fillStyle = "rgba(255,255,255,0.28)";
     ctx.font = "".concat(fs, "px ").concat(FONT);
@@ -306,7 +310,8 @@ function paintCut(ctx, c, s, onlyOver) {
     if (I.src) lines0.push("исходник ".concat(G.W0, "×").concat(G.H0));
     let big = I.size > 0 ? I.size : Math.max(12, Math.min(p.w, p.h) * 0.28), lines = lines0.map((t, k) => [t, (k ? big * 0.5 : big) * s]);
     let b = blockSize(lines, TITLE_GAP * s);
-    const m = Math.min(p.w, p.h) * 0.06 * s, fitK = Math.min(1, (p.w * s - 2 * m) / b.w, (p.h * s - 2 * m) / b.h);
+    // 4.6.17: текст сдвинут вручную (xy — центр блока в px маски) — может стоять где угодно в поле, не шире поля
+    const XY = I.xy, m = Math.min(p.w, p.h) * 0.06 * s, fitK = XY ? Math.min(1, G.W * s / b.w, G.H * s / b.h) : Math.min(1, (p.w * s - 2 * m) / b.w, (p.h * s - 2 * m) / b.h);
     if (fitK < 1) {
       // текст не шире и не выше первой части
       big *= fitK;
@@ -314,11 +319,13 @@ function paintCut(ctx, c, s, onlyOver) {
       b = blockSize(lines, TITLE_GAP * s);
     }
     const pw = p.w * s, ph = p.h * s, pos = I.pos;
-    const cx = p.dx * s + (pos.includes("l") ? m + b.w / 2 : pos.includes("r") ? pw - m - b.w / 2 : pw / 2);
-    const cy = p.dy * s + (pos.includes("t") ? m + b.h / 2 : pos.includes("b") ? ph - m - b.h / 2 : ph / 2);
+    const cx = XY ? XY[0] * s : p.dx * s + (pos.includes("l") ? m + b.w / 2 : pos.includes("r") ? pw - m - b.w / 2 : pw / 2);
+    const cy = XY ? XY[1] * s : p.dy * s + (pos.includes("t") ? m + b.h / 2 : pos.includes("b") ? ph - m - b.h / 2 : ph / 2);
+    cutInfoBox = { id: c.id, cx: cx / s, cy: cy / s, w: b.w / s, h: b.h / s };
     ctx.save();
     ctx.beginPath();
-    ctx.rect(p.dx * s, p.dy * s, pw, ph);
+    if (XY) ctx.rect(0, 0, G.W * s, G.H * s);
+    else ctx.rect(p.dx * s, p.dy * s, pw, ph);
     ctx.clip();
     ctx.fillStyle = I.color;
     ctx.textBaseline = "alphabetic";
@@ -499,6 +506,7 @@ function refreshCutPanel() {
   $("cInfoSrc").checked = c.info.src;
   $("cInfoSize").value = c.info.size > 0 ? String(c.info.size) : "";
   $("cInfoColor").value = c.info.color;
+  cutInfoPosSync(c);
   updateCutInfo();
 }
 // ---- 4.6.16: раскладка частей — полоса и сдвиг (кратно кабинетам или в px)
@@ -595,6 +603,10 @@ function cutPress(i, end) {
   cutLayFields();
 }
 // поля раскладки обновляем на месте (стрелки ▲▼ не сбиваются)
+function cutInfoPosSync(c) {
+  document.querySelectorAll("#cInfoPos button").forEach((b) => b.setAttribute("aria-pressed", String(!c.info.xy && b.dataset.pos === c.info.pos)));
+  $("cInfoHand").hidden = !c.info.xy;
+}
 function cutLayFields() {
   const c = CC(), G = c && cutGeom(c);
   if (!G) return;
@@ -769,6 +781,8 @@ $("cInfoColor").oninput = (e) => {
 };
 document.querySelectorAll("#cInfoPos button").forEach((b) => b.onclick = () => {
   CC().info.pos = b.dataset.pos;
+  CC().info.xy = null; // кнопка положения отменяет ручной сдвиг
+  cutInfoPosSync(CC());
   CC().info.on = true;
   $("cInfoOn").checked = true;
   cutChanged(false);
