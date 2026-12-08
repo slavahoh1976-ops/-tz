@@ -539,7 +539,19 @@ function tvCfg() {
   if (!v.opts || typeof v.opts !== "object") v.opts = {}; // 3.1.16: настройки каждой генерации
   v.alpha = v.alpha === true; // 3.1.16: прозрачный фон (HAP Alpha)
   if (v.mask !== false) v.mask = true; // 3.1.16: генерация поверх маски или без неё (на чёрном)
+  // 4.6.18: для каждой маски ТЗ — делать ли видео и своя генерация («» — как общая)
+  if (!v.per || typeof v.per !== "object" || Array.isArray(v.per)) v.per = {};
+  for (const k of Object.keys(v.per)) {
+    const q = v.per[k];
+    if (!q || typeof q !== "object") delete v.per[k];
+    else v.per[k] = { on: q.on !== false, gen: TV_GENS.some((g) => g[0] === q.gen) ? q.gen : "" };
+  }
   return v;
+}
+// настройка конкретной маски: on — делать ли видео, gen — какая генерация (своя или общая)
+function tvPer(key) {
+  const v = tvCfg(), q = key && v.per[key];
+  return { on: !q || q.on !== false, gen: q && q.gen || v.gen, own: !!(q && q.gen) };
 }
 // 3.1.16: игровая надпись по центру (x, y) шириной tw и высотой th не должна лечь на главную надпись маски
 // (разрешение, название) — она всегда поверх. Если ложится — переносим над ней или под неё, где больше места.
@@ -3094,8 +3106,8 @@ async function tvCapLayer(png, geo) {
 // 3.1.16: нарезка — генерация идёт по ЦЕЛОЙ исходной маске (как экран видят зрители), потом каждый кадр
 // режется на части и укладывается так же, как PNG нарезки (те же места, разделители и подписи).
 // После сборки частей на экране картинка цельная: Pac-Man, змейки, бегущая строка идут без разрывов на стыках.
-async function tvMakeCut(c, w, h, name, label, onFrame) {
-  const cfg = tvCfg(), cd = tvCodecFor(label, cfg), alpha = !!cd && (cd.k === "hapa" || cd.k === "dxva");
+async function tvMakeCut(c, w, h, name, label, onFrame, gen) {
+  const cfg = gen ? { ...tvCfg(), gen } : tvCfg(), cd = tvCodecFor(label, cfg), alpha = !!cd && (cd.k === "hapa" || cd.k === "dxva");
   if (!cd) throw new Error("для этого типа ТЗ тестовые видео не делаются");
   const G = cutGeom(c);
   if (!G) throw new Error("у нарезки нет исходной маски");
@@ -3153,9 +3165,9 @@ async function tvMakeCut(c, w, h, name, label, onFrame) {
   if (bg && bg.close) bg.close();
   return { data, ext: cd.ext };
 }
-async function tvMakeOne(png, w, h, name, label, onFrame, cabs, geo) {
-  if (geo && geo.kind === "cut") return tvMakeCut(geo.c, w, h, name, label, onFrame);
-  const cfg = tvCfg(), cd = tvCodecFor(label, cfg), alpha = !!cd && (cd.k === "hapa" || cd.k === "dxva");
+async function tvMakeOne(png, w, h, name, label, onFrame, cabs, geo, gen) {
+  if (geo && geo.kind === "cut") return tvMakeCut(geo.c, w, h, name, label, onFrame, gen);
+  const cfg = gen ? { ...tvCfg(), gen } : tvCfg(), cd = tvCodecFor(label, cfg), alpha = !!cd && (cd.k === "hapa" || cd.k === "dxva");
   if (!cd) throw new Error("для этого типа ТЗ тестовые видео не делаются");
   const N = cfg.dur * cfg.fps, bg = png ? await tvBitmap(png) : null;
   let logo = null;
@@ -3211,12 +3223,13 @@ async function tvForTZ(pngs, folder, label) {
 }
 async function tvForTZRun(pngs, folder, label) {
   // 3.0.97: каждая маска отдельно — ошибка одной не отменяет остальные; причины — в test-video/ERRORS.txt
-  const out = [], errs = [], list = pngs.filter((p) => !p.noFile && p.png);
+  // 4.6.18: только отмеченные маски, у каждой — своя генерация
+  const out = [], errs = [], list = pngs.filter((p) => !p.noFile && p.png && tvPer(p.key).on);
   let total = 0;
   for (let n = 0; n < list.length; n++) {
     const p = list[n], base = p.file.slice(folder.length).replace(/\.png$/i, "");
     try {
-      const r = await tvMakeOne(p.png, p.w, p.h, base, label, (k, N) => busy("Тестовое видео ".concat(n + 1, " из ").concat(list.length, " (").concat(p.w, "×").concat(p.h, "): кадр ").concat(k, " из ").concat(N, "…")), tvGeoCabs(p.geo), p.geo);
+      const r = await tvMakeOne(p.png, p.w, p.h, base, label, (k, N) => busy("Тестовое видео ".concat(n + 1, " из ").concat(list.length, " (").concat(p.w, "×").concat(p.h, "): кадр ").concat(k, " из ").concat(N, "…")), tvGeoCabs(p.geo), p.geo, tvPer(p.key).gen);
       if (!r.data || !r.data.length) throw new Error("кодировщик вернул пустой файл");
       total += r.data.length;
       if (total > 3.6e9) throw new Error("тестовые видео выходят больше 3,6 ГБ — архив не соберётся; уменьшите длительность или кадры/с");
