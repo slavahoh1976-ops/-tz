@@ -15,23 +15,65 @@ function viewZoomAt(V, z, px, py) {
   V.y = py - uy * z;
 }
 let cutDrag = null;
+// 4.6.16: точка экрана → px результата нарезки
+function cutResPt(p) {
+  const V = ui.cutV, r = ui.cutRes;
+  if (!r) return null;
+  return [((p[0] - V.x) / V.z - r.ox) / r.s, ((p[1] - V.y) / V.z - r.oy) / r.s];
+}
+function cutPartAt(p) {
+  const c = CC(), G = c && cutGeom(c), q = G && cutResPt(p);
+  if (!q) return null;
+  for (let k = G.parts.length - 1; k >= 0; k--) {
+    const P = G.parts[k];
+    if (q[0] >= P.dx && q[0] < P.dx + P.w && q[1] >= P.dy && q[1] < P.dy + P.h) return { G, P, q };
+  }
+  return null;
+}
 function cutPointer(e, type) {
   const p = local(e);
   if (type === "down") {
+    // часть в окне результата — тащим её: вдоль полосы (кратно кабинетам) и на другую полосу
+    const hit = e.button === 0 && cutPartAt(p);
+    if (hit) {
+      pv.setPointerCapture(e.pointerId);
+      cutDrag = { part: hit.P.i, q0: hit.q, b0: hit.P.band, o0: hit.P.o, moved: false };
+      pv.style.cursor = "move";
+      return;
+    }
     if (ui.cutV.z <= 1) return;
     pv.setPointerCapture(e.pointerId);
     cutDrag = { px: p[0], py: p[1], x0: ui.cutV.x, y0: ui.cutV.y };
     pv.style.cursor = "grabbing";
   } else if (type === "move") {
     if (!cutDrag) {
-      pv.style.cursor = ui.cutV.z > 1 ? "grab" : "default";
+      pv.style.cursor = cutPartAt(p) ? "move" : ui.cutV.z > 1 ? "grab" : "default";
+      return;
+    }
+    if (cutDrag.part != null) {
+      const c = CC(), G = c && cutGeom(c), q = G && cutResPt(p);
+      if (!q) return;
+      const P = G.parts[cutDrag.part], along = G.h ? q[0] - cutDrag.q0[0] : q[1] - cutDrag.q0[1], across = G.h ? q[1] - cutDrag.q0[1] : q[0] - cutDrag.q0[0];
+      let o = cutDrag.o0 + along;
+      const end = cutEndLen(c, G, P.i) - P.len, mag = G.cab * 0.5;
+      // магнит к началу и к концу поля
+      const v = { b: cutDrag.b0 + Math.round(across / (G.thick + G.gap)), o: Math.max(0, o) };
+      if (end > 0 && Math.abs(o - end) < mag) v.end = end;
+      else if (o < mag) v.o = 0;
+      cutDrag.moved = true;
+      cutPlace(P.i, v, true);
       return;
     }
     ui.cutV.x = cutDrag.x0 + p[0] - cutDrag.px;
     ui.cutV.y = cutDrag.y0 + p[1] - cutDrag.py;
     requestDraw();
   } else {
+    const was = cutDrag && cutDrag.part != null && cutDrag.moved;
     cutDrag = null;
+    if (was) {
+      cutChanged(false);
+      cutLayFields();
+    }
     pv.style.cursor = ui.cutV.z > 1 ? "grab" : "default";
   }
 }
@@ -144,7 +186,9 @@ function drawCut() {
     pctx.textAlign = "left";
     pctx.fillText(title, pad, y0 + 12);
     pctx.save();
-    pctx.translate(Math.round((R.width - W * s) / 2), Math.round(y0 + cap + (slotH - H * s) / 2));
+    const ox = Math.round((R.width - W * s) / 2), oy = Math.round(y0 + cap + (slotH - H * s) / 2);
+    if (paint === paintCut) ui.cutRes = { ox, oy, s }; // 4.6.16: где окно результата — для перетаскивания частей
+    pctx.translate(ox, oy);
     paint(pctx, c, s);
     pctx.strokeStyle = "rgba(255,255,255,0.35)";
     pctx.lineWidth = 1;

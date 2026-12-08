@@ -5,7 +5,7 @@
 // 2.0.119: текст по умолчанию для меток во всю длину — классическая фраза для проверки шрифтов
 const CUT_PANGRAM = "Съешь же ещё этих мягких французских булок, да выпей чаю";
 function freshCut(k, uid) {
-  return { id: newUid(), name: "Нарезка ".concat(k + 1), uid: uid || "", dir: "h", sizes: [], fit: true, fw: 3840, fh: 2160, gap: 0, sep: true, marks: true, big: { on: false, mode: "num", step: 0, text: CUT_PANGRAM, op: 42 }, info: { on: true, src: false, size: 0, color: "#FFFFFF", pos: "c" }, file: "" };
+  return { id: newUid(), name: "Нарезка ".concat(k + 1), uid: uid || "", dir: "h", sizes: [], fit: true, fw: 3840, fh: 2160, gap: 0, sep: true, marks: true, big: { on: false, mode: "num", step: 0, text: CUT_PANGRAM, op: 42 }, info: { on: true, src: false, size: 0, color: "#FFFFFF", pos: "c" }, file: "", lay: [], snap: true };
 }
 function normCut(c, k) {
   const d = freshCut(k), q = c && typeof c === "object" ? c : {}, b = q.big && typeof q.big === "object" ? q.big : {}, i = q.info && typeof q.info === "object" ? q.info : {};
@@ -23,7 +23,10 @@ function normCut(c, k) {
     marks: q.marks !== false,
     big: { on: !!b.on, mode: b.mode === "text" ? "text" : "num", step: Math.max(0, pint(b.step, 0)), text: typeof b.text === "string" ? b.text.slice(0, 200) : d.big.text, op: Math.max(5, Math.min(100, b.op == null ? 42 : pint(b.op, 42))) },
     info: { on: i.on !== false, src: !!i.src, size: Math.max(0, pint(i.size, 0)), color: typeof i.color === "string" && /^#[0-9a-f]{6}$/i.test(i.color) ? i.color.toUpperCase() : "#FFFFFF", pos: ["tl", "t", "tr", "l", "c", "r", "bl", "b", "br"].includes(i.pos) ? i.pos : "c" },
-    file: typeof q.file === "string" ? q.file.slice(0, 120) : ""
+    file: typeof q.file === "string" ? q.file.slice(0, 120) : "",
+    // 4.6.16: раскладка частей — полоса (b) и сдвиг вдоль неё в px (o); [] — как раньше, каждая часть на своей полосе
+    lay: (Array.isArray(q.lay) ? q.lay : []).slice(0, 64).map((v) => ({ b: Math.max(0, Math.min(63, pint(v && v.b, 0))), o: Math.max(0, Math.min(32e3, pint(v && v.o, 0))) })),
+    snap: q.snap !== false
   };
   return keepRest(out, q);
 }
@@ -61,16 +64,37 @@ function cutGeom(c) {
   if (!st) return null;
   const { xs, ys } = grid(st), [W0, H0] = dims(st), h = c.dir !== "v", L = h ? st.cabCols : st.cabRows, E = h ? xs : ys;
   const sizes = cutSizes(c, L), thick = h ? H0 : W0, gap = c.gap | 0, parts = [];
+  // 4.6.16: раскладка — у каждой части своя полоса и сдвиг вдоль неё (кратно кабинетам или в px)
+  const lay = Array.isArray(c.lay) && c.lay.length === sizes.length ? c.lay : null, cab = Math.max(1, Math.round(E[1] - E[0]));
   let a = 0;
   sizes.forEach((n, i) => {
-    const b = a + n, s0 = E[a], len = E[b] - E[a];
-    parts.push({ i, a, b, s0, len, dx: h ? 0 : i * (thick + gap), dy: h ? i * (thick + gap) : 0, w: h ? len : thick, h: h ? thick : len, sx: h ? s0 : 0, sy: h ? 0 : s0 });
+    const b = a + n, s0 = E[a], len = E[b] - E[a], band = lay ? lay[i].b : i, o = lay ? lay[i].o : 0, t = band * (thick + gap);
+    parts.push({ i, a, b, s0, len, band, o, dx: h ? o : t, dy: h ? t : o, w: h ? len : thick, h: h ? thick : len, sx: h ? s0 : 0, sy: h ? 0 : s0 });
     a = b;
   });
-  const maxLen = Math.max(...parts.map((p) => p.len)), n = parts.length;
-  const needW = h ? maxLen : n * thick + gap * (n - 1), needH = h ? n * thick + gap * (n - 1) : maxLen;
+  const nb = Math.max(...parts.map((p) => p.band)) + 1, maxLen = Math.max(...parts.map((p) => p.o + p.len));
+  const needW = h ? maxLen : nb * thick + gap * (nb - 1), needH = h ? nb * thick + gap * (nb - 1) : maxLen;
   const W = evenPx(c.fit ? needW : c.fw), H = evenPx(c.fit ? needH : c.fh);
-  return { st, W0, H0, L, sizes, parts, h, thick, W, H, needW, needH, fits: W >= needW && H >= needH };
+  // части, которые налезают друг на друга на одной полосе
+  const bad = new Set();
+  for (const p of parts) for (const q of parts) if (p !== q && p.band === q.band && p.o < q.o + q.len && q.o < p.o + p.len) bad.add(p.i);
+  return { st, W0, H0, L, sizes, parts, h, thick, gap, cab, nb, lay: !!lay && lay.some((v, i) => v.b !== i || v.o !== 0), bad, W, H, needW, needH, fits: W >= needW && H >= needH && !bad.size };
+}
+// раскладка для правки: если её ещё нет — как по умолчанию (каждая часть на своей полосе, с начала)
+function cutLayEdit(c, G) {
+  if (!Array.isArray(c.lay) || c.lay.length !== G.parts.length) c.lay = G.parts.map((p) => ({ b: p.band, o: p.o }));
+  return c.lay;
+}
+// пустые места на полосе (от начала до конца поля), в px вдоль полосы
+function cutFree(G, band) {
+  const len = G.h ? G.W : G.H, ps = G.parts.filter((p) => p.band === band).sort((x, y) => x.o - y.o), out = [];
+  let x = 0;
+  for (const p of ps) {
+    if (p.o > x) out.push([x, p.o]);
+    x = Math.max(x, p.o + p.len);
+  }
+  if (len > x) out.push([x, len]);
+  return out;
 }
 const cutRange = (G, p) => G.h ? "столбцы ".concat(p.a + 1, "–").concat(p.b, " слева") : "ряды ".concat(p.a + 1, "–").concat(p.b, " сверху");
 const cutPartText = (G, p) => "Часть ".concat(p.i + 1, " из ").concat(G.parts.length, " · ").concat(cutRange(G, p));
@@ -183,18 +207,23 @@ function paintCut(ctx, c, s, onlyOver) {
     }
   }
   const fs = Math.max(10, Math.min(140, G.thick * 0.075)) * s, n = G.parts.length;
-  // пустое место у коротких частей — «не заполнять»
-  for (const p of G.parts) {
-    const rest = G.h ? G.W - p.dx - p.w : G.H - p.dy - p.h;
-    if (rest < G.thick * 0.25) continue;
+  // пустое место на полосах — «не заполнять» (4.6.16: и перед сдвинутыми частями, и между ними)
+  const thickAll = G.h ? G.H : G.W;
+  for (let band = 0; band * (G.thick + G.gap) < thickAll; band++) for (const [f0, f1] of cutFree(G, band)) {
+    const rest = f1 - f0, t0 = band * (G.thick + G.gap), th = Math.min(G.thick, thickAll - t0);
+    if (rest < G.thick * 0.25 || th < G.thick * 0.25) continue;
     ctx.save();
     ctx.fillStyle = "rgba(255,255,255,0.28)";
     ctx.font = "".concat(fs, "px ").concat(FONT);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const cx = G.h ? (p.w + rest / 2) * s : (p.dx + p.w / 2) * s, cy = G.h ? (p.dy + p.h / 2) * s : (p.dy + p.h + rest / 2) * s;
+    const cx = G.h ? (f0 + rest / 2) * s : (t0 + th / 2) * s, cy = G.h ? (t0 + th / 2) * s : (f0 + rest / 2) * s;
+    ctx.beginPath();
+    if (G.h) ctx.rect(f0 * s, t0 * s, rest * s, th * s);
+    else ctx.rect(t0 * s, f0 * s, th * s, rest * s);
+    ctx.clip();
     ctx.translate(cx, cy);
-    if (!G.h && rest > p.w) ctx.rotate(-Math.PI / 2);
+    if (!G.h && rest > th) ctx.rotate(-Math.PI / 2);
     ctx.fillText("пусто — не заполнять", 0, 0);
     ctx.restore();
   }
@@ -202,7 +231,9 @@ function paintCut(ctx, c, s, onlyOver) {
     ctx.save();
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = Math.max(1, 3 * s);
-    for (const p of G.parts.slice(1)) {
+    // 4.6.16: линия — по границам полос (частей на одной полосе может быть несколько)
+    for (let band = 1; band < G.nb; band++) {
+      const p = { dx: band * (G.thick + G.gap), dy: band * (G.thick + G.gap) };
       ctx.beginPath();
       if (G.h) {
         const y = (p.dy - G.gap / 2) * s;
@@ -240,7 +271,7 @@ function paintCut(ctx, c, s, onlyOver) {
         }
         ctx.stroke();
         ctx.restore();
-        const t = "✂ разрез — дальше часть ".concat(p.i + 2).concat(G.h ? " ↓" : " →");
+        const nx = G.parts[p.i + 1], same = nx.band === p.band, t = "✂ разрез — дальше часть ".concat(p.i + 2).concat(same ? G.h ? " →" : " ↓" : nx.band < p.band ? G.h ? " ↑" : " ←" : G.h ? " ↓" : " →");
         if (G.h) pill(ctx, t, ex - pad - ctx.lineWidth, y, fs, "right", "rgba(150,0,0,0.85)", "#fff", mw * 0.36);
         else pill(ctx, t, x, ey - pad - fs * 1.5 - ctx.lineWidth, fs, "left", "rgba(150,0,0,0.85)", "#fff", mw);
       }
@@ -259,6 +290,14 @@ function paintCut(ctx, c, s, onlyOver) {
       }
       ctx.restore();
     }
+    ctx.restore();
+  }
+  if (G.bad.size) {
+    // 4.6.16: части налезают друг на друга — красная рамка
+    ctx.save();
+    ctx.strokeStyle = "#FF3B30";
+    ctx.lineWidth = Math.max(2, fs * 0.22);
+    for (const p of G.parts) if (G.bad.has(p.i)) ctx.strokeRect(p.dx * s + ctx.lineWidth / 2, p.dy * s + ctx.lineWidth / 2, p.w * s - ctx.lineWidth, p.h * s - ctx.lineWidth);
     ctx.restore();
   }
   if (c.info.on) {
@@ -368,8 +407,8 @@ function cutNoteDefault(key2) {
   const st = G.st, [pw, ph, known] = physM(st), [mw, mh] = typeMM(st), n = G.parts.length;
   const sz = known ? "".concat(compactM(pw), "×").concat(compactM(ph), " м, ") : "";
   const parts = G.parts.map((p) => "часть ".concat(p.i + 1, " — ").concat(cutRange(G, p))).join("; ");
-  const how = G.h ? "по горизонтали и уложен частями друг под другом" : "по вертикали и уложен частями рядом слева направо";
-  return "**Внимание! Маска нарезана.**\n" + "Экран ".concat(st.name || "", ": ").concat(sz).concat(st.cabCols, "×").concat(st.cabRows, " кабинетов по ").concat(compactM(mw / 10), "×").concat(compactM(mh / 10), " см — целиком ").concat(G.W0, "×").concat(G.H0, " px. ") + "Он слишком ".concat(G.h ? "длинный" : "высокий", ", поэтому в маске для изготовления контента разрезан на ").concat(n, " ").concat(n < 5 ? "части" : "частей", " ").concat(how, ", как на маске (").concat(parts, "). ") + "Делайте контент для всего экрана как одну картинку ".concat(G.W0, "×").concat(G.H0, " px, затем разрежьте его по красным линиям разреза и сложите так же, как на маске — получится файл ").concat(G.W, "×").concat(G.H, " px. ") + (G.parts.some((p) => (G.h ? p.w : p.h) < (G.h ? G.W : G.H)) ? "Чёрное место «пусто — не заполнять» оставьте чёрным." : "");
+  const how = G.h ? G.lay ? "по горизонтали и уложен частями со сдвигом" : "по горизонтали и уложен частями друг под другом" : G.lay ? "по вертикали и уложен частями со сдвигом" : "по вертикали и уложен частями рядом слева направо";
+  return "**Внимание! Маска нарезана.**\n" + "Экран ".concat(st.name || "", ": ").concat(sz).concat(st.cabCols, "×").concat(st.cabRows, " кабинетов по ").concat(compactM(mw / 10), "×").concat(compactM(mh / 10), " см — целиком ").concat(G.W0, "×").concat(G.H0, " px. ") + "Он слишком ".concat(G.h ? "длинный" : "высокий", ", поэтому в маске для изготовления контента разрезан на ").concat(n, " ").concat(n < 5 ? "части" : "частей", " ").concat(how, ", как на маске (").concat(parts, "). ") + "Делайте контент для всего экрана как одну картинку ".concat(G.W0, "×").concat(G.H0, " px, затем разрежьте его по красным линиям разреза и сложите так же, как на маске — получится файл ").concat(G.W, "×").concat(G.H, " px. ") + (G.W * G.H > G.parts.reduce((t, p) => t + p.w * p.h, 0) ? "Чёрное место «пусто — не заполнять» оставьте чёрным." : "");
 }
 function cutChanged(panel) {
   scheduleCutStrip();
@@ -390,7 +429,8 @@ function updateCutInfo() {
   out.push("<span>Исходник: <b>".concat(escHtml(G.st.name || "screen"), "</b> · ").concat(G.W0, "×").concat(G.H0, " px · ").concat(G.st.cabCols, "×").concat(G.st.cabRows, " кабинетов").concat(known ? " · ".concat(compactM(pw), "×").concat(compactM(ph), " м") : "", "</span>"));
   out.push("<span>Части: ".concat(G.sizes.join(" + "), " = ").concat(G.L, " кабинетов ").concat(G.h ? "по длине" : "по высоте", "</span>"));
   out.push("<span>Новая маска: <b>".concat(G.W, "×").concat(G.H, "</b> px").concat(c.fit ? "" : " (нужно не меньше ".concat(G.needW, "×").concat(G.needH, ")"), "</span>"));
-  if (!G.fits) out.push('<span class="warn">Поле меньше нарезки — части не помещаются. Увеличьте поле или включите «по краю кабинетов».</span>');
+  if (G.bad.size) out.push('<span class="warn">Части '.concat([...G.bad].map((i) => i + 1).join(", "), " налезают друг на друга — разведите их по полосам или сдвиньте.</span>"));
+  else if (!G.fits) out.push('<span class="warn">Поле меньше нарезки — части не помещаются. Увеличьте поле или включите «по краю кабинетов».</span>');
   setHtml($("cInfo"), out.join(""));
   setTxt($("cFilePre"), "".concat(G.W, "x").concat(G.H, "-"));
   if (document.activeElement !== $("cFile")) setVal($("cFile"), String(c.file || "").trim() || cutFileAuto(c));
@@ -438,6 +478,7 @@ function refreshCutPanel() {
       if (G2 && G2.sizes[i] != null) setCutSize(i, G2.sizes[i] + d);
     });
   });
+  cutLayPanel(c, G);
   $("cFit").checked = c.fit;
   $("cFW").value = c.fit && G ? G.needW : c.fw;
   $("cFH").value = c.fit && G ? G.needH : c.fh;
@@ -460,6 +501,128 @@ function refreshCutPanel() {
   $("cInfoColor").value = c.info.color;
   updateCutInfo();
 }
+// ---- 4.6.16: раскладка частей — полоса и сдвиг (кратно кабинетам или в px)
+const cutShiftV = (c, G, o) => c.snap ? Math.round(o / G.cab * 100) / 100 : o;
+function cutLayPanel(c, G) {
+  const box = $("cLay");
+  box.replaceChildren();
+  $("cSnap").checked = c.snap !== false;
+  if (!G) return;
+  const bandW = G.h ? "полоса" : "колонка", unit = c.snap ? "каб." : "px";
+  G.parts.forEach((p) => {
+    const row = document.createElement("div"), cap = document.createElement("span");
+    row.className = "crow" + (G.bad.has(p.i) ? " bad" : "");
+    row.id = "cLayR" + p.i;
+    cap.textContent = "".concat(p.i + 1, ":");
+    cap.title = "Часть ".concat(p.i + 1, " — ").concat(cutRange(G, p));
+    const fld = (id, lbl, val, aria, set, step) => {
+      const w = document.createElement("label"), inp = document.createElement("input");
+      w.className = "csz";
+      w.textContent = lbl;
+      inp.type = "number";
+      inp.className = "num";
+      inp.id = id;
+      inp.min = 0;
+      inp.value = val;
+      inp.setAttribute("aria-label", aria);
+      inp.onchange = () => set(inp.value);
+      w.appendChild(inp);
+      return [w, () => stepper(inp.id, step)];
+    };
+    const [fb, sb] = fld("cLayB" + p.i, bandW, p.band + 1, "".concat(bandW[0].toUpperCase() + bandW.slice(1), " части ").concat(p.i + 1), (v) => cutPlace(p.i, { b: pint(v, p.band + 1) - 1 }), (d) => {
+      const G2 = cutGeom(CC());
+      if (G2) cutPlace(p.i, { b: G2.parts[p.i].band + d });
+    });
+    const [fo, so] = fld("cLayO" + p.i, "сдвиг", cutShiftV(c, G, p.o), "Сдвиг части ".concat(p.i + 1, ", ").concat(unit), (v) => {
+      const n = parseFloat(String(v).replace(",", "."));
+      if (isFinite(n)) cutPlace(p.i, { o: CC().snap ? n * G.cab : n });
+    }, (d) => {
+      const c2 = CC(), G2 = cutGeom(c2);
+      if (G2) cutPlace(p.i, { o: G2.parts[p.i].o + d * (c2.snap ? G2.cab : 1) });
+    });
+    fo.appendChild(Object.assign(document.createElement("span"), { textContent: unit }));
+    const bt = document.createElement("span");
+    bt.className = "cbtns";
+    for (const [t, end, ti] of [["⇤", false, "Прижать к началу поля"], ["⇥", true, "Прижать к концу поля"]]) {
+      const b = document.createElement("button");
+      b.className = "b";
+      b.type = "button";
+      b.textContent = t;
+      b.title = ti;
+      b.setAttribute("aria-label", "".concat(ti, ": часть ").concat(p.i + 1));
+      b.onclick = () => cutPress(p.i, end);
+      bt.appendChild(b);
+    }
+    row.append(cap, fb, fo, bt);
+    box.appendChild(row);
+    sb();
+    so();
+  });
+  $("cLayReset").disabled = !G.lay;
+}
+// длина поля вдоль полос, если часть i прижать к концу (при «по краю» — по самой длинной из остальных)
+function cutEndLen(c, G, i) {
+  if (!c.fit) return G.h ? c.fw : c.fh;
+  return Math.max(G.parts[i].len, ...G.parts.filter((q) => q.i !== i).map((q) => q.o + q.len));
+}
+function cutPlace(i, v, quiet) {
+  const c = CC(), G = cutGeom(c);
+  if (!G || !G.parts[i]) return;
+  const cur = { b: G.parts[i].band, o: G.parts[i].o };
+  let b = v.b != null ? v.b : cur.b, o = cur.o;
+  b = Math.max(0, Math.min(Math.min(63, G.parts.length - 1), Math.round(b)));
+  if (v.o != null) o = Math.max(0, Math.min(32e3, v.end != null ? v.end : c.snap ? Math.round(v.o / G.cab) * G.cab : Math.round(v.o)));
+  if (b === cur.b && o === cur.o) {
+    if (!quiet) cutLayFields();
+    return;
+  }
+  cutLayEdit(c, G)[i] = { b, o };
+  if (quiet) {
+    requestDraw();
+    return;
+  }
+  cutChanged(false);
+  cutLayFields();
+}
+function cutPress(i, end) {
+  const c = CC(), G = cutGeom(c);
+  if (!G) return;
+  const p = G.parts[i];
+  // к концу — точно до края поля, даже если поле не кратно кабинетам
+  const o = end ? Math.max(0, cutEndLen(c, G, i) - p.len) : 0, lay = cutLayEdit(c, G);
+  lay[i] = { b: p.band, o };
+  cutChanged(false);
+  cutLayFields();
+}
+// поля раскладки обновляем на месте (стрелки ▲▼ не сбиваются)
+function cutLayFields() {
+  const c = CC(), G = c && cutGeom(c);
+  if (!G) return;
+  if (G.parts.some((p) => !$("cLayB" + p.i))) return refreshCutPanel();
+  G.parts.forEach((p) => {
+    const b = $("cLayB" + p.i), o = $("cLayO" + p.i), r = $("cLayR" + p.i);
+    if (document.activeElement !== b) b.value = p.band + 1;
+    if (document.activeElement !== o) o.value = cutShiftV(c, G, p.o);
+    r.classList.toggle("bad", G.bad.has(p.i));
+  });
+  $("cLayReset").disabled = !G.lay;
+  $("cFW").value = c.fit ? G.needW : c.fw;
+  $("cFH").value = c.fit ? G.needH : c.fh;
+}
+$("cSnap").onchange = (e) => {
+  const c = CC(), G = c && cutGeom(c);
+  if (!c) return;
+  c.snap = e.target.checked;
+  // включили «кратно кабинетам» — сдвиги округляем до целых кабинетов
+  if (c.snap && G && G.lay) c.lay = c.lay.map((q) => ({ b: q.b, o: Math.round(q.o / G.cab) * G.cab }));
+  cutChanged(true);
+};
+$("cLayReset").onclick = () => {
+  const c = CC();
+  if (!c) return;
+  c.lay = [];
+  cutChanged(true);
+};
 function setCutSize(i, v) {
   const c = CC(), G = cutGeom(c);
   if (!G) return;
@@ -475,6 +638,7 @@ function setCutSize(i, v) {
     const el = $("cSz" + k);
     if (el && document.activeElement !== el) el.value = v2;
   });
+  cutLayFields();
 }
 function addCut() {
   const cur = S(), st = cur && cur.kind === "led" ? cur : project.screens.find((s) => s.kind === "led");
@@ -513,6 +677,7 @@ $("cRename").onclick = async () => {
 $("cSrc").onchange = (e) => {
   const c = CC(), st = project.screens.find((s) => s.uid === e.target.value);
   c.uid = e.target.value;
+  c.lay = [];
   if (st) c.sizes = cutAutoSizes(cutBestParts(st, c.dir), c.dir === "v" ? st.cabRows : st.cabCols);
   cutChanged(true);
 };
@@ -520,6 +685,7 @@ document.querySelectorAll("#cDir button").forEach((b) => b.onclick = () => {
   const c = CC(), st = cutSrc(c);
   if (c.dir === b.dataset.dir) return;
   c.dir = b.dataset.dir;
+  c.lay = [];
   if (st) c.sizes = cutAutoSizes(cutBestParts(st, c.dir), c.dir === "v" ? st.cabRows : st.cabCols);
   cutChanged(true);
 });
@@ -527,6 +693,7 @@ const setCutParts = (n) => {
   const c = CC(), G = cutGeom(c);
   if (!G) return;
   n = Math.max(1, Math.min(Math.min(64, G.L), n | 0));
+  if (n !== G.parts.length) c.lay = [];
   c.sizes = cutAutoSizes(n, G.L);
   cutChanged(true);
 };

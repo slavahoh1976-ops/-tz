@@ -129,6 +129,11 @@
       <div class="row"><label for="cParts">Частей</label><div class="ctl"><input type="number" id="cParts" min="1" max="64" class="num" style="width:70px" aria-label="Частей"><button class="b" id="cEven" title="Первые части одинаковые, последняя — остаток">Авто</button></div></div>
       <div class="row" style="grid-template-columns:1fr"><span class="lbl">Кабинетов в каждой части (по длине)</span><div class="csizes" id="cSizes"></div></div>
       <p class="hint">Первые части одинаковые, последняя — остаток (151 на 3 → 51 + 51 + 49). Меняете часть — разница уходит в последнюю.</p>
+      <div class="tgroup">РАСКЛАДКА ЧАСТЕЙ</div>
+      <label class="chk"><input type="checkbox" id="cSnap" checked> Сдвиг кратно кабинетам</label>
+      <div class="clay" id="cLay"></div>
+      <div class="row"><span class="lbl"></span><div class="ctl"><button class="b" id="cLayReset" title="Каждая часть — на своей полосе, с начала">Сбросить раскладку</button></div></div>
+      <p class="hint">Части можно перетаскивать мышкой в окне «Результат нарезки». На одну полосу можно положить несколько частей; ⇤ ⇥ — прижать к началу или к концу поля.</p>
       <div class="tgroup">ПОЛЕ</div>
       <label class="chk"><input type="checkbox" id="cFit" checked> Поле по краю кабинетов (без лишнего места)</label>
       <div class="row"><span class="lbl">Размер поля, px</span><div class="ctl"><input type="number" id="cFW" min="1" class="num" style="width:84px" aria-label="Ширина поля"><span class="unit">×</span><input type="number" id="cFH" min="1" class="num" style="width:84px" aria-label="Высота поля"></div></div>
