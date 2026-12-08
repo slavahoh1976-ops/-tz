@@ -763,10 +763,10 @@ function tvDemoSt() {
 // MP4 (H.264): кодировщику задан поток (бит/с) — вес = поток × длительность.
 // DXV / HAP: вес зависит от рисунка — сжимаем 4 пробных кадра выбранной генерации с её настройками на маске-примере
 // и переносим «байт на пиксель» на размер и число кадров каждой маски
-const tvW = { key: "", bpp: 0, tm: 0 };
+const tvW = { key: "", bpp: 0, tm: 0, map: {} };
 function tvBpp(v, cd) {
   const opt = tvOpt(v, v.gen), key = [cd.k, v.gen, v.geo, v.mask, v.text, v.dur, v.fps, JSON.stringify(opt)].join("|"), alpha = cd.k === "hapa" || cd.k === "dxva";
-  if (tvW.key === key) return tvW.bpp;
+  if (tvW.map[key] != null) return tvW.map[key];
   const st = tvDemoSt(), [W, H] = dims(st), N = Math.max(1, v.dur * v.fps), bg = document.createElement("canvas");
   bg.width = W;
   bg.height = H;
@@ -782,9 +782,8 @@ function tvBpp(v, cd) {
     const px = c.getImageData(0, 0, W, H).data;
     bytes += (cd.k === "dxv" ? tvDxvFrame(tvDxt1(px, W, H, 16)) : cd.k === "dxva" ? tvDxvFrame5(tvDxt5(px, W, H, 16, true)) : alpha ? tvHapFrame(tvDxt5(px, W, H, 4), true) : tvHapFrame(tvDxt1(px, W, H, 4))).length;
   }
-  tvW.key = key;
-  tvW.bpp = bytes / 4 / (W * H);
-  return tvW.bpp;
+  tvW.map[key] = bytes / 4 / (W * H); // 4.6.18: у масок могут быть разные генерации — запоминаем каждую
+  return tvW.map[key];
 }
 const tvMB = (b) => b >= 1e9 ? (b / 1e9).toFixed(1).replace(".", ",") + " ГБ" : b >= 1e7 ? Math.round(b / 1e6) + " МБ" : (b / 1e6).toFixed(1).replace(".", ",") + " МБ";
 function tvSizeKick() {
@@ -796,15 +795,20 @@ function tvSizeShow() {
   if (!el || el.offsetParent === null) return;
   const v = tvCfg(), cd = tvCodecFor(ui.tzTpl || "", v);
   if (!cd) return setHtml(el, "");
-  const items = tzItems().filter((it) => it.kind !== "cutsrc" && it.w > 0 && it.h > 0), N = v.dur * v.fps;
-  if (!items.length) return setHtml(el, "<span>В ТЗ нет масок — видео не будет.</span>");
-  let bpp = 0;
-  if (cd.k !== "h264") try {
-    bpp = tvBpp(v, cd);
-  } catch (e) {
-    bpp = 0.06;
-  }
-  const one = (w, h) => {
+  const all = tzItems().filter((it) => it.kind !== "cutsrc" && it.w > 0 && it.h > 0), N = v.dur * v.fps;
+  if (!all.length) return setHtml(el, "<span>В ТЗ нет масок — видео не будет.</span>");
+  const items = all.filter((it) => tvPer(it.key).on);
+  if (!items.length) return setHtml(el, '<span class="warn">Не отмечена ни одна маска — видео не будет.</span>');
+  const bppOf = (gen) => {
+    if (cd.k === "h264") return 0;
+    try {
+      return tvBpp({ ...v, gen }, cd);
+    } catch (e) {
+      return 0.06;
+    }
+  };
+  const one = (w, h, gen) => {
+    const bpp = bppOf(gen);
     if (cd.k === "h264") {
       const W = w + (w & 1), H = h + (h & 1), br = Math.min(80e6, Math.max(4e6, W * H * v.fps * 0.12));
       return br * v.dur / 8 + 2e4;
@@ -815,9 +819,9 @@ function tvSizeShow() {
   const fmt = (b) => cd.k === "h264" ? tvMB(b * 0.6) + "–" + tvMB(b) : "≈ " + tvMB(b);
   let tot = 0;
   const rows = items.map((it) => {
-    const b = one(it.w, it.h);
+    const P = tvPer(it.key), b = one(it.w, it.h, P.gen);
     tot += b;
-    return "<li>" + escHtml(it.name || "маска") + " · " + it.w + "×" + it.h + " — " + fmt(b) + "</li>";
+    return "<li>" + escHtml(it.name || "маска") + " · " + it.w + "×" + it.h + (P.own ? " · " + escHtml(tvGenName(P.gen)) : "") + " — " + fmt(b) + "</li>";
   });
   const more = rows.length > 12 ? "<li>… и ещё " + (rows.length - 12) + "</li>" : "";
   setHtml(el, "<b>Примерный вес видео: всего " + fmt(tot) + "</b> (" + items.length + " " + (items.length % 10 === 1 && items.length % 100 !== 11 ? "файл" : items.length % 10 >= 2 && items.length % 10 <= 4 && (items.length % 100 < 12 || items.length % 100 > 14) ? "файла" : "файлов") + ", " + cd.name + ", " + v.dur + " с, " + v.fps + " к/с)" + (tot > 3.6e9 ? '<br><span class="warn">Больше 3,6 ГБ — архив ТЗ не соберётся: уменьшите длительность или кадры/с.</span>' : "") + "<ul>" + rows.slice(0, 12).join("") + more + "</ul>");
@@ -887,6 +891,49 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) tvPrevKick();
 });
 window.addEventListener("resize", () => tvPrevKick());
+// ---- 4.6.18: на какие маски делать видео и какой генерацией
+const tvGenName = (g) => (TV_GENS.find((q) => q[0] === g) || ["", g])[1];
+function tvListUi(v) {
+  const box = $("tTvList");
+  if (!box) return;
+  const items = tzItems().filter((it) => it.kind !== "cutsrc" && it.w > 0 && it.h > 0), act = document.activeElement, fk = act && act.dataset ? act.dataset.key : null;
+  box.replaceChildren();
+  $("tTvListRow").hidden = !items.length;
+  for (const it of items) {
+    const P = tvPer(it.key), row = document.createElement("div"), lb = document.createElement("label"), ch = document.createElement("input"), nm = document.createElement("span"), sel = document.createElement("select");
+    row.className = "tvlrow" + (P.on ? "" : " off");
+    ch.type = "checkbox";
+    ch.checked = P.on;
+    ch.dataset.key = it.key;
+    ch.setAttribute("aria-label", "Тестовое видео: " + (it.name || "маска"));
+    ch.onchange = () => tvPerSet(it.key, { on: ch.checked });
+    nm.textContent = "".concat(it.name || "маска", " · ").concat(it.w, "×").concat(it.h);
+    nm.title = nm.textContent;
+    lb.append(ch, nm);
+    sel.className = "grow";
+    sel.dataset.key = it.key;
+    sel.setAttribute("aria-label", "Генерация для " + (it.name || "маски"));
+    sel.disabled = !P.on;
+    sel.innerHTML = '<option value="">как общая (' + escHtml(tvGenName(v.gen)) + ")</option>" + TV_GENS.map((q) => '<option value="' + q[0] + '">' + escHtml(q[1]) + "</option>").join("");
+    sel.value = P.own ? P.gen : "";
+    sel.onchange = () => tvPerSet(it.key, { gen: sel.value });
+    row.append(lb, sel);
+    box.appendChild(row);
+  }
+  if (fk) {
+    const el = box.querySelector((act.tagName === "SELECT" ? "select" : "input") + '[data-key="' + fk.replace(/"/g, '\\"') + '"]');
+    if (el) el.focus();
+  }
+}
+function tvPerSet(key, ch) {
+  const v = tvCfg(), q = v.per[key] || { on: true, gen: "" };
+  if (ch.on != null) q.on = !!ch.on;
+  if (ch.gen != null) q.gen = ch.gen;
+  if (q.on && !q.gen) delete v.per[key];
+  else v.per[key] = q;
+  tvSync();
+  tzChanged();
+}
 function tvSync() {
   if (!$("tTv")) return;
   const v = tvCfg(), cd = tvCodec(ui.tzTpl || "");
@@ -895,6 +942,7 @@ function tvSync() {
   $("tTvBox").hidden = !cd || v.on !== true;
   if (!$("tTvGen").options.length) $("tTvGen").innerHTML = TV_GENS.map((q) => '<option value="' + q[0] + '">' + q[1] + "</option>").join("");
   setVal($("tTvGen"), v.gen);
+  tvListUi(v);
   // 3.1.16: бегущая строка — поле для текста; для широких экранов (и нарезок) — подсказка выбрать её
   $("tTvTextRow").hidden = v.gen !== "ticker";
   $("tTvGeoRow").hidden = TV_GEO.indexOf(v.gen) < 0;
@@ -964,6 +1012,21 @@ document.querySelectorAll("#tTvGeo button").forEach((b) => b.onclick = () => {
 });
 $("tTvWideUse").onclick = () => {
   tvCfg().gen = "ticker";
+  tvSync();
+  tzChanged();
+};
+$("tTvAll").onclick = () => {
+  const v = tvCfg();
+  for (const k of Object.keys(v.per)) {
+    v.per[k].on = true;
+    if (!v.per[k].gen) delete v.per[k];
+  }
+  tvSync();
+  tzChanged();
+};
+$("tTvNone").onclick = () => {
+  const v = tvCfg();
+  for (const it of tzItems()) if (it.kind !== "cutsrc") v.per[it.key] = { on: false, gen: v.per[it.key] && v.per[it.key].gen || "" };
   tvSync();
   tzChanged();
 };

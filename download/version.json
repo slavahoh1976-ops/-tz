@@ -1,13 +1,13 @@
 {
- "version": "4.6.17",
- "notes": "Нарезка: главный текст (разрешение и название) можно перетащить мышкой в любое место поля; магнит к центрам, Shift — без магнита; стрелки положения возвращают в первую часть.",
+ "version": "4.6.18",
+ "notes": "Тестовые видео: выбор масок — галочка, делать ли видео на маску, и у каждой маски своя генерация (например, бегущая строка только на строку). Кнопки «Все» и «Ни одной».",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "cd2b50b2975cb4945df4790624a7616d955cfc77f2488fa258679c95b15eaad8"
+  "sha256": "b8cee525e4dbfd8f986d54d0fc1478b68797b2fa930fdbf2e635e8acf220f991"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "5a68d395cc39fa7f985c61db917e7ca5c3ede34dda4dd0b6aec4ce42289aa90c"
+  "sha256": "4d9b73a97419e490cc8ca43f16e799641b07db48f11251d700fc553b700c2d46"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"

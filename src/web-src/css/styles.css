@@ -2745,3 +2745,11 @@ button.b#btnNewProj:not(.arm) {
 button.b#btnNewProj:not(.arm):hover {
   background: rgba(25, 197, 181, 0.12);
 }
+
+/* 4.6.18: тестовые видео — список масок */
+.tvlist { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 8px; }
+.tvlrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; align-items: center; font-size: 12px; }
+.tvlrow label { display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer; }
+.tvlrow label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tvlrow select { min-width: 0; font-size: 12px; }
+.tvlrow.off label span { color: var(--muted); text-decoration: line-through; }
