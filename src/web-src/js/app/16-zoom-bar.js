@@ -21,6 +21,13 @@ function cutResPt(p) {
   if (!r) return null;
   return [((p[0] - V.x) / V.z - r.ox) / r.s, ((p[1] - V.y) / V.z - r.oy) / r.s];
 }
+// 4.6.17: попали ли в главный текст (разрешение и название)
+function cutTextAt(p) {
+  const c = CC(), G = c && cutGeom(c), q = G && cutResPt(p), B = cutInfoBox;
+  if (!q || !c.info.on || !B || B.id !== c.id) return null;
+  const pad = Math.max(B.h * 0.1, 4 / ui.cutRes.s);
+  return Math.abs(q[0] - B.cx) <= B.w / 2 + pad && Math.abs(q[1] - B.cy) <= B.h / 2 + pad ? { G, q } : null;
+}
 function cutPartAt(p) {
   const c = CC(), G = c && cutGeom(c), q = G && cutResPt(p);
   if (!q) return null;
@@ -34,6 +41,13 @@ function cutPointer(e, type) {
   const p = local(e);
   if (type === "down") {
     // часть в окне результата — тащим её: вдоль полосы (кратно кабинетам) и на другую полосу
+    const th = e.button === 0 && cutTextAt(p);
+    if (th) {
+      pv.setPointerCapture(e.pointerId);
+      cutDrag = { text: true, q0: th.q, xy0: [cutInfoBox.cx, cutInfoBox.cy], moved: false };
+      pv.style.cursor = "move";
+      return;
+    }
     const hit = e.button === 0 && cutPartAt(p);
     if (hit) {
       pv.setPointerCapture(e.pointerId);
@@ -47,7 +61,34 @@ function cutPointer(e, type) {
     pv.style.cursor = "grabbing";
   } else if (type === "move") {
     if (!cutDrag) {
-      pv.style.cursor = cutPartAt(p) ? "move" : ui.cutV.z > 1 ? "grab" : "default";
+      pv.style.cursor = cutTextAt(p) || cutPartAt(p) ? "move" : ui.cutV.z > 1 ? "grab" : "default";
+      return;
+    }
+    if (cutDrag.text) {
+      const c = CC(), G = c && cutGeom(c), q = G && cutResPt(p), B = cutInfoBox;
+      if (!q || !B) return;
+      let x = cutDrag.xy0[0] + q[0] - cutDrag.q0[0], y = cutDrag.xy0[1] + q[1] - cutDrag.q0[1];
+      // магнит: к центру поля и центрам частей и пустых мест (Shift — без магнита)
+      if (!e.shiftKey) {
+        const mag = Math.max(G.thick * 0.06, 6 / ui.cutRes.s), xs = [G.W / 2], ys = [G.H / 2];
+        for (const P of G.parts) xs.push(P.dx + P.w / 2), ys.push(P.dy + P.h / 2);
+        for (let band = 0; band < G.nb; band++) for (const [f0, f1] of cutFree(G, band)) {
+          const t = band * (G.thick + G.gap) + G.thick / 2;
+          if (G.h) xs.push((f0 + f1) / 2), ys.push(t);
+          else ys.push((f0 + f1) / 2), xs.push(t);
+        }
+        const near = (v, arr) => arr.reduce((bst, a) => Math.abs(a - v) < Math.abs(bst - v) ? a : bst, Infinity);
+        const nx = near(x, xs), ny = near(y, ys);
+        if (Math.abs(nx - x) < mag) x = nx;
+        if (Math.abs(ny - y) < mag) y = ny;
+      }
+      // не уводим текст за поле
+      x = Math.max(Math.min(B.w / 2, G.W / 2), Math.min(G.W - Math.min(B.w / 2, G.W / 2), x));
+      y = Math.max(Math.min(B.h / 2, G.H / 2), Math.min(G.H - Math.min(B.h / 2, G.H / 2), y));
+      c.info.xy = [Math.round(x), Math.round(y)];
+      c.info.on = true;
+      cutDrag.moved = true;
+      requestDraw();
       return;
     }
     if (cutDrag.part != null) {
@@ -68,11 +109,15 @@ function cutPointer(e, type) {
     ui.cutV.y = cutDrag.y0 + p[1] - cutDrag.py;
     requestDraw();
   } else {
-    const was = cutDrag && cutDrag.part != null && cutDrag.moved;
+    const was = cutDrag && cutDrag.part != null && cutDrag.moved, wasT = cutDrag && cutDrag.text && cutDrag.moved;
     cutDrag = null;
     if (was) {
       cutChanged(false);
       cutLayFields();
+    }
+    if (wasT) {
+      cutChanged(false);
+      cutInfoPosSync(CC());
     }
     pv.style.cursor = ui.cutV.z > 1 ? "grab" : "default";
   }

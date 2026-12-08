@@ -1,13 +1,13 @@
 {
- "version": "4.6.16",
- "notes": "Нарезка со сдвигом: у каждой части — полоса и сдвиг (кратно кабинетам или в px), несколько частей на одной полосе, перетаскивание мышкой, кнопки «прижать к началу/концу», «Сбросить раскладку».",
+ "version": "4.6.17",
+ "notes": "Нарезка: главный текст (разрешение и название) можно перетащить мышкой в любое место поля; магнит к центрам, Shift — без магнита; стрелки положения возвращают в первую часть.",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "fee2c5b05ef4013deb100cffa8d6a5384d253c9e561e3aa2eb7086a346f423d9"
+  "sha256": "cd2b50b2975cb4945df4790624a7616d955cfc77f2488fa258679c95b15eaad8"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "ee88f528c8cffe6cbf99edb60b8b542fb5828dfff6ecc07df7cf2d1fba2300d5"
+  "sha256": "5a68d395cc39fa7f985c61db917e7ca5c3ede34dda4dd0b6aec4ce42289aa90c"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"
