@@ -36,37 +36,48 @@ function zoneFont(r, txt) {
   const byW = r.w * 0.4 / (0.56 * Math.max(3, txt.length)), byH = r.h * 0.25;
   return Math.max(12, Math.min(900, Math.round(Math.min(byW, byH))));
 }
+// 4.6.24: место и размер — доли от зоны (zfx — от ширины, zfy — от высоты, zfs — размер шрифта от ширины),
+// поэтому при замене кабинетов текст растёт и сжимается вместе с зоной и стоит на том же месте.
+// Сдвинули или поменяли размер вручную — доли пересчитываются от зоны, какой она была в этот момент.
 function zoneSync(st) {
   if (!st || !st.extraLabels || st.kind && st.kind !== "led") return;
   let W = 0, H = 0;
+  const r2 = (v) => Math.round(v * 100) / 100;
   for (const it of st.extraLabels) {
     if (!it.zone) continue;
     if (it._zt != null && it.text !== it._zt) {
       // текст поменяли руками — это уже обычный текст
-      delete it.zone;
-      delete it.zdx;
-      delete it.zdy;
-      delete it.zat;
-      delete it._zt;
-      delete it._zx;
-      delete it._zy;
+      for (const k of ["zone", "zdx", "zdy", "zat", "zfx", "zfy", "zfs", "_zt", "_zx", "_zy", "_zw", "_zh", "_zs"]) delete it[k];
       continue;
     }
     const r = zoneRect(st, it.zone);
-    if (!r) continue;
+    if (!r || r.w <= 0 || r.h <= 0) continue;
     if (!W) [W, H] = dims(st);
-    if (it._zx != null && (Math.abs(it.x - it._zx) > 1e-6 || Math.abs(it.y - it._zy) > 1e-6)) {
-      it.zdx = (+it.zdx || 0) + it.x - it._zx;
-      it.zdy = (+it.zdy || 0) + it.y - it._zy;
+    const bx = (r.x0 + r.x1) / 2, by = it.zat === "b" ? r.y0 : (r.y0 + r.y1) / 2;
+    // текст из 4.6.22–4.6.23 (сдвиг в пикселях) — переводим в доли по текущей зоне
+    if (it.zfx == null) {
+      it.zfx = (+it.zdx || 0) / r.w;
+      it.zfy = (+it.zdy || 0) / r.h;
+      it.zfs = (+it.size || 120) / r.w;
+      delete it.zdx;
+      delete it.zdy;
     }
-    const r2 = (v) => Math.round(v * 100) / 100;
-    it.x = r2((r.x0 + r.x1) / 2 - W / 2 + (+it.zdx || 0));
-    // zat «b» — место считается от нижнего края зоны (текст внизу по центру), иначе — от центра
-    it.y = r2((it.zat === "b" ? r.y0 : (r.y0 + r.y1) / 2) - H / 2 + (+it.zdy || 0));
+    const ow = +it._zw || r.w, oh = +it._zh || r.h;
+    if (it._zx != null && (Math.abs(it.x - it._zx) > 1e-6 || Math.abs(it.y - it._zy) > 1e-6)) {
+      it.zfx += (it.x - it._zx) / ow;
+      it.zfy += (it.y - it._zy) / oh;
+    }
+    if (it._zs != null && +it.size !== +it._zs) it.zfs = (+it.size || 120) / ow;
+    it.size = Math.max(6, Math.min(900, Math.round(it.zfs * r.w)));
+    it.x = r2(bx - W / 2 + it.zfx * r.w);
+    it.y = r2(by - H / 2 + it.zfy * r.h);
     it.text = zoneResText(r);
     it._zt = it.text;
     it._zx = it.x;
     it._zy = it.y;
+    it._zw = r.w;
+    it._zh = r.h;
+    it._zs = it.size;
   }
 }
 function addZoneText() {
@@ -77,7 +88,7 @@ function addZoneText() {
   const r = zoneRect(st, z), txt = zoneResText(r);
   // внизу зоны по центру: середина текста — на ~12% высоты зоны от низа (и не ниже, чем позволяет размер текста)
   const fs = zoneFont(r, txt), up = Math.round(Math.max(fs * 0.85, r.h * 0.12));
-  st.extraLabels.push({ text: txt, size: fs, x: 0, y: 0, rotation: 0, zone: z, zat: "b", zdx: 0, zdy: up });
+  st.extraLabels.push({ text: txt, size: fs, x: 0, y: 0, rotation: 0, zone: z, zat: "b", zfx: 0, zfy: up / r.h, zfs: fs / r.w });
   zoneSync(st);
   if (typeof clearSelMore === "function") clearSelMore();
   ui.textMode = st.extraLabels.length;
@@ -99,9 +110,15 @@ function selZoneLine(st) {
 function zoneNorm(x) {
   const z = x && x.zone, ok = z && typeof z === "object" && [z.c0, z.c1, z.r0, z.r1].every((v) => Number.isInteger(+v) && +v >= 0) && +z.c0 <= +z.c1 && +z.r0 <= +z.r1;
   if (!ok) return {};
-  const o = { zone: { c0: +z.c0, c1: +z.c1, r0: +z.r0, r1: +z.r1 }, zdx: +x.zdx || 0, zdy: +x.zdy || 0, ...(x.zat === "b" ? { zat: "b" } : {}) };
+  const o = { zone: { c0: +z.c0, c1: +z.c1, r0: +z.r0, r1: +z.r1 }, ...(x.zat === "b" ? { zat: "b" } : {}) };
+  const fin = (v) => v != null && Number.isFinite(+v);
+  if (fin(x.zfx) && fin(x.zfy) && +x.zfs > 0) Object.assign(o, { zfx: +x.zfx, zfy: +x.zfy, zfs: +x.zfs });
+  else Object.assign(o, { zdx: +x.zdx || 0, zdy: +x.zdy || 0 });
   if (typeof x._zt === "string") o._zt = String(x.text != null ? x.text : x._zt);
-  if (Number.isFinite(+x._zx)) o._zx = +x.x || 0;
-  if (Number.isFinite(+x._zy)) o._zy = +x.y || 0;
+  if (fin(x._zx)) o._zx = +x.x || 0;
+  if (fin(x._zy)) o._zy = +x.y || 0;
+  if (+x._zw > 0) o._zw = +x._zw;
+  if (+x._zh > 0) o._zh = +x._zh;
+  if (fin(x._zs)) o._zs = +x.size || 120;
   return o;
 }

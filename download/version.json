@@ -1,13 +1,13 @@
 {
- "version": "4.6.22",
- "notes": "Английский язык программы (⚙ вверху: RU | ENG) — кнопки, подсказки, справка, надписи на масках; язык ТЗ по умолчанию как у программы, «Оба» убран. «Разрешение по зоне» — правая кнопка по выделенным кабинетам: текст с разрешением участка, сам пересчитывается при замене кабинетов. Под «Выделено кабинетов» — разрешение и размер участка. Быстрая панель сверху в «Нарезке»: шрифт, размер, цвет, поворот текста. Копия текста: номер +1 только у названий с номером.",
+ "version": "4.6.25",
+ "notes": "«Разрешение по зоне» — кнопка в верхней панели; при замене кабинетов текст зоны сохраняет место и пропорции (размер меняется вместе с зоной). Шаблоны ТЗ Resolume и D3: контейнер — QuickTime (.mov).",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "39bf7ef312af3cc0abf7e02a341d82940edaadceab670a0e83f500e9e1b72f8c"
+  "sha256": "9004423bcde1969bb487470b6d20cd8b47712236a7653df43bf082867c80b4e6"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "dc8e47d6b042461c0cc7222c6df056ab631fb53dae3a237d2c86f91f9a204a65"
+  "sha256": "88ee9cf5a77a0b897fa58318522928a6aef3ab202f57e11fb064070c9ccf1e91"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"
