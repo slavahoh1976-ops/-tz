@@ -134,6 +134,9 @@ function sliceNameByTpl(o, sl, tpl, n, cabsOf) {
     "столбец": f ? m ? m[1] : String(f.col + 1) : "", "ряд": f ? m ? m[2] : String(f.row + 1) : "",
     "n": String(n), "выход": scr ? scr.name : "", "слой": lay ? String(lay) : "", "имя": sl.name || ""
   };
+  // 4.6.21: те же подстановки по-английски
+  map.mask = map["маска"]; map.cabinet = map["кабинет"]; map.column = map["столбец"]; map.row = map["ряд"];
+  map.output = map["выход"]; map.layer = map["слой"]; map.name = map["имя"];
   return tpl.replace(/\{([^}]+)\}/g, (all, t) => {
     const v = map[String(t).trim().toLowerCase()];
     return v == null ? all : v;
@@ -142,12 +145,12 @@ function sliceNameByTpl(o, sl, tpl, n, cabsOf) {
 async function outRenameTpl(o) {
   const sel = outSelList(o), list = sel.length > 1 ? sel : o.slices;
   if (!list.length) return status("Нет слайсов", true);
-  let last = "{маска} · {кабинет}";
+  let last = UI_EN ? "{mask} · {cabinet}" : "{маска} · {кабинет}";
   try { last = localStorage.getItem("ledmask.sliceTpl") || last; } catch (e) {}
   const cache = new Map(), cabsOf = (k) => cache.has(k) ? cache.get(k) : (cache.set(k, outCabsK(k)), cache.get(k));
   const ex = sliceNameByTpl(o, list[0], last, 1, cabsOf);
   const tpl = await ask(sel.length > 1 ? "Переименовать выбранные (" + list.length + ")" : "Переименовать все слайсы (" + list.length + ")",
-    "Шаблон имени. Подстановки:\n" + RENAME_TOKENS.split(", ").join("\n") + "\n\nСейчас для первого слайса: «" + ex + "»", last, "Переименовать");
+    "Шаблон имени. Подстановки:\n" + i18nL(RENAME_TOKENS).split(", ").join("\n") + "\n\nСейчас для первого слайса: «" + ex + "»", last, "Переименовать");
   if (tpl == null || !String(tpl).trim()) return;
   try { localStorage.setItem("ledmask.sliceTpl", tpl); } catch (e) {}
   list.forEach((sl, i) => sl.name = sliceNameByTpl(o, sl, tpl, i + 1, cabsOf));

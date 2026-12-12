@@ -1037,16 +1037,30 @@ $("btnAddText").onclick = async () => {
   changed();
 };
 // 2.0.110: копия доп. текста (или всех выбранных) со всеми параметрами; Ctrl+C / Ctrl+V — в том числе в другую маску
+// 4.6.22: номер +1 только у «названия с номером» — слово и число в конце строки («Экран 3», «Зона №2», «screen1», «Участок 4-2»).
+// Разрешение, размеры, единицы, дроби, голые числа и обычный текст копируются как есть.
+const NUM_NAME = /^([\s\S]*?[A-Za-zА-Яа-яЁё][^\d\n]{0,3}?)(\d{1,4})$/;
+const NUM_SKIP = /\d\s*[x×хX]\s*\d|\d[.,]\d|\d\s*(px|пикс|мм|см|м|mm|cm|m|%|°|кг|kg|fps|Гц|Hz|K|k|с|s)\b|^[\d\s.,:×x+\-\/]+$/i;
 function nextNumText(txt, all) {
-  const re = /^([\s\S]*?)(\d+)(\D*)$/, m = txt.match(re);
-  if (!m) return txt;
-  let max = +m[2];
-  for (const t of all) {
-    const q = t.match(re);
-    if (q && q[1] === m[1] && q[3] === m[3]) max = Math.max(max, +q[2]);
+  const lines = String(txt).split("\n");
+  let li = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (NUM_NAME.test(t) && !NUM_SKIP.test(t)) {
+      li = i;
+      break;
+    }
   }
-  const n = String(max + 1);
-  return m[1] + (m[2].length > 1 && m[2][0] === "0" ? n.padStart(m[2].length, "0") : n) + m[3];
+  if (li < 0) return txt;
+  const t = lines[li].trim(), m = t.match(NUM_NAME), pre = m[1];
+  let max = +m[2];
+  for (const a of all) for (const l of String(a).split("\n")) {
+    const q = l.trim().match(NUM_NAME);
+    if (q && q[1] === pre) max = Math.max(max, +q[2]);
+  }
+  const n = String(max + 1), num = m[2].length > 1 && m[2][0] === "0" ? n.padStart(m[2].length, "0") : n;
+  lines[li] = lines[li].replace(t, pre + num);
+  return lines.join("\n");
 }
 function pasteTexts(list, shift) {
   const st = S();
@@ -1328,7 +1342,7 @@ $("btnNewProj").onclick = async () => {
   if (isDirty()) {
     if (!await guardUnsaved()) return;
   } else if (!armedOk() && !await ask("Новый проект?", "Все экраны, общие поля и настройки ТЗ вернутся к значениям по умолчанию — как раньше по кнопке «Сброс».", "", "Новый", false)) return;
-  project = { name: "Проект", screens: [defaultScreen()], cur: 0, guides: { circle: false, diag: false }, ...freshFieldState() };
+  project = { name: UI_EN ? "Project" : "Проект", screens: [defaultScreen()], cur: 0, guides: { circle: false, diag: false }, ...freshFieldState() };
   cabPermReset(); // 4.6.6: «Двигать» и «Поворот» кабинетов — снова выключены
   clearOverview();
   Object.assign(ui, { selected: /* @__PURE__ */ new Set(), anchor: null, textMode: -1, selLabel: -1, zoom: 1, panX: 0, panY: 0, paint: { ...DEF_PAINT } });

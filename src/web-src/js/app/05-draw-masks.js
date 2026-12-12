@@ -17,6 +17,7 @@ function drawPlateTitle(ctx, st, s, W, H, invert, noPlate) {
   const defC = invert ? "#000" : "#fff";
   ctx.fillStyle = st.titleColor || defC;
   drawBlock(ctx, lines, TITLE_GAP * s, tx, ty, titleRot(st), st.tSty, st);
+  zoneSync(st); // 4.6.22: тексты «разрешение по зоне» — по текущим кабинетам
   // 2.0.96: дополнительные тексты — тем же цветом и с той же тенью, что основной (раньше в ТВ выходили чёрными)
   for (const it of st.extraLabels || []) {
     const fs2 = Math.min(900, Math.max(6, +it.size || 120)) * s;

@@ -469,6 +469,11 @@ function outPointer(e, type) {
       syncOutSel();
     } else if (d.kind === "move") {
       let nx = Math.round(d.a[0] + x - d.px), ny = Math.round(d.a[1] + y - d.py);
+      // 4.6.20: Shift — только по горизонтали или вертикали
+      if (e.shiftKey) {
+        if (Math.abs(x - d.px) >= Math.abs(y - d.py)) ny = d.a[1];
+        else nx = d.a[0];
+      }
       if (Math.abs(x - d.px) * P.k + Math.abs(y - d.py) * P.k > 3) d.moved = true;
       if (!d.moved) return;
       const M = outMag(o), free = e.altKey || !M.on, thr = M.thr / P.k;

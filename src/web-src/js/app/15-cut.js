@@ -22,7 +22,7 @@ function normCut(c, k) {
     sep: q.sep !== false,
     marks: q.marks !== false,
     big: { on: !!b.on, mode: b.mode === "text" ? "text" : "num", step: Math.max(0, pint(b.step, 0)), text: typeof b.text === "string" ? b.text.slice(0, 200) : d.big.text, op: Math.max(5, Math.min(100, b.op == null ? 42 : pint(b.op, 42))) },
-    info: { on: i.on !== false, src: !!i.src, size: Math.max(0, pint(i.size, 0)), color: typeof i.color === "string" && /^#[0-9a-f]{6}$/i.test(i.color) ? i.color.toUpperCase() : "#FFFFFF", pos: ["tl", "t", "tr", "l", "c", "r", "bl", "b", "br"].includes(i.pos) ? i.pos : "c", xy: Array.isArray(i.xy) && i.xy.length === 2 && i.xy.every((v) => isFinite(v)) ? i.xy.map((v) => Math.max(0, Math.min(32768, Math.round(+v)))) : null },
+    info: { on: i.on !== false, src: !!i.src, size: Math.max(0, pint(i.size, 0)), color: typeof i.color === "string" && /^#[0-9a-f]{6}$/i.test(i.color) ? i.color.toUpperCase() : "#FFFFFF", pos: ["tl", "t", "tr", "l", "c", "r", "bl", "b", "br"].includes(i.pos) ? i.pos : "c", ...(normSty(i.sty) ? { sty: normSty(i.sty) } : {}), rot: [0, 45, 90, 135, 180, -45, -90, -135].includes(+i.rot) ? +i.rot : 0, xy: Array.isArray(i.xy) && i.xy.length === 2 && i.xy.every((v) => isFinite(v)) ? i.xy.map((v) => Math.max(0, Math.min(32768, Math.round(+v)))) : null },
     file: typeof q.file === "string" ? q.file.slice(0, 120) : "",
     // 4.6.16: раскладка частей — полоса (b) и сдвиг вдоль неё в px (o); [] — как раньше, каждая часть на своей полосе
     lay: (Array.isArray(q.lay) ? q.lay : []).slice(0, 64).map((v) => ({ b: Math.max(0, Math.min(63, pint(v && v.b, 0))), o: Math.max(0, Math.min(32e3, pint(v && v.o, 0))) })),
@@ -306,17 +306,23 @@ function paintCut(ctx, c, s, onlyOver) {
   }
   if (c.info.on) {
     // в начале первой части: новое разрешение и прежнее название
-    const p = G.parts[0], I = c.info, lines0 = ["".concat(G.W, "×").concat(G.H), G.st.name || "screen"];
+    // 4.6.22: шрифт, жирный/курсив, выравнивание, обводка, прозрачность (info.sty) и поворот (info.rot) — с панели сверху
+    const p = G.parts[0], I = c.info, lines0 = ["".concat(G.W, "×").concat(G.H), G.st.name || "screen"], rot = +I.rot || 0;
     if (I.src) lines0.push("исходник ".concat(G.W0, "×").concat(G.H0));
+    const A = rot * Math.PI / 180, cs = Math.abs(Math.cos(A)), sn = Math.abs(Math.sin(A));
+    const bs = (ls) => {
+      const q = withSty(I.sty, () => blockSize(ls, TITLE_GAP * s));
+      return { w: q.w * cs + q.h * sn, h: q.w * sn + q.h * cs };
+    };
     let big = I.size > 0 ? I.size : Math.max(12, Math.min(p.w, p.h) * 0.28), lines = lines0.map((t, k) => [t, (k ? big * 0.5 : big) * s]);
-    let b = blockSize(lines, TITLE_GAP * s);
+    let b = bs(lines);
     // 4.6.17: текст сдвинут вручную (xy — центр блока в px маски) — может стоять где угодно в поле, не шире поля
     const XY = I.xy, m = Math.min(p.w, p.h) * 0.06 * s, fitK = XY ? Math.min(1, G.W * s / b.w, G.H * s / b.h) : Math.min(1, (p.w * s - 2 * m) / b.w, (p.h * s - 2 * m) / b.h);
     if (fitK < 1) {
       // текст не шире и не выше первой части
       big *= fitK;
       lines = lines0.map((t, k) => [t, (k ? big * 0.5 : big) * s]);
-      b = blockSize(lines, TITLE_GAP * s);
+      b = bs(lines);
     }
     const pw = p.w * s, ph = p.h * s, pos = I.pos;
     const cx = XY ? XY[0] * s : p.dx * s + (pos.includes("l") ? m + b.w / 2 : pos.includes("r") ? pw - m - b.w / 2 : pw / 2);
@@ -329,7 +335,7 @@ function paintCut(ctx, c, s, onlyOver) {
     ctx.clip();
     ctx.fillStyle = I.color;
     ctx.textBaseline = "alphabetic";
-    drawBlock(ctx, lines, TITLE_GAP * s, cx, cy, 0);
+    drawBlock(ctx, lines, TITLE_GAP * s, cx, cy, rot, I.sty || null);
     ctx.restore();
   }
 }
@@ -445,11 +451,14 @@ function updateCutInfo() {
 function refreshCutPanel() {
   if (ui.page !== "cut") return;
   scheduleCutStrip();
-  const has = project.cuts.length > 0;
+  // 4.6.20: пришли из маски, у которой нарезки нет, — чужую нарезку не показываем
+  const nf = ui.cutNoFor && project.screens.includes(ui.cutNoFor) ? ui.cutNoFor : null, has = project.cuts.length > 0 && !nf;
   $("cBody").hidden = !has;
   $("cExp").hidden = !has;
   $("cEmpty").hidden = has;
+  setTxt($("cEmptyTxt"), nf ? "У маски «".concat(nf.name || "screen", "» нарезки ещё нет.") : "Нарезок пока нет.");
   fillSelect($("cSel"), project.cuts.map((c, i) => "".concat(i + 1, ". ").concat(c.name)));
+  if (nf) $("cSel").selectedIndex = -1;
   if (!has) return;
   $("cSel").value = project.cutCur;
   const c = CC(), leds = project.screens.filter((s) => s.kind === "led");
@@ -653,6 +662,7 @@ function setCutSize(i, v) {
   cutLayFields();
 }
 function addCut() {
+  ui.cutNoFor = null;
   const cur = S(), st = cur && cur.kind === "led" ? cur : project.screens.find((s) => s.kind === "led");
   if (!st) return status("Нарезка — только для LED-масок. Сначала сделайте LED-маску", true);
   const c = freshCut(project.cuts.length, st.uid);
@@ -673,6 +683,7 @@ $("cDel").onclick = async () => {
   cutChanged(true);
 };
 $("cSel").onchange = (e) => {
+  ui.cutNoFor = null;
   project.cutCur = +e.target.value;
   refreshCutPanel();
   requestDraw();
@@ -762,14 +773,15 @@ $("cInfoSize").onchange = (e) => {
   CC().info.size = Math.max(0, pint(e.target.value, 0));
   cutChanged(false);
 };
-stepper("cInfoSize", (d) => {
-  const c = CC(), G = cutGeom(c);
+function cutInfoStep(d) {
+  const c = CC(), G = c && cutGeom(c);
   if (!G) return;
   const p = G.parts[0], cur = c.info.size > 0 ? c.info.size : Math.round(Math.max(12, Math.min(p.w, p.h) * 0.28));
   c.info.size = Math.max(6, Math.round(cur * (d > 0 ? 1.1 : 1 / 1.1)));
   $("cInfoSize").value = c.info.size;
   cutChanged(false);
-});
+}
+stepper("cInfoSize", cutInfoStep);
 $("cInfoAuto").onclick = () => {
   CC().info.size = 0;
   $("cInfoSize").value = "";

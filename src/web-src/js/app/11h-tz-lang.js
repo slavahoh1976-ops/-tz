@@ -13,8 +13,12 @@ const PDF_BG_EN = {
   Vol2: "{{b64:pdf-backgrounds/en/Vol2.jpg}}", Vol3: "{{b64:pdf-backgrounds/en/Vol3.jpg}}", Vol4: "{{b64:pdf-backgrounds/en/Vol4.jpg}}",
   bare_Vol2: "{{b64:pdf-backgrounds/en/Vol2-bare.jpg}}", bare_Vol3: "{{b64:pdf-backgrounds/en/Vol3-bare.jpg}}", deco: "{{b64:pdf-backgrounds/en/deco.png}}"
 };
-const TZ_LANGS = [["ru", "Рус"], ["en", "Англ"], ["both", "Оба"]];
-const tzLang = () => typeof project !== "undefined" && project.tz && /^(en|both)$/.test(project.tz.lang) ? project.tz.lang : "ru";
+const TZ_LANGS = [["ru", "Рус"], ["en", "Англ"]];
+// 4.6.21: «Оба» убран; язык не выбран — как язык программы
+const tzLang = () => {
+  const l = typeof project !== "undefined" && project.tz ? project.tz.lang : "";
+  return l === "en" || l === "ru" ? l : UI_EN ? "en" : "ru";
+};
 // основной язык документа: «Оба» — русский документ + одна английская страница требований
 const tzMainEn = () => tzLang() === "en";
 // ключ шаблона: «en|Resolume» — английские блоки первого листа (свои правки текста и положения)
@@ -162,6 +166,7 @@ function tzEnBegin() {
 }
 function tzEnEnd() {
   TZ_EN = false;
+  TZ_RU = false;
 }
 
 // ---- «Оба»: английская страница требований — вторым слайдом в русский PPTX (свой макет с английским адресом)

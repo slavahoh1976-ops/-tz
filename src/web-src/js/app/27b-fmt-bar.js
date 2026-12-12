@@ -21,6 +21,14 @@ $("fbSize").innerHTML = $("txSize").innerHTML;
 // 3.0.81: на «Общем поле» та же строка правит текст поля (выбранный доп. текст или надпись поля)
 const fbFieldText = () => document.documentElement.dataset.page === "field" && typeof fld !== "undefined" && fld.tmode >= 0;
 function fbTargets() {
+  // 4.6.22: «Нарезка» — текст нарезки (разрешение и название)
+  if (document.documentElement.dataset.page === "cut") {
+    const I = CC() ? CC().info : {};
+    return [{ get: () => I.sty, set: (v) => {
+      if (v) I.sty = v;
+      else delete I.sty;
+    }, extra: false }];
+  }
   if (fbFieldText()) {
     const f = CF(), t = fld.tmode > 0 ? (f.texts || [])[fld.tsel] : null;
     if (t) return [{ get: () => t.sty, set: (v) => {
@@ -41,6 +49,11 @@ function fbTargets() {
 }
 function fbSet(patch) {
   for (const t of fbTargets()) t.set(normSty({ ...t.get() || {}, ...patch }));
+  if (document.documentElement.dataset.page === "cut") {
+    cutChanged(false);
+    fbSync();
+    return;
+  }
   if (fbFieldText()) {
     fieldChanged(false);
     scheduleHistory();
@@ -303,7 +316,8 @@ function fbSync() {
   if (document.documentElement.dataset.page === "field") return fbSyncField();
   if (document.documentElement.dataset.page === "tz") return fbSyncTz();
   if (document.documentElement.dataset.page === "out") return fbSyncOut();
-  for (const id of ["fbT", "fbTT", "fbTI", "fbO", "fbOS"]) $(id).hidden = true;
+  if (document.documentElement.dataset.page === "cut") return fbSyncCut();
+  for (const id of ["fbT", "fbTT", "fbTI", "fbO", "fbOS", "fbC"]) $(id).hidden = true;
   if (document.documentElement.dataset.page !== "mask") return;
   for (const id of ["fbF", "fbFM"]) $(id).hidden = true;
   const st = S();
@@ -603,7 +617,7 @@ function fbPickMirror(id) {
   setVal(a, b.value);
 }
 function fbSyncField() {
-  for (const id of ["fbNone", "fbText", "fbShape", "fbCab", "fbT", "fbTT", "fbTI", "fbO", "fbOS"]) $(id).hidden = true;
+  for (const id of ["fbNone", "fbText", "fbShape", "fbCab", "fbT", "fbTT", "fbTI", "fbO", "fbOS", "fbC"]) $(id).hidden = true;
   // 3.0.81: выбран текст поля — строка «Текст», как у маски
   if (fbFieldText()) {
     $("fbF").hidden = $("fbFM").hidden = true;
@@ -699,7 +713,7 @@ for (const [id, src] of [["fbTGrid", "tMaskGrid"], ["fbTImgPer", "tImgPer"]]) $(
   fbSync();
 };
 function fbSyncTz() {
-  for (const id of ["fbNone", "fbText", "fbShape", "fbCab", "fbF", "fbFM", "fbO", "fbOS"]) $(id).hidden = true;
+  for (const id of ["fbNone", "fbText", "fbShape", "fbCab", "fbF", "fbFM", "fbO", "fbOS", "fbC"]) $(id).hidden = true;
   const pick = ui.tzPick || "", txt = ui.tzEdit ? ui.tzEdit.pk : fbTzText;
   // что изменилось последним — то и показываем
   if (pick && pick !== fbTzPrev.pick) fbTzCtx = "item";
@@ -752,7 +766,7 @@ $("tList").addEventListener("click", () => setTimeout(fbQueue, 0));
 
 // ---- 3.0.87: мэппинг — общая строка и строка выбранного слайса (зеркало панели слева)
 function fbSyncOut() {
-  for (const id of ["fbNone", "fbText", "fbShape", "fbCab", "fbF", "fbFM", "fbT", "fbTT", "fbTI"]) $(id).hidden = true;
+  for (const id of ["fbNone", "fbText", "fbShape", "fbCab", "fbF", "fbFM", "fbT", "fbTT", "fbTI", "fbC"]) $(id).hidden = true;
   const o = OC();
   $("fbO").hidden = false;
   if ($("fbOSel").innerHTML !== $("oSel").innerHTML) $("fbOSel").innerHTML = $("oSel").innerHTML;

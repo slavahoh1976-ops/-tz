@@ -73,7 +73,7 @@
         <option value="MP4">Медиаплееры — MPEG-4 (MP4)</option>
         <option value="Vol">Волюметрик</option>
       </select></div></div>
-      <div class="row" id="tLangRow" title="Рус — ТЗ по-русски. Англ — всё ТЗ по-английски (лист требований, подписи, надписи на масках, имена файлов «Spec_…»). Оба — русское ТЗ и сразу за русским листом требований такой же лист на английском"><span class="lbl">Язык ТЗ</span><div class="ctl"><div class="seg" id="tLang" role="group" aria-label="Язык ТЗ"><button type="button" data-v="ru">Рус</button><button type="button" data-v="en">Англ</button><button type="button" data-v="both">Оба</button></div></div></div>
+      <div class="row" id="tLangRow" title="Рус — ТЗ по-русски. Англ — всё ТЗ по-английски (лист требований, подписи, надписи на масках, имена файлов «Spec_…»). По умолчанию — язык программы (⚙ вверху)"><span class="lbl">Язык ТЗ</span><div class="ctl"><div class="seg" id="tLang" role="group" aria-label="Язык ТЗ"><button type="button" data-v="ru">Рус</button><button type="button" data-v="en">Англ</button></div></div></div>
       <div class="row" id="tTplSubRow" hidden><label for="tTplSub">Нить</label><div class="ctl"><select id="tTplSub" class="grow">
         <option value="Vol2">2 метра — 32 px</option>
         <option value="Vol4">4 метра — 64 px</option>
@@ -98,7 +98,7 @@
       <label class="chk" id="tTvRow" title="Папка test-video в архиве ТЗ: на каждую маску — короткое видео в её разрешении и кодеке ТЗ, на фоне маски идёт движение. Удобно проверить мэппинг и медиасервер до прихода контента."><input type="checkbox" id="tTv"> Тестовые видео в архив (папка test-video)</label>
       <div id="tTvBox" class="tvcomp" hidden>
         <div class="row"><label for="tTvGen">Генерация</label><div class="ctl"><select id="tTvGen" class="grow"></select></div></div>
-        <div class="row" id="tTvListRow" title="Галочка — делать видео на эту маску. Сменили общую генерацию выше — она ставится на все маски; потом у любой маски можно выбрать свою (выделена цветом) или снять галочку"><span class="lbl">Маски</span><div class="ctl"><button class="b" type="button" id="tTvAll">Все</button><button class="b" type="button" id="tTvNone">Ни одной</button></div></div>
+        <div class="row tvlall" id="tTvListRow" title="Общая галочка — включить или снять видео сразу на всех масках. Клик по строке маски — её превью и настройки её генерации ниже. Сменили общую генерацию выше — она ставится на все маски; потом у любой маски можно выбрать свою (выделена цветом) или снять галочку"><label class="chk"><input type="checkbox" id="tTvAllChk"> <span>Все маски</span></label><span class="hint" id="tTvSelHint"></span></div>
         <div class="tvlist" id="tTvList"></div>
         <div class="row" title="С маской — генерация поверх маски (кабинеты, номера, надпись). Без маски — только генерация на чёрном. Альфа — только генерация на прозрачном фоне, в кодеке ТЗ: Resolume — DXV3 с альфой, D3 — HAP Alpha; в MP4 прозрачности не бывает"><span class="lbl">Фон</span><div class="ctl"><div class="seg" id="tTvMask" role="group" aria-label="Фон генерации"><button type="button" data-v="mask">С маской</button><button type="button" data-v="black">Без маски</button><button type="button" data-v="alpha">Альфа</button></div></div></div>
         <div class="row" id="tTvGeoRow" hidden title="По кабинетам — каждый кабинет светится одним цветом. Свободно — рисунок плавный, с точностью до пикселя"><span class="lbl">Рисунок</span><div class="ctl"><div class="seg" id="tTvGeo" role="group" aria-label="Рисунок генерации"><button data-v="cab">По кабинетам</button><button data-v="free">Свободно</button></div></div></div>
@@ -119,7 +119,7 @@
     <details class="sec csec" open><summary>НАРЕЗКА</summary><div class="sec-body">
       <p class="hint">Для очень длинных (или очень высоких) экранов. Маску режут по кабинетам на части и складывают друг под другом — получается удобный кадр для ТЗ и медиасервера. Номера кабинетов сохраняются, на каждой части подписано, какая это часть и где разрез, а в ТЗ под маской — пояснение для контентщиков.</p>
       <div class="ctl"><select id="cSel" class="grow" aria-label="Нарезка"></select><button class="b" id="cAdd">+ Нарезка</button><button class="b sq" id="cDel" title="Удалить нарезку" aria-label="Удалить нарезку">−</button></div>
-      <p class="hint" id="cEmpty">Нарезок пока нет. <button class="b" id="cAdd2">+ Нарезать маску</button></p>
+      <p class="hint" id="cEmpty"><span id="cEmptyTxt">Нарезок пока нет.</span> <button class="b" id="cAdd2">+ Нарезать маску</button></p>
       <div id="cBody">
       <div class="btns"><button class="b" id="cRename">Переименовать</button></div>
       <div class="row"><label for="cSrc">Маска</label><div class="ctl"><select id="cSrc" class="grow"></select></div></div>
@@ -159,7 +159,7 @@
         <button data-pos="l" title="Слева по центру">←</button><button data-pos="c" title="По центру">•</button><button data-pos="r" title="Справа по центру">→</button>
         <button data-pos="bl" title="Слева снизу">↙</button><button data-pos="b" title="По центру снизу">↓</button><button data-pos="br" title="Справа снизу">↘</button>
       </div></div></div>
-      <p class="hint">Текст можно перетащить мышкой в окне «Результат нарезки» в любое место поля. <span id="cInfoHand" hidden>Сейчас он сдвинут вручную — стрелка положения вернёт его в первую часть.</span></p>
+      <p class="hint">Текст можно перетащить мышкой в окне «Результат нарезки» в любое место поля (Shift — только по горизонтали или вертикали, Alt — без магнита). <span id="cInfoHand" hidden>Сейчас он сдвинут вручную — стрелка положения вернёт его в первую часть.</span></p>
       <div class="tgroup">ИТОГ</div>
       <div class="info" id="cInfo"></div>
       <div class="ctl ffile"><span class="ffile-lbl">Имя файла</span><span class="ffile-pre" id="cFilePre">—</span><input type="text" id="cFile" class="grow" spellcheck="false" aria-label="Имя файла нарезки"></div>
@@ -732,7 +732,7 @@
         <button data-tool="black" aria-pressed="false">Гашение</button>
         <button data-tool="pan" aria-pressed="false">Рука</button>
       </div>
-      <div class="undo"><button class="b sq" id="btnUndo" title="Отменить (Ctrl/⌘+Z)" aria-label="Отменить шаг" disabled>↶</button><button class="b sq" id="btnRedo" title="Вернуть (Ctrl/⌘+Shift+Z, Ctrl+Y)" aria-label="Вернуть шаг" disabled>↷</button><button class="b sq" id="btnHelpTop" title="Как пользоваться" aria-label="Как пользоваться">?</button><button class="b verbtn" id="btnVer" title="Обновить"><span class="vic" aria-hidden="true">⟳</span><span class="vno" id="btnVerNo">{{version}}</span></button></div>
+      <div class="undo"><button class="b sq" id="btnUndo" title="Отменить (Ctrl/⌘+Z)" aria-label="Отменить шаг" disabled>↶</button><button class="b sq" id="btnRedo" title="Вернуть (Ctrl/⌘+Shift+Z, Ctrl+Y)" aria-label="Вернуть шаг" disabled>↷</button><button class="b sq" id="btnHelpTop" title="Как пользоваться" aria-label="Как пользоваться">?</button><button class="b verbtn" id="btnVer" title="Обновить"><span class="vic" aria-hidden="true">⟳</span><span class="vno" id="btnVerNo">{{version}}</span></button><button class="b sq setbtn" id="btnSettings" title="Настройки: язык программы, справка, о программе" aria-label="Настройки">⚙</button></div>
       <div class="ttools tzoom"><button class="b sq" id="tZoomPrev" title="Предыдущий лист (←)" aria-label="Предыдущий лист" hidden>◀</button><button class="b" id="tZoom" title="Один лист крупно — проверить мелкий текст и расставить маски: тянуть маску — переставить, угол — размер, Shift — свободно, без помощника и прилипания; несколько масок — Ctrl/Cmd+щелчок или рамкой, Ctrl/Cmd+A — все (или двойной щелчок по листу)">Крупно</button><button class="b sq" id="tZoomNext" title="Следующий лист (→)" aria-label="Следующий лист" hidden>▶</button><span class="num" id="tZoomNo"></span><button class="b" id="tZoomAssist" aria-pressed="true" title="Помощник расстановки: перетащите маску в ряд к другой — маски встанут рядом, одной высоты, ровно и по центру; угол меняет высоту всего ряда. Shift при перетаскивании — свободно" hidden>Помощник</button><button class="b" id="tZoomSame" title="Выделенные маски — одного размера (по последней выбранной); с помощником — ещё и ровно рядами" hidden>Одного размера</button><button class="b" id="tZoomReset" title="Вернуть маски этого листа на автоматические места" hidden>Вернуть расстановку</button></div>
       <div class="ttools" id="tSummary"></div>
       <div class="ftools"><button class="b sq" id="fzMinus" aria-label="Уменьшить">−</button><span class="num" id="fzLabel">100%</span><button class="b sq" id="fzPlus" aria-label="Увеличить">+</button><button class="b" id="fzFit">Вписать</button></div>
@@ -757,6 +757,16 @@
         <span class="fb-sep"></span>
         <span class="fb-lbl">Обводка</span><select id="fbOw" class="fb-num" title="Обводка букв — толщина в % от размера текста" aria-label="Обводка"><option value="0">Нет</option><option value="2">2%</option><option value="4">4%</option><option value="6">6%</option><option value="10">10%</option><option value="15">15%</option></select><input type="color" id="fbOc" class="fb-col" title="Цвет обводки" aria-label="Цвет обводки" value="#000000">
         <span class="fb-lbl">Прозрачность</span><select id="fbOp" class="fb-num" title="Непрозрачность текста" aria-label="Прозрачность текста"><option value="100">100%</option><option value="90">90%</option><option value="75">75%</option><option value="50">50%</option><option value="25">25%</option><option value="10">10%</option></select>
+      </div>
+      <div class="fb-row" id="fbC" hidden>
+        <span class="fb-who">Нарезка</span>
+        <select id="fbCSel" class="fb-pick" title="Какая нарезка" aria-label="Нарезка"></select><button class="fb-b" id="fbCAdd" title="Новая нарезка выбранной маски">+ Нарезка</button>
+        <span class="fb-sep"></span>
+        <button class="fb-b" id="fbCTxt" title="Текст с новым разрешением и названием">Текст</button><button class="fb-b" id="fbCSrc" title="Третья строка — исходное разрешение маски">исходник</button><button class="fb-b" id="fbCEdit" title="Выбрать текст нарезки: шрифт, размер, цвет, поворот (или щёлкните по тексту на холсте)">Настроить текст</button>
+        <span class="fb-sep"></span>
+        <button class="fb-b" id="fbCSnap" title="Части сдвигаются кратно кабинетам">Кратно кабинетам</button><button class="fb-b" id="fbCLay" title="Каждая часть — на своей полосе, с начала">Сбросить раскладку</button>
+        <span class="fb-sep"></span>
+        <button class="fb-b" id="fbCPng" title="Сохранить PNG нарезки">PNG</button>
       </div>
       <div class="fb-row" id="fbShape" hidden>
         <span class="fb-who" id="fbShWho">Фигура</span>
@@ -851,7 +861,7 @@
       </div>
       <div class="fb-pop" id="fbShapePop" hidden></div>
     </div>
-    <div class="canvas-wrap" id="wrap"><canvas id="pv"></canvas><canvas id="volCom" class="volcom" hidden aria-label="Коммутация кабинетов"></canvas><div id="vol3dBox" class="vol3d" hidden><canvas id="vol3d" aria-label="3D-вид волюметрика"></canvas><div class="vol3dbar" id="vol3dBar"><button data-v3="iso" title="Вид 3/4">3/4</button><button data-v3="front" title="Спереди">Спереди</button><button data-v3="side" title="Сбоку">Сбоку</button><button data-v3="top" title="Сверху">Сверху</button><button data-v3="bottom" title="Снизу, как смотрит зритель">Снизу</button><button data-v3="big" title="Крупно">⤢</button></div></div>
+    <div class="canvas-wrap" id="wrap"><canvas id="pv"></canvas><div class="selbadge" id="selBadge" hidden aria-live="polite"></div><canvas id="volCom" class="volcom" hidden aria-label="Коммутация кабинетов"></canvas><div id="vol3dBox" class="vol3d" hidden><canvas id="vol3d" aria-label="3D-вид волюметрика"></canvas><div class="vol3dbar" id="vol3dBar"><button data-v3="iso" title="Вид 3/4">3/4</button><button data-v3="front" title="Спереди">Спереди</button><button data-v3="side" title="Сбоку">Сбоку</button><button data-v3="top" title="Сверху">Сверху</button><button data-v3="bottom" title="Снизу, как смотрит зритель">Снизу</button><button data-v3="big" title="Крупно">⤢</button></div></div>
       <div class="about" id="aboutView">
         <div class="about-in">
           <div class="about-title">LED Pixel Mask Generator</div>
@@ -891,6 +901,18 @@
     <p class="hint">Проекты запоминаются, когда вы их открываете, сохраняете или выгружаете ТЗ. Открываются отсюда, даже если файла уже нет на месте.</p>
     <div class="recent-list" id="recentList"></div>
     <div class="btns" style="justify-content:space-between"><button class="b" id="recentClear">Очистить список</button><button class="b" id="recentClose">Закрыть</button></div>
+  </div>
+</div>
+<div class="help" id="settings" hidden role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <div class="help-card set-card">
+    <div class="help-head"><h2 id="setTitle">Настройки</h2><button class="b sq x2" id="setClose" aria-label="Закрыть">✕</button></div>
+    <div class="set-body">
+      <div class="set-sec"><div class="set-h">Язык программы · Language</div>
+        <div class="langpill no-i18n" id="setLang" role="group" aria-label="Language"><button type="button" data-v="ru" lang="ru" title="Русский">RU</button><button type="button" data-v="en" lang="en" title="English">ENG</button></div>
+        <p class="hint">Меняет язык кнопок, подсказок, сообщений, справки и надписей на масках. Язык ТЗ по умолчанию — такой же; его можно поменять в разделе «Экспорт» («Язык ТЗ»). Свои названия экранов и тексты не переводятся.</p></div>
+      <div class="set-sec"><div class="set-h">Инструкция</div>
+        <div class="btns"><button class="b authors-btn help-q" id="setHelp">Как пользоваться</button><button class="b authors-btn" id="setAuthors">Авторы · Telegram</button></div></div>
+          </div>
   </div>
 </div>
 <div class="help" id="help" hidden role="dialog" aria-modal="true" aria-labelledby="helpTitle">
