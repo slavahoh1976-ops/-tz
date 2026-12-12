@@ -1,13 +1,13 @@
 {
- "version": "4.6.19",
- "notes": "Бегущая строка: медленно и удобно читать (6 знаков/с), без скачка на стыке, превью как в видео. Маски тестовых видео: смена общей генерации ставит её на все, потом у любой маски — своя или выключить.",
+ "version": "4.6.22",
+ "notes": "Английский язык программы (⚙ вверху: RU | ENG) — кнопки, подсказки, справка, надписи на масках; язык ТЗ по умолчанию как у программы, «Оба» убран. «Разрешение по зоне» — правая кнопка по выделенным кабинетам: текст с разрешением участка, сам пересчитывается при замене кабинетов. Под «Выделено кабинетов» — разрешение и размер участка. Быстрая панель сверху в «Нарезке»: шрифт, размер, цвет, поворот текста. Копия текста: номер +1 только у названий с номером.",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "e9ffc2b9fbca1b016625be69bad90be976ee259eb61595ae2ee91f93d52b34a6"
+  "sha256": "39bf7ef312af3cc0abf7e02a341d82940edaadceab670a0e83f500e9e1b72f8c"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "2e585117524bccf603dbd99b444bed4900274c80d7cd17e33ccb0249c503fa4c"
+  "sha256": "dc8e47d6b042461c0cc7222c6df056ab631fb53dae3a237d2c86f91f9a204a65"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"

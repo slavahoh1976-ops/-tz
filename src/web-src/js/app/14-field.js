@@ -91,7 +91,9 @@ function loadFieldState(d, raw) {
   }
   // 3.0.98: частота кадров ТЗ — пара 25 / 50 (по умолчанию) или 30 / 60
   project.tz.fpsSet = tz.fpsSet === 30 ? 30 : 25;
-  project.tz.lang = tz.lang === "en" || tz.lang === "both" ? tz.lang : "ru"; // 4.6.15
+  // 4.6.15 / 4.6.21: язык ТЗ — «ru» / «en», выбранный вручную (langSet); не выбран — как язык программы. «Оба» больше нет
+  project.tz.langSet = tz.langSet === true && (tz.lang === "en" || tz.lang === "ru");
+  project.tz.lang = project.tz.langSet ? tz.lang : tz.lang === "en" ? "en" : "";
   // 3.0.88: тестовые видео к ТЗ
   {
     const q = tz.tv && typeof tz.tv === "object" ? tz.tv : {};
@@ -619,6 +621,11 @@ pv.addEventListener("pointermove", (e) => {
     return;
   }
   const g = fld.drag;
+  // 4.6.20: Shift при перетаскивании маски, заголовка или текста поля — только по горизонтали или вертикали
+  if (g && e.shiftKey && g.sx != null && /^(move|title|ftMove)$/.test(g.kind)) {
+    if (Math.abs(p[0] - g.sx) >= Math.abs(p[1] - g.sy)) p[1] = g.sy;
+    else p[0] = g.sx;
+  }
   if (g && g.kind && g.kind.indexOf("ft") === 0) return ftMove(g, p, e);
   if (!g) {
     const th = titleHit(p);
@@ -717,6 +724,10 @@ pv.addEventListener("pointerleave", (e) => {
     }
     if (ui.page === "tz" && ui.tzHover && !ui.tzDrag) {
       ui.tzHover = null;
+      requestDraw();
+    }
+    if (ui.page === "cut" && ui.cutHov) {
+      ui.cutHov = null;
       requestDraw();
     }
   }
@@ -959,6 +970,16 @@ function setPage(pg) {
       if (project.tz.masks[st.uid] === false) project.tz.masks[st.uid] = true;
     }
   }
+  // 4.6.20: из маски в «Нарезку» — нарезка именно этой маски (если её нет — так и пишем, чужую не показываем)
+  if (pg === "cut" && ui.page !== "cut") {
+    const st = S();
+    ui.cutNoFor = null;
+    if (ui.page === "mask" && st && st.kind === "led") {
+      const i = project.cuts.findIndex((c) => c.uid === st.uid);
+      if (i >= 0) project.cutCur = i;
+      else if (project.cuts.length) ui.cutNoFor = st;
+    }
+  }
   ui.page = pg;
   document.documentElement.dataset.page = pg;
   document.querySelectorAll(".seg.pages button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.page === pg)));
@@ -968,6 +989,7 @@ function setPage(pg) {
     refreshFieldPanel();
   }
   if (pg === "tz") {
+    tvPv.src = null; // 4.6.20: маски могли измениться — превью тестового видео перерисует фон
     refreshTZPanel();
     syncTzTpl();
     refreshTZText();

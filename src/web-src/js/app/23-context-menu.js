@@ -105,8 +105,51 @@ pv.addEventListener("contextmenu", (e) => {
   } else if (ui.page === "field") {
     e.preventDefault();
     ctxField(e);
+  } else if (ui.page === "cut") {
+    e.preventDefault();
+    ctxCut(e);
   }
 });
+// ---- 4.6.20: ПКМ в нарезке — главный текст, часть под курсором, раскладка, нарезка целиком
+function ctxCut(e) {
+  const c = CC(), G = c && cutGeom(c), p = local(e), items = [];
+  if (!G || ui.cutNoFor) return showCtx(e.clientX, e.clientY, [cB("+ Нарезка", "cAdd")]);
+  const tx = cutTextAt(p), pa = !tx && cutPartAt(p), set = () => {
+    cutChanged(false);
+    refreshCutPanel();
+  };
+  const POS = [["tl", "↖ слева сверху"], ["t", "↑ по центру сверху"], ["tr", "↗ справа сверху"], ["l", "← слева"], ["c", "· по центру"], ["r", "→ справа"], ["bl", "↙ слева снизу"], ["b", "↓ по центру снизу"], ["br", "↘ справа снизу"]];
+  if (tx) {
+    items.push({ label: "Главный текст", disabled: true }, { sep: true });
+    items.push({ label: "Положение в первой части", sub: POS.map(([k, t]) => ({ label: t, checked: !c.info.xy && c.info.pos === k, tog: true, fn: () => {
+      c.info.pos = k;
+      c.info.xy = null;
+      set();
+    } })) });
+    items.push({ label: "Вернуть в первую часть", disabled: !c.info.xy, fn: () => {
+      c.info.xy = null;
+      set();
+    } });
+    items.push({ label: "В центр поля", fn: () => {
+      c.info.xy = [Math.round(G.W / 2), Math.round(G.H / 2)];
+      set();
+    } });
+    items.push({ sep: true }, cT("Показывать текст", "cInfoOn"), cT("Подпись исходника", "cInfoSrc"));
+  } else if (pa) {
+    const P = pa.P, i = P.i, band = G.h ? "полосу" : "колонку";
+    items.push({ label: "Часть ".concat(i + 1, " · ").concat(P.b - P.a, " каб."), disabled: true }, { sep: true });
+    items.push({ label: "⇤ Прижать к началу", fn: () => cutPress(i, false) }, { label: "⇥ Прижать к концу", fn: () => cutPress(i, true) });
+    items.push({ label: (G.h ? "↑ " : "← ") + "На " + band + " " + (G.h ? "выше" : "левее"), disabled: P.band <= 0, fn: () => cutPlace(i, { b: P.band - 1 }) });
+    items.push({ label: (G.h ? "↓ " : "→ ") + "На " + band + " " + (G.h ? "ниже" : "правее"), disabled: P.band >= G.parts.length - 1, fn: () => cutPlace(i, { b: P.band + 1 }) });
+    items.push({ label: "Сдвинуть на кабинет " + (G.h ? "←" : "↑"), disabled: P.o <= 0, fn: () => cutPlace(i, { o: P.o - G.cab }) });
+    items.push({ label: "Сдвинуть на кабинет " + (G.h ? "→" : "↓"), fn: () => cutPlace(i, { o: P.o + G.cab }) });
+  }
+  if (items.length) items.push({ sep: true });
+  items.push(cSub("Раскладка", [cT("Сдвиг кратно кабинетам", "cSnap"), cB("Сбросить раскладку", "cLayReset")]));
+  items.push(cT("Поле по краю кабинетов", "cFit"));
+  items.push({ sep: true }, cB("Сохранить PNG нарезки", "cPNG"), cB("+ Нарезка", "cAdd"), cB("Удалить нарезку", "cDel", { danger: true }));
+  showCtx(e.clientX, e.clientY, items);
+}
 // ---- ПКМ в мэппинге: слайсы
 function ctxOut(e) {
   const o = OC();
@@ -244,6 +287,8 @@ function ctxMask(e) {
       cB("Сбросить сдвиг и поворот", "shiftReset", nf),
       cB("Сгруппировать", "btnCabGroup", { disabled: sel.length < 2 }),
       cB("Разгруппировать", "btnCabUngroup", nf),
+      { sep: true },
+      { label: "Разрешение по зоне", fn: () => addZoneText() },
       { sep: true }
     );
   }
@@ -294,6 +339,11 @@ function ctxRing(e, x, y) {
   );
   showCtx(e.clientX, e.clientY, items.concat(ctxMaskCommon()));
 }
+// 4.6.22: «Разрешение по зоне» — и в меню текста, если кабинеты выделены (текст часто лежит поверх зоны)
+function ctxZoneItems() {
+  const st = S();
+  return (!st.kind || st.kind === "led") && zoneOfKeys(st, ui.selected) ? [{ label: "Разрешение по зоне", fn: () => addZoneText() }, { sep: true }] : [];
+}
 // ---- ПКМ на основном тексте маски (название / разрешение)
 function ctxTitle(e) {
   ui.textMode = 0;
@@ -302,6 +352,7 @@ function ctxTitle(e) {
   showCtx(e.clientX, e.clientY, [
     { label: "Основной текст", disabled: true },
     { sep: true },
+    ...ctxZoneItems(),
     cSub("Размер", [cB("Больше", "mainPlus", { disabled: false }), cB("Меньше", "mainMinus", { disabled: false })]),
     cSub("Поворот", [cB("⟲ 45°", "rotCCW", { disabled: false }), cB("0°", "rot0", { disabled: false }), cB("⟳ 45°", "rotCW", { disabled: false })])
   ].concat(ctxMaskCommon()));
@@ -317,6 +368,7 @@ function ctxText(e, i) {
   changed(false);
   const nf = { disabled: false };
   showCtx(e.clientX, e.clientY, [
+    ...ctxZoneItems(),
     cB("Изменить текст", "btnEditText", nf),
     { label: "Копировать", fn: () => { ui.lastClip = "text"; ui.textClip = { uid: st.uid, list: JSON.parse(JSON.stringify([st.extraLabels[i]])) }; status("Текст скопирован", true); } },
     { label: "Вставить", disabled: !ui.textClip, fn: () => pasteTexts(ui.textClip.list, ui.textClip.uid === st.uid) },

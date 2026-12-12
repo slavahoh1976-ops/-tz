@@ -236,6 +236,7 @@ async function exportTZ(label, noCheck, auto) {
     }
   }
   if (EN) tzEnBegin();
+  else TZ_RU = true; // 4.6.21: русское ТЗ в английской программе — маски и подписи по-русски
   try {
     if (LANG !== "ru") await tplEnPrep(label);
     const project_ = safeName(project.name, EN ? "Project" : "Проект"), tag = tzTagL(label, EN), W = tzWord(EN), folder = "".concat(project_, " ").concat(W, "_").concat(tag).concat(verSfx(), "/"), pngs = [], uniq = uniqueNamer();

@@ -38,6 +38,7 @@ function placeStrip() {
   if (narrow && inUndo) $("appMode").after(vb);
   if (!narrow && !inUndo) document.querySelector(".undo").appendChild(vb);
   vb.classList.toggle("vtop", narrow);
+  if ($("btnSettings")) vb.after($("btnSettings")); // 4.6.21: ⚙ — сразу за кнопкой версии
   if (narrow && strip.parentElement !== $("panel")) $("panel").insertBefore(strip, $("panel").firstChild);
   if (!narrow && strip.parentElement === $("panel")) document.querySelector(".stage").appendChild(strip);
 }

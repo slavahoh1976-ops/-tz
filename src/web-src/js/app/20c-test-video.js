@@ -569,6 +569,7 @@ const TV_SPD = [[0.5, "Медленно"], [1, "Обычно"], [2, "Быстр�
 const TV_CNT = [[0.5, "Мало"], [1, "Средне"], [2, "Много"]];
 const TV_SIZE = [[0.6, "Мелко"], [1, "Средне"], [1.6, "Крупно"]];
 const TV_COL = [["def", "Обычные"], ["rainbow", "Радуга"], ["one", "Свой"]];
+const TV_REP = [[0, "По кругу"], [1, "Один раз"]]; // 4.6.20: бегущая строка — повторять фразу или пустить один раз
 const TV_OPTS = {
   comets: { spd: 1, cnt: 1, size: 1, col: 1, dir: ["↖", "↗", "↘", "↙"] },
   orbs: { spd: 1, cnt: 1, size: 1, col: 1 },
@@ -577,7 +578,7 @@ const TV_OPTS = {
   stripes: { spd: 1, size: 1, col: 1, dir: ["╱", "╲"] },
   wave: { spd: 1, dir: ["↘", "→", "↓"] },
   sweep: { spd: 1, size: 1, col: 1, dir: ["Обе", "Вертикаль", "Горизонталь"] },
-  ticker: { spd: 1, size: 1, col: 1, dir: ["← Влево", "Вправо →"] },
+  ticker: { spd: 1, size: 1, col: 1, dir: ["← Влево", "Вправо →"], rep: 1 },
   snakes: { spd: 1, cnt: 1 },
   tanks: { spd: 1, cnt: 1 },
   pacman: { spd: 1 },
@@ -601,7 +602,8 @@ function tvOpt(cfg, gen) {
     size: has.size ? pick(q.size, TV_SIZE, d.size) : 1,
     dir: has.dir && q.dir >= 0 && q.dir < has.dir.length ? q.dir | 0 : 0,
     col: has.col ? pick(q.col, TV_COL, d.col) : "def",
-    color: typeof q.color === "string" && /^#[0-9a-f]{6}$/i.test(q.color) ? q.color : d.color
+    color: typeof q.color === "string" && /^#[0-9a-f]{6}$/i.test(q.color) ? q.color : d.color,
+    rep: has.rep ? pick(q.rep, TV_REP, 0) : 0
   };
 }
 const tvO = (o) => o && o.opt || TV_OPT_DEF;
@@ -627,9 +629,9 @@ function tvRecolor(g2, w, h, i, N, o) {
 const TV_TICKER_TEXT = "Съешь же ещё этих мягких французских булок, да выпей чаю";
 // широкий экран (в 3 раза шире высоты и больше) — для него в первую очередь предлагаем бегущую строку
 const tvWide = (w, h) => w >= h * 3;
-// 4.6.19: скорость строки — в знаках в секунду, как у телевизионной «бегущей строки», удобно читать:
-// «Медленно» 4, «Обычно» 6, «Быстро» 9 знаков/с — на любом экране и любом размере текста одинаково читаемо
-const TV_TICK_CPS = (spd) => spd < 1 ? 4 : spd > 1 ? 9 : 6;
+// 4.6.19: скорость строки — в знаках в секунду, как у телевизионной «бегущей строки», удобно читать.
+// 4.6.20: вдвое медленнее — «Медленно» 2, «Обычно» 3, «Быстро» 4,5 знака/с; на любом экране одинаково читаемо
+const TV_TICK_CPS = (spd) => spd < 1 ? 2 : spd > 1 ? 4.5 : 3;
 let tvTickCtx = null;
 function tvTickerGeo(w, h, text, opt) {
   const txt = String(text == null ? TV_TICKER_TEXT : text).replace(/\s+/g, " ").trim() || TV_TICKER_TEXT;
@@ -644,7 +646,14 @@ function tvTickerGeo(w, h, text, opt) {
 // длина ролика с бегущей строкой: строка идёт с удобной скоростью и за ролик проходит целое число повторов —
 // стык без скачка. Длительность — ближайшая к выбранной (длинный текст — ролик длиннее)
 function tvTickerPlan(w, h, text, opt, fps, dur) {
-  const g = tvTickerGeo(w, h, text, opt), m = Math.max(1, Math.round(dur * g.v / g.unit)), T = m * g.unit / g.v;
+  const g = tvTickerGeo(w, h, text, opt);
+  // 4.6.20: «Один раз» — фраза входит справа, проходит весь экран и уходит; ролик не короче прохода
+  // (выбрана длительность больше — после прохода экран пустой до конца ролика)
+  if (opt && opt.rep === 1) {
+    const T = Math.max(dur, (w + g.tw) / g.v);
+    return { m: 0, once: true, N: Math.max(1, Math.round(T * fps)), T };
+  }
+  const m = Math.max(1, Math.round(dur * g.v / g.unit)), T = m * g.unit / g.v;
   return { m, N: Math.max(1, Math.round(T * fps)), T };
 }
 // крупный текст едет справа налево по всей длине экрана; повторяется через « • », закольцован без скачка
@@ -658,7 +667,7 @@ function tvTicker(c, w, h, i, N, o) {
     const m = o.tkM || Math.max(1, Math.round(N / (o.fps || 25) * G.v / G.unit));
     o.tk = { key, tw: G.tw, gap: G.gap, unit: G.unit, m };
   }
-  const T = o.tk, off0 = (i / N) * T.m * T.unit, off = O.dir === 1 ? -off0 : off0, y = h / 2;
+  const T = o.tk, off0 = (i / N) * T.m * T.unit, off = O.dir === 1 ? -off0 : off0, y = h / 2, once = O.rep === 1;
   let fill = "#fff";
   if (O.col === "one") fill = O.color;
   else if (O.col === "rainbow") {
@@ -671,6 +680,17 @@ function tvTicker(c, w, h, i, N, o) {
   c.lineJoin = "round";
   c.lineWidth = Math.max(1, fs * 0.07);
   c.strokeStyle = "rgba(0,0,0,0.85)";
+  if (once) {
+    // один раз: та же скорость (знаков в секунду), без повторов и без точек-разделителей
+    const d = i / (o.fps || 25) * G.v, x = O.dir === 1 ? -G.tw + d : w - d;
+    if (x + G.tw > 0 && x < w) {
+      c.strokeText(txt, x, y);
+      c.fillStyle = fill;
+      c.fillText(txt, x, y);
+    }
+    c.restore();
+    return;
+  }
   for (let x = -(((off % T.unit) + T.unit) % T.unit + T.unit); x < w + T.unit; x += T.unit) {
     if (x + T.tw < 0 || x > w) continue;
     c.strokeText(txt, x, y);
@@ -3087,10 +3107,11 @@ async function tvNoTitle(fn) {
     });
   }
 }
-async function tvCapLayer(png, geo) {
+async function tvCapLayer(png, geo, png2) {
   try {
     if (!png || !geo) return null;
-    const r2 = await tvNoTitle(() => geo.kind === "out" ? renderOutPNG(geo.m, geo.scr) : geo.kind === "field" ? renderFieldPNG(geo.f) : renderPNG(geo.st));
+    // 4.6.20: png2 — та же маска без надписи уже готова (превью): проект не трогаем
+    const r2 = png2 ? { png: png2 } : await tvNoTitle(() => geo.kind === "out" ? renderOutPNG(geo.m, geo.scr) : geo.kind === "field" ? renderFieldPNG(geo.f) : renderPNG(geo.st));
     if (!r2 || !r2.png) return null;
     const a = await tvBitmap(png), b = await tvBitmap(r2.png), W = a.width, H = a.height;
     if (b.width !== W || b.height !== H) return null;

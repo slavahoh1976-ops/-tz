@@ -116,7 +116,7 @@ function cornerList(st, black) {
   return out;
 }
 // 3.0.0: в новом проекте направляющие «Круг» и «Линии через центр» выключены (в старых файлах — как были)
-let project = { name: "Проект", screens: [defaultScreen()], cur: 0, guides: { circle: false, diag: false }, ...freshFieldState() };
+let project = { name: UI_EN ? "Project" : "Проект", screens: [defaultScreen()], cur: 0, guides: { circle: false, diag: false }, ...freshFieldState() };
 // 2.0.174: направляющие (круг, линии через центр) — у каждой маски свои; пока не менялись, берутся общие из проекта
 const guidesOf = (st) => st && st.guides && typeof st.guides === "object" ? st.guides : project.guides;
 const S = () => project.screens[project.cur];
@@ -219,7 +219,7 @@ function normalizeScreen(d) {
   st.extraLabels = (Array.isArray(d.extraLabels) ? d.extraLabels : []).filter((x) => x && typeof x === "object").map((x) => {
     var _a2;
     const sty = normSty(x.sty);
-    return { text: String((_a2 = x.text) != null ? _a2 : "Текст"), size: +x.size || 120, x: +x.x || 0, y: +x.y || 0, rotation: +x.rotation || 0, ...(typeof x.color === "string" && /^#[0-9a-f]{6}$/i.test(x.color) ? { color: x.color.toUpperCase() } : {}), ...(sty ? { sty } : {}) };
+    return { text: String((_a2 = x.text) != null ? _a2 : "Текст"), size: +x.size || 120, x: +x.x || 0, y: +x.y || 0, rotation: +x.rotation || 0, ...(typeof x.color === "string" && /^#[0-9a-f]{6}$/i.test(x.color) ? { color: x.color.toUpperCase() } : {}), ...(sty ? { sty } : {}), ...zoneNorm(x) };
   });
   st.titleOffsetX = +d.titleOffsetX || 0;
   st.textSets = {};

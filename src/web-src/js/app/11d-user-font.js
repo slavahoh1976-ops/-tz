@@ -274,7 +274,7 @@ if ($("mFontFile")) {
   };
   $("mFontAdd").onclick = ufPickFile;
   $("mFontDel").onclick = async () => {
-    if (!confirm("Убрать свой шрифт «".concat(ufName(), "» из программы? Надписи масок перейдут на встроенный шрифт."))) return;
+    if (!confirm(i18nL("Убрать свой шрифт «".concat(ufName(), "» из программы? Надписи масок перейдут на встроенный шрифт.")))) return;
     try {
       localStorage.removeItem(UF_KEY);
     } catch (e) {}

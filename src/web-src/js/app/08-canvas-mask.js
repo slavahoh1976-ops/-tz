@@ -100,8 +100,33 @@ function fitStage(wh) {
     if (wrap.style.height !== h + "px") wrap.style.height = h + "px";
   } else if (wrap.style.height) wrap.style.height = "";
 }
+// 4.6.20: сколько выделено — табличка в углу холста (кабинеты маски и кольца, слайсы мэппинга)
+function selBadgeSync() {
+  const el = $("selBadge");
+  if (!el) return;
+  let t = "";
+  try {
+    if (ui.page === "mask") {
+      const st = S(), n = st && st.kind === "ring" ? ui.ringSel.size : st && (!st.kind || st.kind === "led") ? [...ui.selected].filter((k) => cabValid(st, k)).length : ui.selected.size;
+      if (n > 0) {
+        t = "Выделено кабинетов: " + n;
+        const zl = selZoneLine(st); // 4.6.22: разрешение и размер выделенного участка
+        if (zl) t += "\n" + zl;
+      }
+    } else if (ui.page === "out" && typeof ui_out !== "undefined") {
+      const n = new Set([ui_out.sel, ...ui_out.more || []].filter(Boolean)).size;
+      if (n > 1) t = "Выделено слайсов: " + n;
+    }
+  } catch (e) {}
+  if (el.textContent !== t) el.textContent = t;
+  el.hidden = !t;
+}
 function draw() {
   drawQueued = false;
+  if (ui.page === "mask") try {
+    zoneSync(S());
+  } catch (e) {}
+  selBadgeSync();
   syncZoomLabel();
   if (ui.page === "mask") syncPaintUI();
   vol3dDraw();
@@ -872,6 +897,16 @@ pv.addEventListener("pointermove", (e) => {
     return;
   }
   const st = S(), s = L ? L.scale : 1;
+  // 4.6.20: Shift при перетаскивании текста, каше и кабинетов — только по горизонтали или только по вертикали
+  // (ось — по большему сдвигу от точки, где начали тянуть)
+  if (/^(title|label|shape|cabMove)$/.test(act.kind)) {
+    if (act.ax0 == null) [act.ax0, act.ay0] = act.x0 != null ? [act.x0, act.y0] : [act.x, act.y];
+    if (e.shiftKey) {
+      const dx = p[0] - act.ax0, dy = p[1] - act.ay0;
+      if (Math.abs(dx) >= Math.abs(dy)) p[1] = act.ay0;
+      else p[0] = act.ax0;
+    }
+  }
   if (act.kind === "pan") {
     ui.panX = act.px + p[0] - act.x;
     ui.panY = act.py + p[1] - act.y;
