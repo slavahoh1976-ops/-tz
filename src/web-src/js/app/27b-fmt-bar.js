@@ -242,6 +242,11 @@ $("fbCabOff").onclick = fbBlack(true);
 $("fbCabOn").onclick = fbBlack(false);
 for (const [id, src] of [["fbCrCCW", "cabRotCCW"], ["fbCrCW", "cabRotCW"], ["fbCr0", "cabRot0"]]) $(id).onclick = fbClick(src);
 $("fbCabGrp").onclick = fbClick("btnCabGroup");
+// 4.6.23: «Разрешение по зоне» — как в меню правой кнопки
+$("fbCabZone").onclick = () => {
+  addZoneText();
+  fbSync();
+};
 $("fbCabUngrp").onclick = fbClick("btnCabUngroup");
 $("fbCabClr").onclick = fbClick("btnClearSel");
 // ---- всплывающие меню: положение текста, формы фигур, угловые кабинеты, границы — копии кнопок из панели слева
@@ -374,6 +379,7 @@ function fbSync() {
     // угловые и границы — только у LED-кабинетов
     const led = !st.kind || st.kind === "led";
     for (const id of ["fbCornBtn", "fbEdgeBtn", "fbShpdBtn"]) $(id).parentNode.hidden = !led;
+    $("fbCabZone").hidden = !led;
     $("fbCabLast").style.background = $("lastSw").style.background || "";
     // поворот — только если он разрешён в «Поворот кабинетов»
     $("fbCabRot").hidden = !$("cabRotOn").checked;
