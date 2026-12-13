@@ -1,13 +1,13 @@
 {
- "version": "4.6.25",
- "notes": "«Разрешение по зоне» — кнопка в верхней панели; при замене кабинетов текст зоны сохраняет место и пропорции (размер меняется вместе с зоной). Шаблоны ТЗ Resolume и D3: контейнер — QuickTime (.mov).",
+ "version": "4.6.26",
+ "notes": "Кнопка границ ячеек: иконка сразу ставит «Внешний контур», ▾ — все варианты. «Разрешение по зоне» — иконкой рядом с границами.",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "9004423bcde1969bb487470b6d20cd8b47712236a7653df43bf082867c80b4e6"
+  "sha256": "6c0996682f0b11e875ea1090208b15e4112cd7119c0fdb10036bcef6841a16a0"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "88ee9cf5a77a0b897fa58318522928a6aef3ab202f57e11fb064070c9ccf1e91"
+  "sha256": "2ecf175200d705ac61f8f481e32c31295918ce1034b83850717f84362241aec8"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"
