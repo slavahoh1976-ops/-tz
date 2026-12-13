@@ -2778,3 +2778,8 @@ button.b#btnNewProj:not(.arm):hover {
 /* 4.6.22: быстрая панель и в «Нарезке» (только ПК) */
 html.pc[data-page=cut] .fbar { display: flex; }
 html[data-page=cut] .fbar .fb-ins { display: none; }
+
+/* 4.6.26: кнопка границ — иконка (внешний контур) + ▾ с остальными вариантами */
+.fb-split { display: inline-flex; }
+.fb-split .fb-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.fb-split .fb-arr { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; padding-left: 4px; padding-right: 4px; min-width: 0; }

@@ -287,6 +287,12 @@ document.querySelectorAll(".fb-addtext").forEach((btn) => btn.onclick = () => $(
 fbPop([$("fbPosBtn")], $("fbPosPop"), "#txPos button");
 fbPop([$("fbCornBtn")], $("fbCornPop"), ".seg.corner button");
 fbPop([$("fbEdgeBtn")], $("fbEdgePop"), ".ctl.borders .seg.edges button");
+// 4.6.26: сама иконка — сразу «Внешний контур» (вариант по умолчанию), ▾ — все варианты
+$("fbEdgeMain").onclick = () => {
+  const b = document.querySelector('.ctl.borders .seg.edges button[data-edge="out"]');
+  if (b) b.click();
+  fbSync();
+};
 fbPop([$("fbShpdBtn")], $("fbShpdPop"), ".seg.shaped button");
 window.addEventListener("pointerdown", (e) => {
   for (const [btn, pop] of fbPops) if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) pop.hidden = true;
