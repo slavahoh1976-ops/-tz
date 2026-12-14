@@ -49,11 +49,11 @@ img{display:block}
 @media(max-width:900px){.links{display:none}}
 
 /* ---------- hero ---------- */
-.hero{position:relative;min-height:100vh;min-height:100svh;display:flex;align-items:center;overflow:hidden;isolation:isolate}
+.hero{position:relative;min-height:340px;display:flex;align-items:center;overflow:hidden;isolation:isolate}
 #led{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
 .hero:after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
   background:radial-gradient(ellipse 70% 60% at 30% 48%,rgba(7,8,10,.86) 0%,rgba(7,8,10,.55) 45%,rgba(7,8,10,0) 75%),linear-gradient(180deg,rgba(7,8,10,.25) 0%,rgba(7,8,10,0) 30%,rgba(7,8,10,0) 62%,var(--bg) 100%)}
-.hero .wrap{width:100%;padding-top:110px;padding-bottom:90px}
+.hero .wrap{width:100%;padding-top:120px;padding-bottom:70px;display:flex;justify-content:center}
 .pill{display:inline-flex;align-items:center;gap:10px;padding:8px 16px 8px 12px;border:1px solid var(--line2);border-radius:99px;font-size:13.5px;color:var(--soft);background:rgba(255,255,255,.04);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .pill b{width:8px;height:8px;border-radius:50%;background:#3ef08a;box-shadow:0 0 0 0 rgba(62,240,138,.6);animation:ping 2.4s infinite}
 @keyframes ping{0%{box-shadow:0 0 0 0 rgba(62,240,138,.55)}70%{box-shadow:0 0 0 10px rgba(62,240,138,0)}100%{box-shadow:0 0 0 0 rgba(62,240,138,0)}}
@@ -61,7 +61,7 @@ h1{font:400 clamp(46px,9.2vw,138px)/.95 var(--disp);letter-spacing:-.025em;margi
 h1 em{font-style:normal;background:linear-gradient(92deg,#ff3b3b 0%,#ff6a45 22%,#ff3ea5 45%,#8b6bff 64%,#2f7bf0 82%,#33e2ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;background-size:200% 100%;animation:sheen 12s ease-in-out infinite alternate}
 @keyframes sheen{to{background-position:100% 0}}
 .lead{font-size:clamp(17px,1.6vw,21px);line-height:1.55;color:var(--soft);max-width:600px}
-.dock{display:inline-flex;gap:10px;margin-top:44px;padding:10px;border-radius:26px;background:rgba(255,255,255,.05);border:1px solid var(--line2);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.dock{display:inline-flex;gap:10px;margin-top:0;padding:10px;border-radius:26px;background:rgba(255,255,255,.05);border:1px solid var(--line2);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .dock a{position:relative;display:block;width:60px;height:60px;border-radius:15px;transition:transform .35s cubic-bezier(.2,.9,.3,1.3)}
 .dock a .ico{width:100%;height:100%;border-radius:15px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .dock a:hover{transform:translateY(-8px) scale(1.14)}
@@ -105,6 +105,7 @@ h2 span{color:var(--muted)}
 .desc{color:var(--soft);font-size:16.5px;max-width:520px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:26px 0 30px;list-style:none}
 .chips li{font-size:13.5px;padding:7px 13px;border-radius:99px;border:1px solid var(--line2);color:var(--soft);background:rgba(255,255,255,.03)}
+.tag+.os{margin-top:22px}
 .os{display:flex;flex-wrap:wrap;align-items:center;gap:16px;font-size:13.5px;color:var(--muted);margin-bottom:32px}
 .os span{display:inline-flex;align-items:center;gap:7px}
 .os svg{width:16px;height:16px;fill:currentColor;opacity:.85}
@@ -184,10 +185,7 @@ footer a:hover{color:#fff}
 <header class="hero" id="top">
   <canvas id="led" aria-hidden="true"></canvas>
   <div class="wrap">
-    <div class="pill rv"><b></b>Вячеслав Хохряков · Константин Никонов</div>
-    <h1 class="rv d1">Наши<br><em>программы</em></h1>
-    <p class="lead rv d2">Для LED-экранов, видео, схем и презентаций.<br>Windows и Mac.</p>
-    <nav class="dock rv d3" aria-label="Программы">
+        <nav class="dock rv" aria-label="Программы">
       <a href="#tz"><i class="ico tz" role="img" aria-label="Срочное ТЗ"></i><span>Срочное ТЗ</span></a>
       <a href="#gm"><i class="ico gm" role="img" aria-label="Генератор масок"></i><span>Генератор масок</span></a>
       <a href="#sig"><i class="ico sig" role="img" aria-label="Сигнал"></i><span>Сигнал</span></a>
@@ -195,29 +193,17 @@ footer a:hover{color:#fff}
       <a href="#pp"><i class="ico pp" role="img" aria-label="Power Pont"></i><span>Power Pont</span></a>
     </nav>
   </div>
-  <div class="scroll" aria-hidden="true"></div>
 </header>
 
-<section class="stats">
-  <div class="wrap">
-    <div class="stat rv"><b>5</b><span>программ</span></div>
-    <div class="stat rv d1"><b>Windows и Mac</b><span>с установкой или без</span></div>
-    <div class="stat rv d2"><b>macOS 10.14+</b><span>Mojave и новее, M1–M4</span></div>
-    <div class="stat rv d3"><b>Обновления</b><span>приходят сами</span></div>
-  </div>
-</section>
 
 <main class="wrap">
-  <div style="height:72px"></div>
+  <div style="height:8px"></div>
 
   <!-- 1. Срочное ТЗ -->
   <article class="prod tz rv" id="tz">
     <div class="in">
       <div class="txt">
         <div class="head"><i class="ico tz" aria-hidden="true"></i><div><h3>Срочное ТЗ</h3><div class="ver">LED Pixel Mask Generator · <b data-ver="tz">4.6.26</b></div></div></div>
-        <p class="tag">Маски LED-экранов пиксель в пиксель</p>
-        <p class="desc">Маски, нарезка и готовое ТЗ для медиасервера.</p>
-        <ul class="chips"><li>Маски PNG</li><li>Общее поле</li><li>Resolume</li><li>ТЗ в PPTX и PDF</li></ul>
         <div class="os"><span><svg viewBox="0 0 24 24"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>Windows</span><span><svg viewBox="0 0 24 24"><path d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.8-1.7 0-3.3 1-4.1 2.5-1.8 3.1-.5 7.6 1.3 10.1.8 1.2 1.8 2.6 3.1 2.5 1.2 0 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.4-1-2.4-4.3zM14 5.2c.7-.8 1.1-1.9 1-3-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.2-.6 2.9-1.4z"/></svg>Mac</span><span><svg viewBox="0 0 24 24"><path d="M17.6 9.5 19.4 6.4a.4.4 0 0 0-.7-.4l-1.8 3.1A11 11 0 0 0 12 8a11 11 0 0 0-4.9 1.1L5.3 6a.4.4 0 0 0-.7.4l1.8 3.1A9.6 9.6 0 0 0 1.5 17h21a9.6 9.6 0 0 0-4.9-7.5zM7 14.2a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm10 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>Android</span><span><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4zM4.3 14a8.2 8.2 0 0 1 0-4h3.4a16 16 0 0 0 0 4zm.8 2h3a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16zm3-8h-3a8 8 0 0 1 4.4-3.6C8 5.6 7.6 6.8 8.1 8zM12 20c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4zm.3 5.6c.6-1.1 1.1-2.3 1.4-3.6h3a8 8 0 0 1-4.4 3.6zm1.7-5.6a16 16 0 0 0 0-4h3.4a8.2 8.2 0 0 1 0 4z"/></svg>Браузер</span></div>
         <div class="cta"><a class="btn main" href="../download/">Страница программы <i>→</i></a><a class="btn ghost" href="../">Открыть в браузере</a></div>
       </div>
@@ -231,8 +217,6 @@ footer a:hover{color:#fff}
       <div class="txt">
         <div class="head"><i class="ico gm" aria-hidden="true"></i><div><h3>Генератор масок</h3><div class="ver">Версия <b data-ver="gm">2.0.0</b></div></div></div>
         <p class="tag">Живая маска на LED-экран</p>
-        <p class="desc">Выбрали экран, положили маску на выход, нажали «Старт».</p>
-        <ul class="chips"><li>Выход 1:1</li><li>31 генерация</li><li>NDI и Spout</li><li>60 к/с</li></ul>
         <div class="os"><span><svg viewBox="0 0 24 24"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>Windows</span><span><svg viewBox="0 0 24 24"><path d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.8-1.7 0-3.3 1-4.1 2.5-1.8 3.1-.5 7.6 1.3 10.1.8 1.2 1.8 2.6 3.1 2.5 1.2 0 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.4-1-2.4-4.3zM14 5.2c.7-.8 1.1-1.9 1-3-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.2-.6 2.9-1.4z"/></svg>Mac</span></div>
         <div class="cta"><a class="btn main" href="https://slavahoh1976-ops.github.io/generator-masok/download/">Страница программы <i>→</i></a></div>
       </div>
@@ -246,8 +230,6 @@ footer a:hover{color:#fff}
       <div class="txt">
         <div class="head"><i class="ico sig" aria-hidden="true"></i><div><h3>Сигнал</h3><div class="ver">Версия <b data-ver="sig">2.2.0</b></div></div></div>
         <p class="tag">Схемы видеосигнала пультовых</p>
-        <p class="desc">Приборы из библиотеки, кабели по цвету сигнала.</p>
-        <ul class="chips"><li>Приборы с фото</li><li>HDMI · SDI · оптика</li><li>Работает на iPad</li></ul>
         <div class="os"><span><svg viewBox="0 0 24 24"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>Windows</span><span><svg viewBox="0 0 24 24"><path d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.8-1.7 0-3.3 1-4.1 2.5-1.8 3.1-.5 7.6 1.3 10.1.8 1.2 1.8 2.6 3.1 2.5 1.2 0 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.4-1-2.4-4.3zM14 5.2c.7-.8 1.1-1.9 1-3-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.2-.6 2.9-1.4z"/></svg>Mac</span><span><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4zM4.3 14a8.2 8.2 0 0 1 0-4h3.4a16 16 0 0 0 0 4zm.8 2h3a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16zm3-8h-3a8 8 0 0 1 4.4-3.6C8 5.6 7.6 6.8 8.1 8zM12 20c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4zm.3 5.6c.6-1.1 1.1-2.3 1.4-3.6h3a8 8 0 0 1-4.4 3.6zm1.7-5.6a16 16 0 0 0 0-4h3.4a8.2 8.2 0 0 1 0 4z"/></svg>Браузер</span></div>
         <div class="cta"><a class="btn main" href="https://slavahoh1976-ops.github.io/signalflow/download/">Страница программы <i>→</i></a><a class="btn ghost" href="https://slavahoh1976-ops.github.io/signalflow/">Открыть в браузере</a></div>
       </div>
@@ -261,8 +243,6 @@ footer a:hover{color:#fff}
       <div class="txt">
         <div class="head"><i class="ico vlp" aria-hidden="true"></i><div><h3>VLP</h3><div class="ver">Версия <b data-ver="vlp">1.0.25</b></div></div></div>
         <p class="tag">Плеер и конвертер видео</p>
-        <p class="desc">Конвертирует, режет, склеивает и сразу показывает на экран.</p>
-        <ul class="chips"><li>DXV 3 · HAP · ProRes · H.264</li><li>Пакетом</li><li>Выход и NDI</li></ul>
         <div class="os"><span><svg viewBox="0 0 24 24"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>Windows</span><span><svg viewBox="0 0 24 24"><path d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.8-1.7 0-3.3 1-4.1 2.5-1.8 3.1-.5 7.6 1.3 10.1.8 1.2 1.8 2.6 3.1 2.5 1.2 0 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.4-1-2.4-4.3zM14 5.2c.7-.8 1.1-1.9 1-3-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.2-.6 2.9-1.4z"/></svg>Mac</span></div>
         <div class="cta"><a class="btn main" href="https://slavahoh1976-ops.github.io/nalley/download/">Страница программы <i>→</i></a></div>
       </div>
@@ -276,8 +256,7 @@ footer a:hover{color:#fff}
       <div class="txt">
         <div class="head"><i class="ico pp" aria-hidden="true"></i><div><h3>Power Pont</h3><div class="ver">Версия <b data-ver="pp">1.1.3</b></div></div></div>
         <p class="tag">Презентации на мероприятиях</p>
-        <p class="desc">Все доклады в одном плейлисте, режим докладчика как в Keynote.</p>
-        <ul class="chips"><li>PPTX · PDF · Keynote</li><li>Кликер</li><li>NDI</li></ul>
+        <ul class="chips"><li>PPTX · PDF</li><li>Кликер</li><li>NDI</li></ul>
         <div class="os"><span><svg viewBox="0 0 24 24"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>Windows</span><span><svg viewBox="0 0 24 24"><path d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.8-1.7 0-3.3 1-4.1 2.5-1.8 3.1-.5 7.6 1.3 10.1.8 1.2 1.8 2.6 3.1 2.5 1.2 0 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.4-1-2.4-4.3zM14 5.2c.7-.8 1.1-1.9 1-3-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.2-.6 2.9-1.4z"/></svg>Mac</span></div>
         <div class="cta"><a class="btn main" href="https://slavahoh1976-ops.github.io/power-pont/download/">Страница программы <i>→</i></a></div>
       </div>
@@ -286,9 +265,7 @@ footer a:hover{color:#fff}
   </article>
 
   <!-- together -->
-  <div class="shead">
-    <h2 class="rv">Как они связаны</h2>
-  </div>
+  <div style="height:110px"></div>
   <div class="flow">
     <div class="step rv"><i class="ico tz" aria-hidden="true"></i><h4>Срочное ТЗ</h4><p>Маски и ТЗ.</p></div>
     <div class="step rv d1"><i class="ico sig" aria-hidden="true"></i><h4>Сигнал</h4><p>Схема пультовой.</p></div>
