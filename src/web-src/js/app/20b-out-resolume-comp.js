@@ -4,8 +4,8 @@
 // файлы Arena 7.13–7.22 (composition, слой, колода, клип-картинка). Пути к картинкам — относительные
 // (compositionIsRelative="1", как у композиций, собранных Media Manager → Collect): .avc и папка masks лежат рядом,
 // и Arena находит файлы на любом компьютере. Разделитель путей у Windows и Mac разный — в архиве два .avc.
-// Картинка слоя — размером с композицию, маска на своём месте, вокруг чёрное; режим слоя — Add (как по умолчанию
-// в Arena 7.13), поэтому чёрное не закрывает нижние слои. Клип ставится 1:1 по центру — без сдвигов и масштаба.
+// 4.6.27: картинка слоя — оригинальная маска (её разрешение, имя как в ТЗ); Arena ставит её по центру 1:1.
+// Режим слоя — Add (как по умолчанию в Arena 7.13): чёрное в маске не закрывает нижние слои.
 function resCompXml(o, name, W, H, layers, win) {
   let id = Date.now();
   const T = (k) => "\t".repeat(k), E = resXmlEsc, nm = E(name), deckId = id++, cols = 4;
@@ -84,13 +84,13 @@ function resCompXml(o, name, W, H, layers, win) {
     L.push(T(5) + "</ParamRange>", T(4) + "</Params>", T(3) + "</Transport>");
     L.push(T(3) + '<ClipView name="ClipView">', T(4) + '<FoldParams name="FoldParams"/>', T(3) + "</ClipView>");
     L.push(T(3) + '<VideoTrack name="VideoTrack" manualDuration="0">');
-    L.push(T(4) + '<Params name="Params">', ...PR(5, "Width", W), ...PR(5, "Height", H));
+    L.push(T(4) + '<Params name="Params">', ...PR(5, "Width", ly.w || W), ...PR(5, "Height", ly.h || H));
     for (const ch of ["RScale", "GScale", "BScale", "AScale"]) L.push(T(5) + '<Param name="' + ch + '" T="BOOL" default="1" value="1"/>');
     L.push(T(4) + "</Params>");
     L.push(...transform(4));
     L.push(T(4) + '<ChoosableMixer name="Blend"/>');
     L.push(T(4) + "<PrimarySource>");
-    L.push(T(5) + '<VideoSource name="VideoSource" width="' + W + '" height="' + H + '" type="VideoFormatReaderSource">');
+    L.push(T(5) + '<VideoSource name="VideoSource" width="' + (ly.w || W) + '" height="' + (ly.h || H) + '" type="VideoFormatReaderSource">');
     L.push(T(6) + '<RenderPass name="RenderPassChain" type="RenderPassChain" uniqueTypeId="RenderPassChain" uniqueId="' + id++ + '" baseType="RenderPassChain"/>');
     L.push(T(6) + '<VideoFormatReaderSource fileName="' + f + '"/>');
     L.push(T(5) + "</VideoSource>");
@@ -102,41 +102,30 @@ function resCompXml(o, name, W, H, layers, win) {
   L.push("</Composition>", "");
   return L.join("\r\n");
 }
-// картинки слоёв: каждая маска — на своём месте в композиции W×H (режим «Композиция» — все маски на одном слое)
+// 4.6.27: картинки слоёв — оригинальные маски, как в ТЗ: своё разрешение, без фона композиции, то же имя файла.
+// Arena ставит картинку по центру композиции в её родном разрешении — так же, как маска стоит в режиме «1:1 по центру».
+// Каждая маска — на своём слое (в режиме «Композиция» слайсы всё равно берут картинку всей композиции).
 async function resCompLayers(o, keys, byLayer, W, H) {
-  const groups = byLayer ? keys.map((k) => [k]) : [keys], all = outSources(), out = [], srcOf = outSrcFactory(32e3);
-  for (let gi = 0; gi < groups.length; gi++) {
-    const ks = groups[gi], src = all.find((q) => q.k === ks[0]);
-    const label = byLayer ? outSrcShort(src && src.name) || "mask " + (gi + 1) : o.name || "masks";
-    busy("Resolume: слой ".concat(gi + 1, " из ", groups.length, "…"));
+  const all = outSources(), out = [], uniq = uniqueNamer();
+  for (let gi = 0; gi < keys.length; gi++) {
+    const k = keys[gi], src = all.find((q) => q.k === k), id = k.slice(2);
+    const label = outSrcShort(src && src.name) || "mask " + (gi + 1);
+    busy("Resolume: маска ".concat(gi + 1, " из ", keys.length, "…"));
     await tick();
-    const r = await renderBands(W, H, (ctx) => {
-      ctx.save();
-      ctx.fillStyle = "#000";
-      ctx.fillRect(0, 0, W, H);
-      for (const k of ks) {
-        const CM = outComp(o, k);
-        if (!CM) continue;
-        ctx.save();
-        ctx.translate(CM.x, CM.y);
-        ctx.scale(CM.sx, CM.sy);
-        ctx.beginPath();
-        ctx.rect(0, 0, CM.mw, CM.mh);
-        ctx.clip();
-        ctx.fillStyle = "#000";
-        ctx.fillRect(0, 0, CM.mw, CM.mh);
-        const Tq = srcOf(k);
-        if (Tq) {
-          ctx.scale(1 / Tq.s, 1 / Tq.s);
-          ctx.imageSmoothingEnabled = Tq.s < 1 || Math.abs(CM.sx - 1) > 1e-9 || Math.abs(CM.sy - 1) > 1e-9;
-          ctx.drawImage(Tq.cv, 0, 0);
-        }
-        ctx.restore();
-      }
-      ctx.restore();
-    });
-    const file = "layer" + String(gi + 1).padStart(2, "0") + "-" + safeFile(label, "mask").slice(0, 80) + ".png";
-    out.push({ name: label, file, png: r.png });
+    let r = null, base = "";
+    if (k[0] === "f") {
+      const f = project.fields.find((q) => q.id === id);
+      if (f) r = await renderFieldPNG(f), base = fieldFileBase(f);
+    } else if (k[0] === "c") {
+      const c = (project.cuts || []).find((q) => q.id === id);
+      if (c) r = await renderCutPNG(c), base = cutFileBase(c);
+    } else {
+      const st = project.screens.find((q) => q.uid === id);
+      if (st) r = await renderPNG(st), base = maskFileBase(st);
+    }
+    if (!r || !r.png) continue;
+    const CM = outComp(o, k);
+    out.push({ name: label, file: uniq(base) + ".png", png: r.png, w: r.w || (src ? src.w : W), h: r.h || (src ? src.h : H), CM });
   }
   return out;
 }
@@ -156,7 +145,12 @@ async function outResolumeComp(o) {
     ];
     const txt = [
       "Resolume Arena — композиция и Advanced Output «" + (o.name || "") + "» (LED Pixel Mask Generator " + APP_VERSION + ")", "",
-      "Композиция " + W + "×" + H + ", слоёв: " + layers.length + (byLayer ? " — каждая маска на своём слое (маска 1 — Слой 1)." : " — все маски на одном слое."),
+      "Композиция " + W + "×" + H + ", слоёв: " + layers.length + " — каждая маска на своём слое (маска 1 — Слой 1)" + (byLayer ? "." : "; слайсы берут картинку всей композиции."),
+      "В папке masks — оригинальные маски, как в ТЗ: их разрешение, без фона, те же имена. Arena ставит каждую по центру композиции 1:1.",
+      ...layers.filter((ly) => ly.CM && (ly.CM.fit !== "native" || Math.abs(ly.CM.x * 2 + ly.w * ly.CM.sx - W) > 1 || Math.abs(ly.CM.y * 2 + ly.h * ly.CM.sy - H) > 1)).map((ly) => {
+        const C = ly.CM, sc = (v) => +(v * 100).toFixed(2), px = Math.round(C.x + ly.w * C.sx / 2 - W / 2), py = Math.round(C.y + ly.h * C.sy / 2 - H / 2);
+        return "  Слой «" + ly.name + "»: в мэппинге маска не 1:1 по центру — в Arena у клипа поставьте Transform: " + (Math.abs(C.sx - C.sy) < 1e-9 ? "Scale " + sc(C.sx) + "%" : "Scale W " + sc(C.sx) + "%, Scale H " + sc(C.sy) + "%") + (px || py ? ", Position X " + px + ", Position Y " + py : "") + ".";
+      }),
       "",
       "1. Распакуйте папку «" + base + "» целиком (например, в «Документы / Resolume Arena / Compositions»).",
       "   Файл .avc и папка masks должны лежать рядом — пути к картинкам записаны относительно композиции.",

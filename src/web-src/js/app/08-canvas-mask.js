@@ -125,6 +125,7 @@ function draw() {
   drawQueued = false;
   if (ui.page === "mask") try {
     zoneSync(S());
+    infoItemsUI();
   } catch (e) {}
   selBadgeSync();
   syncZoomLabel();

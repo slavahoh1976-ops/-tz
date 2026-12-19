@@ -106,12 +106,12 @@
         <div class="row" id="tTvTextRow" hidden><label for="tTvText">Текст строки</label><div class="ctl"><input type="text" id="tTvText" class="grow" maxlength="300" spellcheck="false" autocomplete="off"></div></div>
         <div class="tvprev" id="tTvPrevBox" title="Так примерно будет выглядеть генерация — пример на маске 7×4 кабинета"><canvas id="tTvPrev"></canvas></div>
         <p class="hint" id="tTvWide" hidden>Есть широкие экраны — для них хорошо подойдёт «Бегущая строка». <button class="b" id="tTvWideUse" type="button">Выбрать</button></p>
-        <div class="row"><span class="lbl">Длительность, с</span><div class="ctl"><div class="seg" id="tTvDur" role="group" aria-label="Длительность, секунд"><button data-v="5">5</button><button data-v="10">10</button><button data-v="15">15</button><button data-v="20">20</button><button data-v="25">25</button><button data-v="30">30</button></div></div></div>
+        <div class="row"><span class="lbl">Длительность, с</span><div class="ctl"><div class="seg" id="tTvDur" role="group" aria-label="Длительность, секунд"><button data-v="5">5</button><button data-v="10">10</button><button data-v="15">15</button><button data-v="20">20</button><button data-v="25">25</button><button data-v="30">30</button><button data-v="60">60</button></div></div></div>
         <div class="row"><span class="lbl">Кадров в секунду</span><div class="ctl"><div class="seg" id="tTvFps" role="group" aria-label="Кадров в секунду"><button data-v="25" data-k="lo">25</button><button data-v="50" data-k="hi">50</button></div></div></div>
         <p class="hint" id="tTvNote"></p>
         <div class="hint tvsize" id="tTvSize" title="Примерно: вес зависит от рисунка; для DXV и HAP — по пробным кадрам выбранной генерации с её настройками"></div>
       </div>
-      <div class="btns"><button class="x" id="tSave">Сохранить ТЗ Resolume</button></div>
+      <div class="btns"><button class="x" id="tSave">Сохранить ТЗ Resolume</button><button class="b" id="tVidExp" title="Видео генераций отдельным архивом, без ТЗ: для каждой маски — какие генерации сделать">Экспорт видео…</button></div>
       <p class="hint" id="tNote">ZIP с папкой: PPTX по шаблону, такой же PDF и PNG каждой маски и поля и файл проекта.</p>
     </div></details>
 
@@ -705,7 +705,7 @@
 
     <details class="sec no-pix" open><summary>ИНФОРМАЦИЯ</summary><div class="sec-body">
       <div class="row" id="guidesRow"><span class="lbl">Направляющие</span><div class="ctl"><label class="chk"><input type="checkbox" id="gCircle"> Круг</label><label class="chk"><input type="checkbox" id="gDiag"> Линии через центр</label></div></div>
-      <label class="chk no-strip no-vol"><input type="checkbox" id="showInfo"> Информация о маске (в левом нижнем углу)</label>
+      <label class="chk no-strip no-vol"><input type="checkbox" id="showInfo"> Информация о маске (в левом нижнем углу)</label><div class="infoitems no-strip no-vol" id="infoItems" hidden></div>
       <div class="info"><span id="infoRes"></span><span id="infoPhys"></span><span id="infoCab"></span></div>
       <div class="status" id="status" aria-live="polite"></div>
     </div></details>
@@ -913,6 +913,21 @@
       <div class="set-sec"><div class="set-h">Инструкция</div>
         <div class="btns"><button class="b authors-btn help-q" id="setHelp">Как пользоваться</button><button class="b authors-btn" id="setAuthors">Авторы · Telegram</button></div></div>
           </div>
+  </div>
+</div>
+<div class="help" id="vexModal" hidden role="dialog" aria-modal="true" aria-labelledby="vexTitle">
+  <div class="help-card vex-card">
+    <div class="help-head"><h2 id="vexTitle">Экспорт видео</h2><button class="b sq x2" id="vexClose" aria-label="Закрыть">✕</button></div>
+    <div class="vex-body">
+      <p class="hint" id="vexInfo"></p>
+      <div class="row"><span class="lbl">Длительность, с</span><div class="ctl"><div class="seg" id="vexDur" role="group" aria-label="Длительность, секунд"><button type="button" data-v="5">5</button><button type="button" data-v="10">10</button><button type="button" data-v="15">15</button><button type="button" data-v="20">20</button><button type="button" data-v="25">25</button><button type="button" data-v="30">30</button><button type="button" data-v="60">60</button></div></div></div>
+      <div class="row"><span class="lbl">Кадров в секунду</span><div class="ctl"><div class="seg" id="vexFps" role="group" aria-label="Кадров в секунду"></div></div></div>
+      <div class="vex-sec">Для всех масок <span class="hint">— нажмите генерацию, чтобы включить или снять её сразу у всех</span></div>
+      <div class="vex-all" id="vexAll"></div>
+      <div class="vex-sec">По маскам</div>
+      <div id="vexList"></div>
+    </div>
+    <div class="vex-foot"><span class="hint" id="vexSum"></span><button class="x" id="vexGo">Сохранить видео</button></div>
   </div>
 </div>
 <div class="help" id="help" hidden role="dialog" aria-modal="true" aria-labelledby="helpTitle">
