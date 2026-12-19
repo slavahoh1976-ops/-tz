@@ -256,6 +256,7 @@ async function ufAddFiles(files) {
   // сразу выбираем его для масок проекта
   if (project && project.tz) {
     project.tz.maskFont = "U";
+    mfRemember("U");
     if (typeof applyMaskFont === "function") applyMaskFont();
     if (typeof changed === "function") changed();
     else requestDraw();
@@ -279,6 +280,7 @@ if ($("mFontFile")) {
       localStorage.removeItem(UF_KEY);
     } catch (e) {}
     await ufApply();
+    if (mfDefault() === "U") mfRemember("HS");
     if (project && project.tz && project.tz.maskFont === "U") {
       project.tz.maskFont = "HS";
       if (typeof changed === "function") changed();

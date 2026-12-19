@@ -52,7 +52,7 @@ function infoBase(st) {
     if (p && p[0] < st.cabCols && p[1] < st.cabRows) nb++;
   }
   return [
-    "Кабинет: ".concat(t ? t[3] + "×" + t[4] + " мм, " : "").concat(st.cabWpx, "×").concat(st.cabHpx, " px"),
+    "Кабинет: ".concat(t ? t[3] + "×" + t[4] + " мм, " : typeMM(st)[2] ? ucMM(typeMM(st)[0]) + "×" + ucMM(typeMM(st)[1]) + " мм, " : "").concat(st.cabWpx, "×").concat(st.cabHpx, " px"),
     "Разрешение экрана: ".concat(W, "×").concat(H, " px"),
     "Физический размер: ".concat(m(pw), "×").concat(m(ph), " м").concat(known ? "" : " (условно)"),
     "Кабинетов всего: ".concat(total - nb)
@@ -275,6 +275,8 @@ function normalizeScreen(d) {
     const t = TYPES.find((t2) => t2[1] === st.cabWpx && t2[2] === st.cabHpx);
     st.cabinetTypeName = t ? t[0] : "";
   }
+  // 4.6.29: свой кабинет — его размер в мм
+  if (Array.isArray(d.cabMM) && +d.cabMM[0] > 0 && +d.cabMM[1] > 0) st.cabMM = [Math.min(1e4, +d.cabMM[0]), Math.min(1e4, +d.cabMM[1])];
   for (const k of ["pixelColor", "numberColor"]) if (d[k] && typeof d[k] === "object") st[k] = col(+d[k].r || 0, +d[k].g || 0, +d[k].b || 0, d[k].a == null ? 1 : +d[k].a);
   st.inscriptionIndex = clampI(d.inscriptionIndex, INSC.length);
   st.numSize = +d.numSize > 0 ? Math.max(1, Math.min(1000, Math.round(+d.numSize))) : 0;
@@ -415,6 +417,7 @@ function normalizeScreen(d) {
     if ((dx !== 0 || dy !== 0) && Math.abs(dx) <= 2e4 && Math.abs(dy) <= 2e4) st.cabShift[String(k).trim()] = [dx, dy];
   }
   keepRest(st, d);
+  if (typeof ucSessionFrom === "function") ucSessionFrom(st); // 4.6.29: свой кабинет из чужого проекта
   return st;
 }
 // 2.0.114: при открытии проекта сохраняем и те параметры из файла, которые проверка выше не знает
@@ -497,8 +500,9 @@ function syncUI() {
   if (window.screensUI) window.screensUI.sync();
   $("scrRenum").checked = project.renumber !== false;
   const ti = TYPES.findIndex((t) => t[0] === st.cabinetTypeName);
-  $("cabType").value = ti >= 0 ? ti : "";
+  $("cabType").value = ti >= 0 ? ti : "custom";
   if (window.cabTypeUI) window.cabTypeUI.sync();
+  if (typeof ucSyncRows === "function") ucSyncRows(st, ti < 0);
   $("wpx").value = st.cabWpx;
   $("hpx").value = st.cabHpx;
   $("cols").value = st.cabCols;

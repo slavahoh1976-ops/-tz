@@ -184,6 +184,7 @@ for (const id of ["mFont", "fbMFont"]) {
       return;
     }
     project.tz.maskFont = e.target.value;
+    mfRemember(e.target.value); // 4.6.29: остаётся и для новых проектов
     applyMaskFont();
     if (typeof changed === "function") changed();
     else requestDraw();

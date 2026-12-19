@@ -206,6 +206,8 @@ async function runSelfTest() {
     a.blackCabinets = ["0,0"];
     $("btnAddScreen").click();
     Object.assign(S(), { name: "Левый", cabCols: 4, cabRows: 4 });
+    // 4.6.29: в новом проекте общего поля нет — тест создаёт его сам (раньше падал здесь)
+    if (!project.fields.length) project.fields.push(freshField(0));
     const f = project.fields[0];
     f.items = [{ uid: project.screens[0].uid, x: 0, y: 0, rot: 0 }, { uid: project.screens[1].uid, x: 1536, y: 0, rot: 45 }];
     project.tz.fields[f.id] = true;
@@ -235,14 +237,8 @@ async function runSelfTest() {
   }
 }
 $("appicon").src = "data:image/png;base64," + ICON_B64;
-fillSelect($("cabType"), TYPES.map((t) => t[0]));
-// 2.0.98: в конце списка — «Своё разрешение» (как у проекции, ТВ и pixel drop)
-{
-  const o = document.createElement("option");
-  o.value = "";
-  o.textContent = "Своё разрешение";
-  $("cabType").appendChild(o);
-}
+// 4.6.29: стандартные кабинеты, за ними свои (по порядку добавления), в конце — «Свой кабинет…»
+ucFillCabType();
 // 2.0.117: список типов кабинетов — с цветным прямоугольником перед названием (цвет кабинета)
 window.cabTypeUI = swatchSelect($("cabType"), (v) => v === "" || !TYPES[+v] ? null : "rgb(".concat(TYPES[+v][5].join(","), ")"));
 // 2.0.164: такие же списки с жирной цветной точкой — у экранов, у типа кабинета кольца и у списка колец

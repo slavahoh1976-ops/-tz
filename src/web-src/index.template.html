@@ -361,7 +361,10 @@
     </div></details>
     <details class="sec led-only" open><summary>ДАННЫЕ</summary><div class="sec-body" id="ledData">
       <div class="row"><label for="cabType">Тип кабинета</label><div class="ctl"><select id="cabType" class="grow"></select></div></div>
-      <div class="row"><label for="wpx">Пиксели кабинета</label><div class="ctl"><input type="number" id="wpx" min="1" class="w-md" inputmode="numeric" aria-label="Ширина кабинета, px"><span class="unit">×</span><input type="number" id="hpx" min="1" class="w-md" inputmode="numeric" aria-label="Высота кабинета, px"><span class="unit">px</span></div></div>
+      <div class="row cu-row" id="cuRow1" hidden><label for="cuMw">Размер кабинета</label><div class="ctl"><input type="text" id="cuMw" class="num w-md" style="text-align:right" inputmode="decimal" aria-label="Ширина кабинета, мм"><span class="unit">×</span><input type="text" id="cuMh" class="num w-md" style="text-align:right" inputmode="decimal" aria-label="Высота кабинета, мм"><span class="unit">мм</span></div></div>
+      <div class="row cu-row" id="cuRow2" hidden><label for="cuPw">Разрешение кабинета</label><div class="ctl"><input type="number" id="cuPw" min="1" class="w-md" inputmode="numeric" aria-label="Ширина кабинета, px"><span class="unit">×</span><input type="number" id="cuPh" min="1" class="w-md" inputmode="numeric" aria-label="Высота кабинета, px"><span class="unit">px</span></div></div>
+      <div class="row cu-row" id="cuRow3" hidden><span class="lbl"></span><div class="ctl"><button class="b" id="cuSave" title="Добавить этот кабинет в конец списка «Тип кабинета». Хранится в программе; удалить — в ⚙ Настройках">Сохранить в список</button><span class="hint" id="cuNote"></span></div></div>
+      <div class="row" id="pxRow"><label for="wpx">Пиксели кабинета</label><div class="ctl"><input type="number" id="wpx" min="1" class="w-md" inputmode="numeric" aria-label="Ширина кабинета, px"><span class="unit">×</span><input type="number" id="hpx" min="1" class="w-md" inputmode="numeric" aria-label="Высота кабинета, px"><span class="unit">px</span></div></div>
       <div class="row"><label for="cols">Кабинеты</label><div class="ctl"><input type="number" id="cols" min="1" class="w-md" inputmode="numeric" aria-label="Кабинетов по горизонтали"><span class="unit">×</span><input type="number" id="rows" min="1" class="w-md" inputmode="numeric" aria-label="Кабинетов по вертикали"><span class="unit">шт.</span></div></div>
       <div class="row"><label for="physW">Размер</label><div class="ctl"><input type="text" id="physW" class="num w-md" style="text-align:right" inputmode="decimal" aria-label="Ширина, м"><span class="unit">×</span><input type="text" id="physH" class="num w-md" style="text-align:right" inputmode="decimal" aria-label="Высота, м"><span class="unit">м</span></div></div>
       <div class="row"><label for="pixColor">Цвет маски</label><div class="ctl"><input type="color" id="pixColor"><span class="unit num" id="pixRGB"></span></div></div>
@@ -910,6 +913,13 @@
       <div class="set-sec"><div class="set-h">Язык программы · Language</div>
         <div class="langpill no-i18n" id="setLang" role="group" aria-label="Language"><button type="button" data-v="ru" lang="ru" title="Русский">RU</button><button type="button" data-v="en" lang="en" title="English">ENG</button></div>
         <p class="hint">Меняет язык кнопок, подсказок, сообщений, справки и надписей на масках. Язык ТЗ по умолчанию — такой же; его можно поменять в разделе «Экспорт» («Язык ТЗ»). Свои названия экранов и тексты не переводятся.</p></div>
+      <div class="set-sec"><div class="set-h">Свои кабинеты</div>
+        <div class="uc-list" id="setCabs"></div>
+        <div class="btns"><button class="b" id="setCabsDel">Удалить все свои кабинеты</button></div>
+        <p class="hint">Добавляются в «Тип кабинета» → «Свой кабинет…» и хранятся в программе — каждый новый последним в списке. Экраны, где кабинет уже выбран, его не потеряют.</p></div>
+      <div class="set-sec"><div class="set-h">Шрифт надписей масок</div>
+        <div class="btns"><span class="set-font" id="setFontName"></span><button class="b" id="setFontReset">Сбросить на HohSans</button></div>
+        <p class="hint">Выбранный шрифт остаётся и для новых проектов, и после «Нового» — сбрасывается только здесь.</p></div>
       <div class="set-sec"><div class="set-h">Инструкция</div>
         <div class="btns"><button class="b authors-btn help-q" id="setHelp">Как пользоваться</button><button class="b authors-btn" id="setAuthors">Авторы · Telegram</button></div></div>
           </div>

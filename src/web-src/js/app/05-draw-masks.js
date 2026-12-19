@@ -928,7 +928,10 @@ const hex = (c) => "#" + to255(c).map((v) => v.toString(16).padStart(2, "0")).jo
 const fromHex = (h) => col(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
 function typeMM(st) {
   const t = TYPES.find((t2) => t2[0] === st.cabinetTypeName);
-  return t ? [t[3], t[4], true] : [500, 500, false];
+  if (t) return [t[3], t[4], true];
+  // 4.6.29: свой кабинет — свои мм
+  const m = st.cabMM;
+  return Array.isArray(m) && m[0] > 0 && m[1] > 0 ? [+m[0], +m[1], true] : [500, 500, false];
 }
 function physM(st) {
   if (st.kind === "ring") {

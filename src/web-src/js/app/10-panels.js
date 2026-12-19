@@ -385,8 +385,9 @@ bindNum("hpx", "cabHpx");
 for (const id of ["wpx", "hpx"]) $(id).addEventListener("input", () => {
   const st = S(), t = TYPES.find((q) => q[0] === st.cabinetTypeName);
   if (t && (t[1] !== st.cabWpx || t[2] !== st.cabHpx)) {
+    st.cabMM = [t[3], t[4]]; // 4.6.29: мм остаются от прежнего кабинета — дальше «Свой кабинет»
     st.cabinetTypeName = "";
-    $("cabType").value = "";
+    $("cabType").value = "custom";
     if (window.cabTypeUI) window.cabTypeUI.sync();
   }
 });
@@ -450,17 +451,23 @@ stepper("projVer", (d) => {
   scheduleAutosave();
 });
 $("cabType").addEventListener("change", (e) => {
-  if (e.target.value === "") {
-    S().cabinetTypeName = "";
+  if (e.target.value === "custom" || e.target.value === "") {
+    // 4.6.29: «Свой кабинет…» — размер (мм) и разрешение (px) вписываются в окошках ниже
+    const st = S(), [mw, mh] = typeMM(st);
+    st.cabMM = [mw, mh];
+    st.cabinetTypeName = "";
     syncUI();
     changed({ forcePhys: true });
-    $("wpx").focus();
-    status("Своё разрешение: впишите пиксели кабинета", true);
+    $("cuMw").focus();
+    $("cuMw").select();
+    status("Свой кабинет: впишите размер и разрешение — «Сохранить» добавит его в конец списка", true);
     return;
   }
   const t = TYPES[+e.target.value];
   if (!t) return;
   Object.assign(S(), { cabinetTypeName: t[0], cabWpx: t[1], cabHpx: t[2], pixelColor: fromRGB(t[5]) });
+  if (t.user) S().cabMM = [t[3], t[4]];
+  else delete S().cabMM;
   syncUI();
   changed({ forcePhys: true });
 });

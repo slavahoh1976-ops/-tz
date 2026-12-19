@@ -2,7 +2,7 @@ function freshField(k) {
   return { id: newUid(), name: k ? "Общее поле ".concat(k + 1) : "Общее поле", items: [], title: { on: true, x: 0, y: 0, size: 0, meters: false }, stack: false };
 }
 function freshFieldState() {
-  return { fields: [], fieldCur: 0, cuts: [], cutCur: 0, outs: [], outCur: 0, tz: { tpl2: true, tpl3: true, tpl4: true, tpl5: true, tpl6: true, fields: {}, masks: {}, cuts: {}, overview: true, projZip: true, imgPer: 0, maskPer: 0, maskPerS: {}, evenSize: true, lab: { res: true, name: true, phys: true, file: false }, maskGrid: "", req: {}, notes: {}, pos: {}, mpos: {} } };
+  return { fields: [], fieldCur: 0, cuts: [], cutCur: 0, outs: [], outCur: 0, tz: { maskFont: mfDefault(), tpl2: true, tpl3: true, tpl4: true, tpl5: true, tpl6: true, fields: {}, masks: {}, cuts: {}, overview: true, projZip: true, imgPer: 0, maskPer: 0, maskPerS: {}, evenSize: true, lab: { res: true, name: true, phys: true, file: false }, maskGrid: "", req: {}, notes: {}, pos: {}, mpos: {} } };
 }
 function loadFieldState(d, raw) {
   const seen = /* @__PURE__ */ new Set();
