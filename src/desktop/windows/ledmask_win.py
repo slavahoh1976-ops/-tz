@@ -135,6 +135,10 @@ class Api:
         return True
 
     def c_selftestDone(self, a):
+        # 4.6.29: отметка «самотест закончен» — таймер ожидания больше не затирает журнал
+        if getattr(self, "_st_done", False):
+            return True
+        self._st_done = True
         os.makedirs(SELFTEST or DATA_DIR, exist_ok=True)
         with open(os.path.join(SELFTEST or DATA_DIR, "selftest.log"), "w", encoding="utf-8") as fh:
             fh.write(a.get("log", ""))
@@ -320,6 +324,8 @@ def main():
         window.events.loaded += on_loaded
 
         def timeout():
+            if getattr(api, "_st_done", False):
+                return
             try:
                 diag.append("late: %s" % window.evaluate_js(
                     "JSON.stringify({errors: window.__errs || [], platform: typeof PLATFORM !== 'undefined' ? PLATFORM : null, "
@@ -330,7 +336,11 @@ def main():
                 diag.append("late: %s" % ex)
             api.c_selftestDone({"log": "SELFTEST TIMEOUT\n" + "\n".join(diag)})
 
-        threading.Timer(200, timeout).start()
+        # 4.6.29: таймер — фоновый: после закрытия окна не держит программу (раньше через 200 с
+        # затирал готовый журнал «SELFTEST DONE» надписью «SELFTEST TIMEOUT»)
+        tm = threading.Timer(200, timeout)
+        tm.daemon = True
+        tm.start()
 
     webview.start(gui="edgechromium", private_mode=False, storage_path=os.path.join(DATA_DIR, "WebView"), debug=False)
 
