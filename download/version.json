@@ -1,19 +1,19 @@
 {
- "version": "4.6.28",
- "notes": "Логотип VIDEO LAND в шапке. Экспорт видео отдельными роликами, расширенный блок «Информация», тестовые видео 60 секунд, маски в композиции Resolume 1:1.",
+ "version": "4.6.29",
+ "notes": "Свой кабинет: размер в мм и разрешение, сохраняется в конце списка; удаление своих кабинетов в Настройках. Выбранный шрифт надписей не сбрасывается после «Нового».",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "a646199ee76ab779bed3482ce4a49b5d3167b3cd8764f78728c8cc93424919d5"
+  "sha256": "93116e5d36320097a69d5709506b88fb3d14bb0d54f3fbc9ad0bd08d39151295"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "537c6db007c197cdf38a3d45b6bac4e9bc87280ec9b83ac8585d79221b0119ea"
+  "sha256": "1e8ed6bd73f57f9407710bc76d37ea8244877aea68b7e4c3461fd9d2dbbc053b"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"
  },
  "windows_setup": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/windows-setup-latest/LED-Pixel-Mask-Generator-Setup.exe",
-  "sha256": "4af5265091068e91e6a914d9eef3e57b325d124ebc8d86e46ff9320b63af2bdf"
+  "sha256": "9e679bc02d0f219baede9706771dcee0ff5f079df2df091c9c748ef147fb6fc9"
  }
 }
