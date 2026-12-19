@@ -2783,3 +2783,27 @@ html[data-page=cut] .fbar .fb-ins { display: none; }
 .fb-split { display: inline-flex; }
 .fb-split .fb-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .fb-split .fb-arr { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; padding-left: 4px; padding-right: 4px; min-width: 0; }
+
+/* 4.6.27: строки блока «Информация» — галочками столбиком */
+.infoitems { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px 26px; padding-left: 10px; border-left: 2px solid var(--line); }
+.infoitems .chk { font-size: 12.5px; padding: 2px 0; }
+.infoitems[hidden] { display: none; }
+
+/* 4.6.27: окно «Экспорт видео» */
+.vex-card { max-width: 920px; display: flex; flex-direction: column; max-height: calc(100vh - 40px); }
+.vex-body { overflow: auto; padding: 4px 18px 10px; flex: 1; }
+.vex-sec { margin: 14px 0 6px; font-weight: 700; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; opacity: .8; }
+.vex-sec .hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.vex-all { display: flex; flex-wrap: wrap; gap: 6px; }
+.vex-chip { appearance: none; border: 1px solid var(--line); background: var(--field); color: var(--fg); font: 600 12.5px/1.2 var(--font-ui); padding: 6px 10px; border-radius: 999px; cursor: pointer; }
+.vex-chip:hover { border-color: var(--accent); }
+.vex-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.vex-chip.part { border-color: var(--accent); color: var(--accent); }
+.vex-row { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+.vex-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vex-head b { font-size: 14px; }
+.vex-res { color: var(--muted); font-size: 12.5px; margin-right: auto; }
+.vex-mini { padding: 4px 10px; font-size: 12px; min-height: 0; }
+.vex-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 12px; margin-top: 8px; }
+.vex-g { font-size: 12.5px; padding: 2px 0; }
+.vex-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--line); flex-wrap: wrap; }

@@ -14,7 +14,7 @@ function infoRect(ctx, st, s, W, H) {
   const h = lines.length * lh + pad * 2 - (lh - fs);
   return { x: fs * 0.8, y: H * s - fs * 0.8 - h, w, h, fs, pad, lh, lines };
 }
-function infoLines(st) {
+function infoBase(st) {
   const [W, H] = dims(st), [pw, ph, known] = physM(st), m = (v) => compactM(v);
   if (st.kind === "tv") {
     const g = tvGeom(st), out = ["Панель: ".concat(g.pw, "×").concat(g.ph, " px").concat(+g.T.rot ? " · вертикально" : "").concat(g.T.diag > 0 ? " · ".concat(g.T.diag, "″") : ""), "Панелей: ".concat(g.nx, "×").concat(g.ny), "Разрешение: ".concat(W, "×").concat(H, " px")];
@@ -57,6 +57,89 @@ function infoLines(st) {
     "Физический размер: ".concat(m(pw), "×").concat(m(ph), " м").concat(known ? "" : " (условно)"),
     "Кабинетов всего: ".concat(total - nb)
   ];
+}
+// 4.6.27: строки блока «Информация» выбираются галочками (st.infoSel: ключ → вкл/выкл; нет ключа — как по умолчанию).
+// По умолчанию включены прежние строки, так что старые проекты выглядят как раньше.
+const INFO_DATE = () => {
+  const d = new Date(), z = (n) => (n < 10 ? "0" : "") + n;
+  return z(d.getDate()) + "." + z(d.getMonth() + 1) + "." + d.getFullYear();
+};
+function infoRatio(W, H) {
+  const g = (a, b) => b ? g(b, a % b) : a, d = g(W, H) || 1, a = W / d, b = H / d;
+  return (a <= 64 && b <= 64 ? a + ":" + b + " · " : "") + (W / Math.max(1, H)).toFixed(2).replace(/\.?0+$/, "");
+}
+const infoNum = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+function infoItems(st) {
+  const [W, H] = dims(st), [pw, ph, known] = physM(st), m = (v) => compactM(v), out = [];
+  const add = (k, label, text, def) => out.push({ k, label, text, def: !!def });
+  const name = String(st.name || "").trim(), led = !st.kind || st.kind === "led";
+  if (led) {
+    const t = TYPES.find((t2) => t2[0] === st.cabinetTypeName), base = infoBase(st), black = new Set([...st.blackCabinets || [], ...shapeOff(st)]);
+    let nb = 0;
+    for (const k of black) {
+      const p = parseKey(k);
+      if (p && p[0] < st.cabCols && p[1] < st.cabRows) nb++;
+    }
+    if (name) add("name", "Экран", "Экран: " + name);
+    if (t) add("type", "Тип кабинета", "Тип кабинета: " + String(t[0]).replace(/\s*-\s*\(\d+x\d+\)\s*$/, "").replace(/\s+/g, " "));
+    add("cab", "Кабинет", base[0], true);
+    if (t) add("pitch", "Шаг пикселя", "Шаг пикселя: " + +(t[3] / Math.max(1, st.cabWpx)).toFixed(2) + (Math.abs(t[3] / st.cabWpx - t[4] / st.cabHpx) > 0.01 ? "×" + +(t[4] / Math.max(1, st.cabHpx)).toFixed(2) : "") + " мм");
+    add("grid", "Кабинетов (столбцы × ряды)", "Кабинетов: " + st.cabCols + "×" + st.cabRows);
+    add("res", "Разрешение экрана", base[1], true);
+    add("phys", "Физический размер", base[2], true);
+    if (known) add("area", "Площадь", "Площадь: " + +(pw * ph).toFixed(2) + " м²");
+    add("total", "Кабинетов всего", base[3], true);
+    add("blank", "Погашено", "Погашено кабинетов: " + nb);
+  } else {
+    // у проекции, ТВ-панелей, колец, трубок, Pixel drop — свои строки, все включены по умолчанию
+    if (name) add("name", "Экран", "Экран: " + name);
+    infoBase(st).forEach((l, i) => add("b" + i, String(l).split(":")[0], l, true));
+    if (known && !infoBase(st).some((l) => /^Площадь/.test(l))) add("area", "Площадь", "Площадь: " + +(pw * ph).toFixed(2) + " м²");
+  }
+  add("pix", "Пикселей всего", "Пикселей: " + infoNum(W * H));
+  add("ratio", "Соотношение сторон", "Соотношение сторон: " + infoRatio(W, H));
+  const pn = typeof project !== "undefined" && project ? String(project.name || "").trim() : "";
+  if (pn) add("proj", "Проект", "Проект: " + pn);
+  add("date", "Дата", "Дата: " + INFO_DATE());
+  return out;
+}
+const infoOn = (st, it) => st.infoSel && typeof st.infoSel[it.k] === "boolean" ? st.infoSel[it.k] : it.def;
+function infoLines(st) {
+  if (st.kind === "vol") return infoBase(st);
+  const l = infoItems(st).filter((it) => infoOn(st, it)).map((it) => it.text);
+  return l.length ? l : [""];
+}
+// галочки под «Информация о маске» — столбиком
+function infoItemsUI() {
+  const box = $("infoItems");
+  if (!box) return;
+  const st = S(), on = !!st.showInfo && st.kind !== "vol";
+  box.hidden = !on;
+  if (!on) return;
+  const items = infoItems(st), sig = items.map((it) => it.k + "=" + it.label).join("|");
+  if (box.dataset.sig === sig) {
+    // тот же набор строк — только отметки
+    box.querySelectorAll("input").forEach((cb, i) => {
+      if (items[i]) cb.checked = infoOn(st, items[i]);
+    });
+    return;
+  }
+  box.dataset.sig = sig;
+  box.innerHTML = "";
+  for (const it of items) {
+    const lb = document.createElement("label"), cb = document.createElement("input");
+    lb.className = "chk";
+    cb.type = "checkbox";
+    cb.checked = infoOn(st, it);
+    cb.onchange = () => {
+      const s2 = S();
+      s2.infoSel = Object.assign({}, s2.infoSel || {});
+      s2.infoSel[it.k] = cb.checked;
+      changed();
+    };
+    lb.append(cb, " " + it.label);
+    box.append(lb);
+  }
 }
 function drawInfo(ctx, st, s) {
   if (!st.showInfo || st.kind === "vol") return; // 2.0.73: у волюметрика информация — в ТЗ, не на картинке
@@ -234,6 +317,9 @@ function normalizeScreen(d) {
   st.showPersistentContour = d.showPersistentContour == null ? true : !!d.showPersistentContour;
   st.borders = (Array.isArray(d.borders) ? d.borders : []).map(String).filter((k) => /^[vh]:\d+,\d+$/.test(k));
   st.showInfo = !!d.showInfo;
+  // 4.6.27: какие строки показывать в «Информации»
+  st.infoSel = {};
+  if (d.infoSel && typeof d.infoSel === "object") for (const k in d.infoSel) if (/^[a-z0-9]{1,12}$/.test(k) && typeof d.infoSel[k] === "boolean") st.infoSel[k] = d.infoSel[k];
   st.autoContour = d.autoContour == null ? true : !!d.autoContour;
   st.cacheShapes = (Array.isArray(d.cacheShapes) ? d.cacheShapes : []).filter((x) => x && isFinite(+x.x) && isFinite(+x.y) && (+x.d > 0 || +x.w > 0 && +x.h > 0)).map((x) => ({ x: +x.x, y: +x.y, w: +x.w > 0 ? +x.w : +x.d, h: +x.h > 0 ? +x.h : +x.d, lock: x.lock == null ? true : !!x.lock, inv: !!x.inv, frame: !!x.frame, fill: !!x.fill, fa: Math.max(0, Math.min(100, +x.fa || 0)), fc: typeof x.fc === "string" && /^#[0-9a-f]{6}$/i.test(x.fc) ? x.fc.toUpperCase() : "#FF0000", dimOnly: !!x.dimOnly, t: x.t === "circle" || x.t == null ? "circle" : x.t === "trap" || x.t === "pent" || x.t === "bez" && bezLoad(x.pts) ? x.t : "round", rot: normRot(+x.rot || 0), ...x.t === "bez" ? { pts: bezLoad(x.pts) } : {}, tb: x.tb == null ? 60 : Math.max(5, Math.min(100, +x.tb || 60)), sk: Math.max(-100, Math.min(100, +x.sk || 0)), flip: !!x.flip, ...(typeof x.sz === "string" && /^(tl|tr|bl|br|c|top|bot)$/.test(x.sz) ? { sz: x.sz } : {}), ...(x.szU === "cm" ? { szU: "cm" } : {}), ...(+x.wcm > 0 && isFinite(+x.wcmPx) ? { wcm: +x.wcm, wcmPx: +x.wcmPx } : {}), ...(+x.hcm > 0 && isFinite(+x.hcmPx) ? { hcm: +x.hcm, hcmPx: +x.hcmPx } : {}), r: x.t === "rect" ? 0 : +x.r >= 0 && x.r !== "" && x.r != null ? +x.r : Math.round(Math.min(+x.w || +x.d || 0, +x.h || +x.d || 0) * 0.2) }));
   {
@@ -425,6 +511,7 @@ function syncUI() {
   $("rot").value = st.rotationIndex;
   $("rotVal").textContent = titleRot(st) + "°";
   $("showInfo").checked = !!st.showInfo;
+  infoItemsUI();
   $("autoContour").checked = !!st.autoContour;
   $("scrName").value = st.name;
   $("line1").checked = st.line1Enabled !== false;

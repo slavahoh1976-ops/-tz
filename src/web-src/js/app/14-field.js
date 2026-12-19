@@ -96,8 +96,12 @@ function loadFieldState(d, raw) {
   project.tz.lang = project.tz.langSet ? tz.lang : tz.lang === "en" ? "en" : "";
   // 3.0.88: тестовые видео к ТЗ
   {
+    // 4.6.27: выбор генераций для «Экспорта видео» (маска → список генераций)
+    const vx = tz.vex && typeof tz.vex === "object" && tz.vex.sel && typeof tz.vex.sel === "object" ? tz.vex.sel : null;
+    project.tz.vex = { sel: {} };
+    if (vx) for (const k of Object.keys(vx)) if (Array.isArray(vx[k]) && k.length < 200) project.tz.vex.sel[k] = vx[k].filter((g) => typeof g === "string" && g.length < 40);
     const q = tz.tv && typeof tz.tv === "object" ? tz.tv : {};
-    project.tz.tv = { on: q.on === true, dur: [5, 10, 15, 20, 25, 30].indexOf(q.dur) >= 0 ? q.dur : 5, fps: [25, 50, 30, 60].indexOf(q.fps) >= 0 ? q.fps : 25, gen: typeof q.gen === "string" ? q.gen : "pacman", text: typeof q.text === "string" ? q.text.slice(0, 300) : null, geo: q.geo === "cab" ? "cab" : "free", opts: q.opts && typeof q.opts === "object" ? q.opts : {}, mask: q.mask !== false, alpha: q.alpha === true };
+    project.tz.tv = { on: q.on === true, dur: TV_DURS.indexOf(q.dur) >= 0 ? q.dur : 5, fps: [25, 50, 30, 60].indexOf(q.fps) >= 0 ? q.fps : 25, gen: typeof q.gen === "string" ? q.gen : "pacman", text: typeof q.text === "string" ? q.text.slice(0, 300) : null, geo: q.geo === "cab" ? "cab" : "free", opts: q.opts && typeof q.opts === "object" ? q.opts : {}, mask: q.mask !== false, alpha: q.alpha === true, per: q.per && typeof q.per === "object" && !Array.isArray(q.per) ? q.per : {} }; // 4.6.27: выбор по маскам тоже сохраняется
   }
   // 2.0.114: порядок листов ТЗ и выбранный тип ТЗ — раньше при открытии сбрасывались
   if (Array.isArray(tz.order)) project.tz.order = tz.order.filter((k) => typeof k === "string" && /^[fmco]:/.test(k));

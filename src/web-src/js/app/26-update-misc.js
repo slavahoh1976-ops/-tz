@@ -407,6 +407,7 @@ $("txMagnet").addEventListener("change", (e) => {
 $("showInfo").addEventListener("change", (e) => {
   S().showInfo = e.target.checked;
   changed();
+  infoItemsUI();
 });
 $("autoContour").addEventListener("change", (e) => {
   const st = S();
