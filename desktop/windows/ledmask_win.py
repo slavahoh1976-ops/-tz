@@ -330,6 +330,27 @@ def main():
                 diag.append("late: %s" % ex)
             api.c_selftestDone({"log": "SELFTEST TIMEOUT\n" + "\n".join(diag)})
 
+        def probe():
+            for n in range(24):
+                time.sleep(5)
+                try:
+                    r = window.evaluate_js(
+                        "JSON.stringify({t: performance.now()|0, platform: typeof PLATFORM !== 'undefined' ? PLATFORM : null, "
+                        "selftest: typeof SELFTEST !== 'undefined' ? SELFTEST : null, info: window.__info === undefined ? 'undef' : window.__info, "
+                        "call: window.pywebview && window.pywebview.api ? typeof window.pywebview.api.call : null, "
+                        "keys: window.pywebview && window.pywebview.api ? Object.keys(window.pywebview.api).slice(0, 12) : null, "
+                        "stlog: window.__stlog || null, errs: (window.__errs || []).slice(-5), ver: document.getElementById('verText') ? document.getElementById('verText').textContent : null})")
+                except Exception as ex:
+                    r = "EXC %r" % ex
+                diag.append("probe %d: %r" % (n, r))
+                try:
+                    os.makedirs(SELFTEST, exist_ok=True)
+                    with open(os.path.join(SELFTEST, "selftest.log"), "w", encoding="utf-8") as fh:
+                        fh.write("PROBING\n" + "\n".join(diag))
+                except Exception:
+                    pass
+
+        threading.Thread(target=probe, daemon=True).start()
         threading.Timer(200, timeout).start()
 
     webview.start(gui="edgechromium", private_mode=False, storage_path=os.path.join(DATA_DIR, "WebView"), debug=False)

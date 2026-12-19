@@ -6,12 +6,6 @@ name: Windows Setup
 # Результат — в Releases → «windows-setup-latest» → LED-Pixel-Mask-Generator-Setup.exe.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "index.html"
-      - "desktop/windows/**"
-      - ".github/workflows/windows-setup.yml"
 
 permissions:
   contents: write
@@ -79,17 +73,7 @@ jobs:
           Get-ChildItem $st
           if (Test-Path "$st\selftest.log") { Get-Content "$st\selftest.log" } else { "NO SELFTEST LOG" }
           Copy-Item "$st\selftest.log" selftest.log -ErrorAction SilentlyContinue
+          $lg = "$env:LOCALAPPDATA\LED Pixel Mask Generator"
+          Get-ChildItem $lg -ErrorAction SilentlyContinue
+          Get-ChildItem $lg -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
 
-      - name: Публикация в Releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          tag=windows-setup-latest
-          files=dist-setup/LED-Pixel-Mask-Generator-Setup.exe
-          [ -f selftest.log ] && files="$files selftest.log"
-          gh release delete $tag --yes --cleanup-tag 2>/dev/null || true
-          gh release create $tag $files \
-            --title "LED Pixel Mask Generator для Windows (установщик) — сборка ${{ github.run_number }}" \
-            --notes "Установщик для Windows 10/11: ставится для текущего пользователя без прав администратора." \
-            --target "$GITHUB_SHA" --prerelease --latest=false
