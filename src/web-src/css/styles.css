@@ -2808,9 +2808,9 @@ html[data-page=cut] .fbar .fb-ins { display: none; }
 .vex-g { font-size: 12.5px; padding: 2px 0; }
 .vex-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--line); flex-wrap: wrap; }
 
-/* 4.6.27: логотип VIDEO LAND в шапке, справа от названия */
-.brand img.brand-vl { width: auto; height: 34px; border-radius: 0; margin-left: auto; padding-left: 14px; border-left: 1px solid var(--line); flex: none; }
-@media (max-width: 820px) { .brand img.brand-vl { height: 26px; padding-left: 10px; } }
+/* 4.6.30: значок VIDEO LAND без надписи — у правого края колонки, высотой с иконку программы */
+.brand img.brand-vl { width: 40px; height: 40px; border-radius: 0; margin-left: auto; flex: none; }
+@media (max-width: 820px) { .brand img.brand-vl { width: 32px; height: 32px; } }
 
 /* 4.6.29: свои кабинеты */
 .cu-row .ctl .hint { margin-left: 8px; }
