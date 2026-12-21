@@ -1,19 +1,19 @@
 {
- "version": "4.6.29",
- "notes": "Свой кабинет: размер в мм и разрешение, сохраняется в конце списка; удаление своих кабинетов в Настройках. Выбранный шрифт надписей не сбрасывается после «Нового».",
+ "version": "4.6.30",
+ "notes": "В шапке программы — значок VIDEO LAND без надписи, у правого края колонки.",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "93116e5d36320097a69d5709506b88fb3d14bb0d54f3fbc9ad0bd08d39151295"
+  "sha256": "d67170c0c1a3965629413d898c56ee2f5b100a0fd0f8e69919289fb848f4e8b8"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "1e8ed6bd73f57f9407710bc76d37ea8244877aea68b7e4c3461fd9d2dbbc053b"
+  "sha256": "0a382777d6831fbfd09840b78a3bd6cefc8cd0d778cb1b59d7205cd8e29d3f2f"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"
  },
  "windows_setup": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/windows-setup-latest/LED-Pixel-Mask-Generator-Setup.exe",
-  "sha256": "8d131c7a57639dca45664c95c8557a64932adaedce07d8fc386c8f6095d8b089"
+  "sha256": "f0f82e26ee61129daca1775a442b3743d3424740bf5777023a6e2950af7bea94"
  }
 }
