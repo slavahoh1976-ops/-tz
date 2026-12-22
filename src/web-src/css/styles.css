@@ -1645,10 +1645,27 @@ a.b {
   border-radius: 4px;
 }
 .recent-item b {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.recent-item .recent-n {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+}
+/* 4.6.31: версия проекта */
+.recent-item .recent-ver {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--accent);
+  border: 1px solid currentColor;
+  line-height: 1.5;
 }
 .recent-item .hint {
   margin: 2px 0 0;

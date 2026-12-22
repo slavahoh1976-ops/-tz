@@ -166,11 +166,14 @@ function recentThumb() {
     return "";
   }
 }
+// 4.6.31: версия проекта (v1, v2…) — у старых записей берётся из сохранённых данных
+const recentVer = (it) => String((it && (it.ver != null ? it.ver : it.data && it.data.projectVersion)) || "").trim();
 function recentAdd(src) {
   try {
-    const name = project.name || "Проект", list = recentGet().filter((it) => it.name !== name);
+    // разные версии одного проекта — отдельные строки
+    const name = project.name || "Проект", ver = String(project.ver || "").trim(), list = recentGet().filter((it) => !(it.name === name && recentVer(it) === ver));
     const st = project.screens[0], [W, H] = st ? dims(st) : [0, 0];
-    list.unshift({ name, src, at: Date.now(), screens: project.screens.length, res: "".concat(W, "×").concat(H), thumb: recentThumb(), data: projectData(true) });
+    list.unshift({ name, ver, src, at: Date.now(), screens: project.screens.length, res: "".concat(W, "×").concat(H), thumb: recentThumb(), data: projectData(true) });
     recentPut(list.slice(0, RECENT_MAX));
   } catch (e) {
   }
@@ -194,8 +197,17 @@ function renderRecent() {
     img.alt = "";
     if (it.thumb) img.src = it.thumb;
     const info = document.createElement("div");
-    const b = document.createElement("b");
-    b.textContent = it.name;
+    const b = document.createElement("b"), bn = document.createElement("span");
+    bn.className = "recent-n";
+    bn.textContent = it.name;
+    b.appendChild(bn);
+    const v = recentVer(it);
+    if (v) {
+      const vs = document.createElement("span");
+      vs.className = "recent-ver no-i18n";
+      vs.textContent = v;
+      b.appendChild(vs);
+    }
     const h1 = document.createElement("p");
     h1.className = "hint";
     h1.textContent = "".concat(it.screens || 1, " ").concat(screensWord(it.screens || 1), " · ").concat(it.res || "");
@@ -232,7 +244,7 @@ async function recentOpen(i) {
     $("recent").hidden = false;
     return;
   }
-  if (it.name !== project.name) recentAdd("последнее состояние");
+  if (it.name !== project.name || recentVer(it) !== String(project.ver || "").trim()) recentAdd("последнее состояние");
   try {
     loadData(it.data);
     syncUI();
@@ -242,7 +254,7 @@ async function recentOpen(i) {
     recentAdd(it.src && it.src.indexOf("открыт из последних") === 0 ? it.src : "открыт из последних");
     projHandle = null;
     markSaved();
-    status("Открыт проект: " + it.name, true);
+    status("Открыт проект: " + it.name + (recentVer(it) ? " " + recentVer(it) : ""), true);
   } catch (err) {
     status("Не удалось открыть проект: " + err.message, true);
   }
