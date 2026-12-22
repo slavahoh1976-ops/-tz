@@ -177,6 +177,18 @@ footer a:hover{color:#fff}
 .rv.d1{transition-delay:.08s}.rv.d2{transition-delay:.16s}.rv.d3{transition-delay:.24s}.rv.d4{transition-delay:.32s}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
 .vv{opacity:0;transition:opacity .4s}.vv.ok{opacity:1}
+
+/* игра */
+.links .gl{margin-left:6px;position:relative}
+.links .gl::before{content:"";position:absolute;left:-6px;top:9px;bottom:9px;width:1px;background:var(--line2,rgba(255,255,255,.16))}
+.game{position:relative;border-radius:36px;border:1px solid var(--line);overflow:hidden;isolation:isolate;display:grid;grid-template-columns:.9fr 1.3fr;gap:40px;align-items:center;padding:56px 60px;background:radial-gradient(120% 90% at 85% 10%,rgba(255,92,40,.18),transparent 60%),radial-gradient(90% 80% at 0% 100%,rgba(24,198,176,.12),transparent 60%),linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01))}
+.game h3{font:400 clamp(34px,3.6vw,50px)/1 var(--disp);letter-spacing:-.015em;margin:0 0 16px}
+.game .kick{display:inline-block;font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:#ffb347;margin-bottom:14px;font-weight:700}
+.game .btn.main{box-shadow:0 10px 30px -10px rgba(255,122,31,.7)}
+.phones{display:flex;justify-content:center;gap:18px}
+.phones img{width:31%;max-width:210px;aspect-ratio:520/1125;object-fit:cover;border-radius:26px;border:6px solid #15171c;box-shadow:0 30px 60px -25px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.08);background:#000}
+.phones img:nth-child(2){transform:translateY(-22px)}
+@media(max-width:820px){.game{grid-template-columns:1fr;padding:36px 22px;gap:30px}.phones{gap:10px}.phones img{border-width:4px;border-radius:18px}.phones img:nth-child(2){transform:translateY(-12px)}}
 </style>
 </head>
 <body>
@@ -185,7 +197,7 @@ footer a:hover{color:#fff}
   <div class="wrap">
     <a class="brand" href="#top"><span class="px"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>Программы</a>
     <div class="links">
-      <a href="#tz">Срочное ТЗ</a><a href="#gm">Генератор масок</a><a href="#sig">Сигнал</a><a href="#vlp">VLP</a><a href="#pp">Кафедра</a><a href="#ps">ProStage Timer</a><a href="#tcs">TC Sync</a>
+      <a href="#tz">Срочное ТЗ</a><a href="#gm">Генератор масок</a><a href="#sig">Сигнал</a><a href="#vlp">VLP</a><a href="#pp">Кафедра</a><a href="#ps">ProStage Timer</a><a href="#tcs">TC Sync</a><a class="gl" href="#game">Игра</a>
     </div>
   </div>
 </nav>
@@ -313,6 +325,25 @@ footer a:hover{color:#fff}
     <div class="step rv d4"><i class="ico ps" aria-hidden="true"></i><h4>ProStage Timer</h4><p>Время спикера.</p></div>
     <div class="step rv d4"><i class="ico tcs" aria-hidden="true"></i><h4>TC Sync</h4><p>Resolume по таймкоду.</p></div>
   </div>
+
+  <!-- game -->
+  <div class="shead">
+    <h2 class="rv">Игра</h2>
+  </div>
+  <article class="game rv" id="game">
+    <div class="gtxt">
+      <div class="kick">VIDEO LAND · для телефона</div>
+      <h3>Краш-монтаж</h3>
+      <p class="tag">Собери LED-экран, пока босс кричит.</p>
+      <ul class="chips"><li>8 площадок</li><li>Финал в космосе</li><li>В браузере</li></ul>
+      <div class="cta"><a class="btn main" href="https://slavahoh1976-ops.github.io/mobgame/" target="_blank" rel="noopener">Играть <i>→</i></a></div>
+    </div>
+    <div class="phones">
+      <img src="img/game1.webp" alt="Краш-монтаж — площадка «Атмосфера»" loading="lazy" decoding="async">
+      <img src="img/game2.webp" alt="Краш-монтаж — студия" loading="lazy" decoding="async">
+      <img src="img/game3.webp" alt="Краш-монтаж — финал в космосе" loading="lazy" decoding="async">
+    </div>
+  </article>
 
   <!-- authors -->
   <div class="shead">
