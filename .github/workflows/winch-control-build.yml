@@ -88,6 +88,8 @@ jobs:
             Write-Host "--- winch-main.log"; Get-Content "$env:TEMP\winch-main.log" -ErrorAction SilentlyContinue
             Write-Host "--- winch_log.txt"; Get-Content "$docs\Winch Control\winch_log.txt" -ErrorAction SilentlyContinue
             Write-Host "--- processes"; Get-Process WinchControl,WinchEngine -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,Path -AutoSize
+            Write-Host "--- netstat 8765"; netstat -ano | Select-String ":8765"
+            Write-Host "--- curl"; curl.exe -sS -m 5 http://127.0.0.1:8765/api/state
             throw "engine did not answer" }
           if ($r.version -ne $env:VER) { throw "API version $($r.version)" }
           $html = (Invoke-WebRequest "http://127.0.0.1:8765/" -UseBasicParsing).Content

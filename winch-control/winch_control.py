@@ -1715,11 +1715,18 @@ def watch_parent(pid):
     try:
         if sys.platform == 'win32':
             import ctypes
-            k = ctypes.windll.kernel32
+            from ctypes import wintypes
+            k = ctypes.WinDLL('kernel32', use_last_error=True)
+            k.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+            k.OpenProcess.restype = wintypes.HANDLE
+            k.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+            k.WaitForSingleObject.restype = wintypes.DWORD
             h = k.OpenProcess(0x00100000, False, pid)          # SYNCHRONIZE
             if not h:
+                print('Сторож: окно программы (pid %d) не найдено' % pid)
                 return
-            k.WaitForSingleObject(h, 0xFFFFFFFF)
+            print('Сторож: слежу за окном программы, pid %d' % pid)
+            k.WaitForSingleObject(h, 0xFFFFFFFF)               # INFINITE
         else:
             while True:
                 time.sleep(1)
@@ -1755,12 +1762,11 @@ def main():
     ap.add_argument('--port-file', default='', help='записать сюда порт пульта (для окна программы)')
     ap.add_argument('--parent-pid', type=int, default=0, help='выйти (выключив моторы), если окно программы закрылось')
     args = ap.parse_args()
-    if sys.stdout is None or sys.stderr is None:     # движок без консоли (внутри окна программы) — журнал в файл
+    if args.port_file or sys.stdout is None or sys.stderr is None:   # движок внутри окна программы — журнал в файл
         try:
             log = open(os.path.join(BASE_DIR, 'winch_log.txt'), 'a', encoding='utf-8', buffering=1)
             log.write('\n==== %s  Winch Control %s ====\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), VERSION))
-            sys.stdout = sys.stdout or log
-            sys.stderr = sys.stderr or log
+            sys.stdout = sys.stderr = log
         except Exception:
             sys.stdout = sys.stdout or open(os.devnull, 'w')
             sys.stderr = sys.stderr or open(os.devnull, 'w')
@@ -1814,6 +1820,7 @@ def main():
     global SRV
     SRV = srv
     port = srv.server_address[1]
+    print('Порт пульта занят: %d' % port)
     port_file(port)
     if args.parent_pid:
         threading.Thread(target=watch_parent, args=(args.parent_pid,), daemon=True).start()
@@ -1829,6 +1836,7 @@ def main():
     print('=' * 60)
     if not args.no_browser:
         threading.Timer(0.6, lambda: open_ui(url, not args.browser)).start()
+    print('Пульт отвечает.')
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
