@@ -1,23 +1,23 @@
-// Winch Control — окно программы (Electron), как у других программ VIDEO LAND.
-// Внутри работает невидимый движок WinchEngine.exe (Python): он шлёт Art-Net лебёдкам и отдаёт пульт по http://127.0.0.1.
+// Кинетика — окно программы (Electron), как у других программ VIDEO LAND.
+// Внутри работает невидимый движок KinetikaEngine.exe (Python): он шлёт Art-Net лебёдкам и отдаёт пульт по http://127.0.0.1.
 // Окно запускает движок, узнаёт его порт и показывает пульт. Закрыли окно — движок выключает моторы, сохраняет шоу и выходит.
 // Если окно упало — движок замечает это сам (--parent-pid) и тоже выключает моторы.
 const { app, BrowserWindow, Menu, session, dialog, shell } = require("electron");
 const path = require("path"), fs = require("fs"), os = require("os"), http = require("http");
 const { spawn } = require("child_process");
 
-const TITLE = "Winch Control";
+const TITLE = "Кинетика";
 const ICON = path.join(__dirname, "build", "icon.ico");
 let win = null, eng = null, port = 0, quitting = false, engineGone = false;
-// журнал запуска окна (на случай, если что-то не стартует): %TEMP%\winch-main.log
-const MLOG = path.join(os.tmpdir(), "winch-main.log");
+// журнал запуска окна (на случай, если что-то не стартует): %TEMP%\kinetika-main.log
+const MLOG = path.join(os.tmpdir(), "kinetika-main.log");
 const mlog = (m) => { try { fs.appendFileSync(MLOG, new Date().toISOString() + " " + m + "\n"); } catch (e) {} };
 
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 function enginePath() {
-  const p = path.join(process.resourcesPath, "engine", "WinchEngine.exe");
+  const p = path.join(process.resourcesPath, "engine", "KinetikaEngine.exe");
   return fs.existsSync(p) ? p : null;
 }
 
@@ -34,8 +34,8 @@ function post(p) {
 function startEngine() {
   const exe = enginePath();
   mlog("engine path: " + exe + " resources=" + process.resourcesPath);
-  if (!exe) return Promise.reject(new Error("Не найден движок WinchEngine.exe — переустановите программу."));
-  const pf = path.join(os.tmpdir(), "winch-port-" + process.pid + ".txt");
+  if (!exe) return Promise.reject(new Error("Не найден движок KinetikaEngine.exe — переустановите программу."));
+  const pf = path.join(os.tmpdir(), "kinetika-port-" + process.pid + ".txt");
   try { fs.unlinkSync(pf); } catch (e) {}
   eng = spawn(exe, ["--no-browser", "--port", "8765", "--port-file", pf, "--parent-pid", String(process.pid)],
     { windowsHide: true, stdio: "ignore", cwd: path.dirname(exe) });
@@ -65,7 +65,7 @@ function createWindow() {
   });
   win.once("ready-to-show", () => { win.maximize(); win.show(); });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: "deny" }; });
-  win.on("page-title-updated", (e, t) => { if (!/Winch Control/.test(t)) e.preventDefault(); });
+  win.on("page-title-updated", (e, t) => { if (!/Кинетика/.test(t)) e.preventDefault(); });
   win.on("closed", () => { win = null; });
   win.loadURL("http://127.0.0.1:" + port + "/");
 }
@@ -96,7 +96,7 @@ app.whenReady().then(async () => {
     createWindow();
   } catch (e) {
     mlog("FAILED: " + (e && e.message || e));
-    dialog.showErrorBox(TITLE, String(e && e.message || e) + "\n\nПодробности — в файле Документы\\Winch Control\\winch_log.txt");
+    dialog.showErrorBox(TITLE, String(e && e.message || e) + "\n\nПодробности — в файле Документы\\Кинетика\\kinetika_log.txt");
     quitting = true; if (eng) try { eng.kill(); } catch (x) {}
     app.exit(1);
   }

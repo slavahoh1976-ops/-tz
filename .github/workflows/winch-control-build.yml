@@ -1,4 +1,4 @@
-name: Winch Control — Windows installer
+name: Kinetika (Winch Control) — Windows installer
 
 on:
   push:
@@ -13,7 +13,7 @@ jobs:
   build:
     runs-on: windows-latest
     env:
-      VER: "1.15"
+      VER: "1.16"
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +35,7 @@ jobs:
         working-directory: winch-control
         run: >
           pyinstaller --noconfirm --clean --onedir --noconsole
-          --name WinchEngine
+          --name KinetikaEngine
           --icon icon.ico
           --version-file version_info.txt
           winch_control.py
@@ -46,8 +46,8 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx electron-builder --win dir --x64 --publish never
-          if (-not (Test-Path "dist/win-unpacked/WinchControl.exe")) { throw "WinchControl.exe not built" }
-          if (-not (Test-Path "dist/win-unpacked/resources/engine/WinchEngine.exe")) { throw "engine not packed" }
+          if (-not (Test-Path "dist/win-unpacked/Kinetika.exe")) { throw "Kinetika.exe not built" }
+          if (-not (Test-Path "dist/win-unpacked/resources/engine/KinetikaEngine.exe")) { throw "engine not packed" }
 
       - name: Build installer
         working-directory: winch-control
@@ -60,69 +60,77 @@ jobs:
       - name: Self-test (install, start window, engine answers, close, uninstall)
         shell: pwsh
         run: |
-          $setup = "installer-out/WinchControl_Setup_$env:VER.exe"
+          $setup = "installer-out/Kinetika_Setup_$env:VER.exe"
           $dir = "C:\WCtest"
           $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$dir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Setup exit code $($p.ExitCode)" }
-          if (-not (Test-Path "$dir\WinchControl.exe")) { throw "window exe not installed" }
-          if (-not (Test-Path "$dir\resources\engine\WinchEngine.exe")) { throw "engine not installed" }
-          $fw = (netsh advfirewall firewall show rule name="Winch Control (Art-Net)" verbose | Out-String)
-          if ($fw -notmatch "WinchEngine") { throw "firewall rule for WinchEngine missing" }
+          if (-not (Test-Path "$dir\Kinetika.exe")) { throw "window exe not installed" }
+          if (-not (Test-Path "$dir\resources\engine\KinetikaEngine.exe")) { throw "engine not installed" }
+          $fw = (netsh advfirewall firewall show rule name="Kinetika (Art-Net)" verbose | Out-String)
+          if ($fw -notmatch "KinetikaEngine") { throw "firewall rule for KinetikaEngine missing" }
           # 1) движок отдельно (без окна)
           $docs = [Environment]::GetFolderPath("MyDocuments")
+          $kdir = Join-Path $docs (-join [char[]](0x41A,0x438,0x43D,0x435,0x442,0x438,0x43A,0x430))
+          # как у тех, кто обновляется с 1.15: старая папка «Документы\Winch Control» с шоу — должна переехать
+          $old = Join-Path $docs "Winch Control"
+          New-Item -ItemType Directory -Force "$old\Shows" | Out-Null
+          Set-Content "$old\Shows\migr_test.json" '{"test":1}'
           $pf = "$env:TEMP\wc-port.txt"; Remove-Item $pf -ErrorAction SilentlyContinue
-          $e = Start-Process "$dir\resources\engine\WinchEngine.exe" -ArgumentList "--no-browser","--port","8770","--port-file",$pf -PassThru
+          $e = Start-Process "$dir\resources\engine\KinetikaEngine.exe" -ArgumentList "--no-browser","--port","8770","--port-file",$pf -PassThru
           $eok = $false
           for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 500; try { $r0 = Invoke-RestMethod "http://127.0.0.1:8770/api/state" -TimeoutSec 2; if ($r0.rev -ge 1) { $eok = $true; break } } catch {} }
           Write-Host "Engine alone answered: $eok  port-file: $(Get-Content $pf -ErrorAction SilentlyContinue)  exited: $($e.HasExited) code: $($e.ExitCode)"
           Stop-Process -Id $e.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 1
-          if (-not $eok) { Get-Content "$docs\Winch Control\winch_log.txt" -ErrorAction SilentlyContinue; throw "engine alone did not answer" }
+          if (-not $eok) { Get-Content "$kdir\kinetika_log.txt" -ErrorAction SilentlyContinue; throw "engine alone did not answer" }
           # 2) окно программы (оно само запускает движок)
-          $app = Start-Process "$dir\WinchControl.exe" -PassThru
+          $app = Start-Process "$dir\Kinetika.exe" -PassThru
           $ok = $false
           for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Milliseconds 500
             try { $r = Invoke-RestMethod "http://127.0.0.1:8765/api/state" -TimeoutSec 2; if ($r.rev -ge 1) { $ok = $true; break } } catch {}
           }
           if (-not $ok) {
-            Write-Host "--- winch-main.log"; Get-Content "$env:TEMP\winch-main.log" -ErrorAction SilentlyContinue
-            Write-Host "--- winch_log.txt"; Get-Content "$docs\Winch Control\winch_log.txt" -ErrorAction SilentlyContinue
-            Write-Host "--- processes"; Get-Process WinchControl,WinchEngine -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,Path -AutoSize
+            Write-Host "--- kinetika-main.log"; Get-Content "$env:TEMP\kinetika-main.log" -ErrorAction SilentlyContinue
+            Write-Host "--- kinetika_log.txt"; Get-Content "$kdir\kinetika_log.txt" -ErrorAction SilentlyContinue
+            Write-Host "--- processes"; Get-Process Kinetika,KinetikaEngine -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,Path -AutoSize
             Write-Host "--- netstat 8765"; netstat -ano | Select-String ":8765"
             Write-Host "--- curl"; curl.exe -sS -m 5 http://127.0.0.1:8765/api/state
             throw "engine did not answer" }
           if ($r.version -ne $env:VER) { throw "API version $($r.version)" }
           $html = (Invoke-WebRequest "http://127.0.0.1:8765/" -UseBasicParsing).Content
-          if ($html -notmatch "Winch Control $env:VER") { throw "UI version mismatch" }
-          if (-not (Get-Process WinchEngine -ErrorAction SilentlyContinue)) { throw "WinchEngine process not found" }
+          if ($html -notmatch "$env:VER</title>") { throw "UI version mismatch" }
+          if (-not (Get-Process KinetikaEngine -ErrorAction SilentlyContinue)) { throw "KinetikaEngine process not found" }
           Write-Host "Window + engine OK"
           # окно убили — движок должен сам выключить моторы и выйти
-          Get-Process WinchControl -ErrorAction SilentlyContinue | Stop-Process -Force
-          for ($i = 0; $i -lt 30 -and (Get-Process WinchEngine -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
-          if (Get-Process WinchEngine -ErrorAction SilentlyContinue) { throw "engine kept running after the window was killed" }
+          Get-Process Kinetika -ErrorAction SilentlyContinue | Stop-Process -Force
+          for ($i = 0; $i -lt 30 -and (Get-Process KinetikaEngine -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+          if (Get-Process KinetikaEngine -ErrorAction SilentlyContinue) { throw "engine kept running after the window was killed" }
           Write-Host "Engine exited after window kill: OK"
-          if (-not (Test-Path "$docs\Winch Control\Shows")) { throw "Shows folder not created in Documents" }
+          if (-not (Test-Path "$kdir\Shows")) { throw "Shows folder not created in Documents" }
+          if (-not (Test-Path "$kdir\Shows\migr_test.json")) { throw "old Winch Control folder was not moved" }
+          if (Test-Path $old) { throw "old Winch Control folder still there" }
+          Write-Host "Data folder migration: OK"
           Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
-          for ($i = 0; $i -lt 30 -and (Test-Path "$dir\WinchControl.exe"); $i++) { Start-Sleep 1 }
-          if (Test-Path "$dir\WinchControl.exe") { throw "uninstall left the exe" }
+          for ($i = 0; $i -lt 30 -and (Test-Path "$dir\Kinetika.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$dir\Kinetika.exe") { throw "uninstall left the exe" }
           Write-Host "SELFTEST OK: install + window + engine v$env:VER + watchdog + uninstall"
 
       - name: Package source
         shell: pwsh
         run: |
-          $src = "WinchControl_v${env:VER}_source"
+          $src = "Kinetika_v${env:VER}_source"
           New-Item -ItemType Directory $src | Out-Null
           Copy-Item winch-control/* $src/ -Recurse -Exclude build,dist,*.spec
           New-Item -ItemType Directory "$src/desktop" | Out-Null
           Copy-Item desktop/main.js,desktop/package.json "$src/desktop/"
           Copy-Item desktop/build "$src/desktop/" -Recurse
           Compress-Archive -Path "$src/*" -DestinationPath "$src.zip"
-          Copy-Item "installer-out/WinchControl_Setup_$env:VER.exe" .
+          Copy-Item "installer-out/Kinetika_Setup_$env:VER.exe" .
 
       - uses: actions/upload-artifact@v4
         with:
-          name: WinchControl_Setup_${{ env.VER }}
-          path: WinchControl_Setup_${{ env.VER }}.exe
+          name: Kinetika_Setup_${{ env.VER }}
+          path: Kinetika_Setup_${{ env.VER }}.exe
 
       - name: Remove old draft with the same version
         shell: pwsh
@@ -135,11 +143,11 @@ jobs:
         with:
           draft: true
           tag_name: winch-v${{ env.VER }}
-          name: Winch Control ${{ env.VER }}
+          name: Кинетика ${{ env.VER }}
           target_commitish: ${{ github.sha }}
           body: |
-            Winch Control ${{ env.VER }} — установщик для Windows 10/11 (64-bit). Одно окно программы, без консоли.
-            Запустите WinchControl_Setup_${{ env.VER }}.exe. Шоу хранятся в «Документы\Winch Control\Shows».
+            Кинетика ${{ env.VER }} (бывш. Winch Control) — установщик для Windows 10/11 (64-bit). Одно окно программы, без консоли.
+            Запустите Kinetika_Setup_${{ env.VER }}.exe. Шоу хранятся в «Документы\Кинетика\Shows».
           files: |
-            WinchControl_Setup_${{ env.VER }}.exe
-            WinchControl_v${{ env.VER }}_source.zip
+            Kinetika_Setup_${{ env.VER }}.exe
+            Kinetika_v${{ env.VER }}_source.zip

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Winch Control 1.15 — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
+Кинетика 1.16 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
 
 Запуск:
     python winch_control.py            — откроется пульт в браузере
@@ -15,7 +15,7 @@ import argparse, base64, json, math, os, random, socket, struct, subprocess, sys
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-VERSION = '1.15'
+VERSION = '1.16'
 EXE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
 
 
@@ -30,11 +30,34 @@ def _win_documents():
     return os.path.join(os.path.expanduser('~'), 'Documents')
 
 
-# Установленная программа (Windows, exe) хранит шоу в «Документы\Winch Control»,
+def _data_dir():
+    """Папка данных установленной программы: «Документы\\Кинетика». В 1.14–1.15 это была «Документы\\Winch Control» —
+    при первом запуске она переименовывается, а пути к шоу в настройках поправляются."""
+    docs = _win_documents()
+    new, old = os.path.join(docs, 'Кинетика'), os.path.join(docs, 'Winch Control')
+    if os.path.isdir(old) and not os.path.exists(new):
+        try:
+            os.rename(old, new)
+        except OSError:
+            return old
+        try:
+            cf = os.path.join(new, 'winch_app.json')
+            with open(cf, 'r', encoding='utf-8') as f:
+                txt = f.read()
+            js = lambda p: json.dumps(p, ensure_ascii=False)[1:-1]   # как в app_save: кириллица в пути как есть
+            txt = txt.replace(js(old), js(new))
+            with open(cf, 'w', encoding='utf-8') as f:
+                f.write(txt)
+        except Exception:
+            pass
+    return new
+
+
+# Установленная программа (Windows, exe) хранит шоу в «Документы\Кинетика» (до 1.16 — «Winch Control»),
 # потому что в Program Files писать нельзя. Из исходников и с файлом portable.txt рядом с exe — как раньше, рядом с программой.
 INSTALLED = getattr(sys, 'frozen', False) and sys.platform == 'win32' and not os.path.exists(os.path.join(EXE_DIR, 'portable.txt'))
-BASE_DIR = os.path.join(_win_documents(), 'Winch Control') if INSTALLED else EXE_DIR
-UI_PROFILE_DIR = (os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'Winch Control', 'ui')
+BASE_DIR = _data_dir() if INSTALLED else EXE_DIR
+UI_PROFILE_DIR = (os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'Kinetika', 'ui')
                   if INSTALLED else os.path.join(BASE_DIR, '.winch_ui'))
 os.makedirs(BASE_DIR, exist_ok=True)
 SHOW_FILE = os.path.join(BASE_DIR, 'winch_show.json')      # старый формат (до 1.05) — переносится в Shows
@@ -560,7 +583,7 @@ class Engine:
         try:
             sh = load_show(p)
         except Exception:
-            raise ValueError('Файл не читается — это не шоу Winch Control?')
+            raise ValueError('Файл не читается — это не шоу Кинетики?')
         self.switch(sh, p, now)
         return {'name': show_name(p)}
 
@@ -629,7 +652,7 @@ class Engine:
     def api_show_import(self, b, now):
         data = b.get('data')
         if not isinstance(data, dict) or not isinstance(data.get('winches'), list):
-            raise ValueError('Это не файл шоу Winch Control')
+            raise ValueError('Это не файл шоу Кинетики')
         sh = normalize(data)
         p = unique_path(b.get('name') or 'Импорт')
         save_file(p, show_text(sh))
@@ -1501,7 +1524,7 @@ class Engine:
 
 # ---------- обновления (фирменная кнопка «⟳ версия», как в других программах VIDEO LAND) ----------
 # Программа смотрит релизы на GitHub: последний опубликованный (не черновик) с тегом winch-v<версия>
-# и установщиком WinchControl_Setup_<версия>.exe. Скачивает, сверяет SHA-256, запускает установщик тихо
+# и установщиком Kinetika_Setup_<версия>.exe (до 1.16 — WinchControl_Setup_). Скачивает, сверяет SHA-256, запускает установщик тихо
 # (/SILENT /UPDATE=1) и выходит — моторы выключаются, шоу сохраняется; установщик запускает новую версию сам.
 # Сеть и скачивание — вне блокировки движка, чтобы Art-Net не притормаживал.
 UPDATE_REPO = 'slavahoh1976-ops/-tz'
@@ -1520,7 +1543,7 @@ def vnum(v):
 
 
 def gh_json(url, timeout=8):
-    req = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'WinchControl/' + VERSION})
+    req = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'Kinetika/' + VERSION})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode('utf-8'))
 
@@ -1539,7 +1562,7 @@ def update_check():
         UPD['info'] = None
         return {'update': None, 'version': VERSION}
     v, j = best
-    a = next((x for x in j.get('assets') or [] if str(x.get('name', '')).lower().startswith('winchcontrol_setup_')
+    a = next((x for x in j.get('assets') or [] if str(x.get('name', '')).lower().startswith(('kinetika_setup_', 'winchcontrol_setup_'))
               and str(x.get('name', '')).lower().endswith('.exe')), None)
     notes = [x.strip() for x in str(j.get('body') or '').splitlines() if x.strip()][:6]
     dg = str((a or {}).get('digest') or '')
@@ -1567,7 +1590,7 @@ def update_run():
         import hashlib, tempfile
         path = os.path.join(tempfile.gettempdir(), i['name'])
         h, got = hashlib.sha256(), 0
-        req = urllib.request.Request(i['url'], headers={'User-Agent': 'WinchControl/' + VERSION})
+        req = urllib.request.Request(i['url'], headers={'User-Agent': 'Kinetika/' + VERSION})
         with urllib.request.urlopen(req, timeout=30) as r, open(path, 'wb') as f:
             total = int(r.headers.get('Content-Length') or i['size'] or 0)
             while True:
@@ -1682,7 +1705,7 @@ def win_setup():
     try:
         import ctypes
         k = ctypes.windll.kernel32
-        k.SetConsoleTitleW('Winch Control %s — не закрывайте это окно во время работы' % VERSION)
+        k.SetConsoleTitleW('Кинетика %s — не закрывайте это окно во время работы' % VERSION)
         HANDLER = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)
 
         def on_ctrl(ev):
@@ -1700,7 +1723,7 @@ def win_setup():
 
 
 def running_state(port):
-    """Состояние уже запущенного Winch Control на этом порту (или None)."""
+    """Состояние уже запущенной Кинетики на этом порту (или None)."""
     try:
         with urllib.request.urlopen('http://127.0.0.1:%d/api/state' % port, timeout=1.0) as r:
             d = json.loads(r.read().decode('utf-8'))
@@ -1754,7 +1777,7 @@ def pause_exit(msg):
 
 def main():
     global ENGINE
-    ap = argparse.ArgumentParser(description='Winch Control %s — Art-Net пульт для лебёдок' % VERSION)
+    ap = argparse.ArgumentParser(description='Кинетика %s — Art-Net пульт для лебёдок' % VERSION)
     ap.add_argument('--lan', action='store_true', help='доступ к пульту с других устройств в сети')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--no-browser', action='store_true')
@@ -1764,8 +1787,8 @@ def main():
     args = ap.parse_args()
     if args.port_file or sys.stdout is None or sys.stderr is None:   # движок внутри окна программы — журнал в файл
         try:
-            log = open(os.path.join(BASE_DIR, 'winch_log.txt'), 'a', encoding='utf-8', buffering=1)
-            log.write('\n==== %s  Winch Control %s ====\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), VERSION))
+            log = open(os.path.join(BASE_DIR, 'kinetika_log.txt'), 'a', encoding='utf-8', buffering=1)
+            log.write('\n==== %s  Кинетика %s ====\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), VERSION))
             sys.stdout = sys.stderr = log
         except Exception:
             sys.stdout = sys.stdout or open(os.devnull, 'w')
@@ -1780,12 +1803,12 @@ def main():
     other = running_state(args.port)
     if other is not None:
         if other.get('version') == VERSION:   # та же версия уже работает — просто открыть окно пульта
-            print('Winch Control %s уже запущен — открываю пульт.' % VERSION)
+            print('Кинетика %s уже запущена — открываю пульт.' % VERSION)
             port_file(args.port)
             if not args.no_browser:
                 open_ui('http://127.0.0.1:%d/' % args.port, not args.browser)
             return
-        print('Запущена другая версия Winch Control (%s) — закрываю её...' % other.get('version', '1.03 или старше'))
+        print('Запущена другая версия программы (%s) — закрываю её...' % other.get('version', '1.03 или старше'))
         try:
             req = urllib.request.Request('http://127.0.0.1:%d/api/quit' % args.port, data=b'{}',
                                          headers={'Content-Type': 'application/json'})
@@ -1798,8 +1821,8 @@ def main():
                 break
         if running_state(args.port) is not None:
             pause_exit('\nНе удалось закрыть старую версию автоматически.\n'
-                       'Закройте окно консоли старой версии «Winch Control ...» (или завершите её в Диспетчере задач)\n'
-                       'и запустите WinchControl_v%s ещё раз.\n' % VERSION)
+                       'Закройте старую версию программы (или завершите её в Диспетчере задач)\n'
+                       'и запустите Кинетику %s ещё раз.\n' % VERSION)
             return
         time.sleep(0.5)
 
@@ -1826,7 +1849,7 @@ def main():
         threading.Thread(target=watch_parent, args=(args.parent_pid,), daemon=True).start()
     url = 'http://127.0.0.1:%d/' % port
     print('=' * 60)
-    print('  Winch Control %s запущен:' % VERSION, url)
+    print('  Кинетика %s запущена:' % VERSION, url)
     if args.lan:
         for ip in ENGINE.ifaces:
             print('  С планшета/телефона:  http://%s:%d/' % (ip, port))
@@ -1847,7 +1870,7 @@ def main():
 
 INDEX_HTML = r'''<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Winch Control {{VERSION}}</title><link rel="icon" href="/favicon.png">
+<title>Кинетика {{VERSION}}</title><link rel="icon" href="/favicon.png">
 <style>
 :root{--bg:#0c0e11;--p1:#13161b;--p2:#1a1e25;--p3:#232932;--ln:#2b323c;--tx:#e7eaef;--mu:#8a94a3;--ac:#ffb020;--ac2:#3dd6c6;--ok:#33d17a;--bad:#ff4d4f}
 *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#3a424e transparent}
@@ -1884,6 +1907,10 @@ main:not(.pright) aside{order:-1;border-left:0;border-right:1px solid var(--ln)}
 #stage[hidden]{display:none}
 #stage3d{flex:1;min-height:0;position:relative;background:radial-gradient(ellipse at 50% 35%,#1a2029 0%,#0c0e11 70%)}
 #stage3d[hidden]{display:none}
+#views{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;align-items:stretch}#views.row{flex-direction:row}#views>*{align-self:stretch}
+#views>#stage,#views>#stage3d{flex:1 1 0;min-width:0;min-height:0}
+#views.split>#stage3d{border-top:2px solid var(--ln)}#views.split.row>#stage3d{border-top:0;border-left:2px solid var(--ln)}
+.seg svg{display:block}
 #c3d{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
 #c3d.drag{cursor:grabbing}
 .v3ui{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
@@ -2050,7 +2077,7 @@ header button{white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.verb.has-upd,.verb.busy .vic{animation:none}}
 </style></head><body>
 <header>
-  <div class="brand">⛓ Winch<b>Control</b></div>
+  <div class="brand">⛓ <b>Кинетика</b></div>
   <button class="verb" id="verbtn" type="button" title="Проверить обновления"><span class="vic" aria-hidden="true">⟳</span><span id="verno">{{VERSION}}</span></button>
   <div id="net" class="pill">…</div><div id="tcpill" class="pill" hidden></div>
   <button id="showbtn" class="ghost" title="Шоу: новое, открыть, сохранить (Ctrl+O, Ctrl+S)">📁 <b id="showname">…</b> ▾</button>
@@ -2093,7 +2120,7 @@ header button{white-space:nowrap}
 <div id="udlg" hidden><div class="dlgbox" role="dialog" aria-modal="true"><h3 id="udt"></h3><div id="udm"></div><div class="row" style="justify-content:flex-end;margin:14px 0 0"><button id="udno">Позже</button><button class="pri" id="udok">Обновить</button></div></div></div>
 <div id="ctx" class="ctx" hidden role="menu"></div>
 <div id="fw" hidden><div class="fwbox" role="dialog" aria-modal="true" aria-labelledby="fwt" id="fwbox"></div></div>
-<div id="off">Нет связи с движком программы.<br>Закройте окно и запустите Winch Control ещё раз.</div>
+<div id="off">Нет связи с движком программы.<br>Закройте окно и запустите Кинетику ещё раз.</div>
 <script>
 const $=s=>document.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -2164,12 +2191,19 @@ function objInfo(w,i){const o=objOf(w.id);if(!o)return{cls:'',sty:'',tag:''};con
   return{cls:' obj'+(first?' ol':'')+(last?' or':''),sty:` style="--oc:${OC[show.objects.indexOf(o)%OC.length]}"`,tag:first?esc(o.name):''}}
 
 /* ---------- 3D-вид (Canvas, без внешних библиотек) ---------- */
-let view3d=(()=>{try{const v=localStorage.getItem('view3d');return v===null?true:v==='1'}catch(e){return true}})();
+let vmode=(()=>{try{const m=localStorage.getItem('viewMode');if(['2d','3d','sh','sv'].includes(m))return m;const v=localStorage.getItem('view3d');return v==='0'?'2d':'3d'}catch(e){return'3d'}})();
+let view3d=vmode!=='2d',v3run=false;
+// 1.16: 2D и 3D в общем контейнере — можно показать оба сразу (окно сцены пополам)
+(()=>{const a=$('#stage'),b=$('#stage3d'),v=document.createElement('div');v.id='views';a.parentNode.insertBefore(v,a);v.appendChild(a);v.appendChild(b)})();
 const cam={yaw:-0.62,pitch:0.32,dist:0,tx:0,ty:0,tz:0,fitted:false,ortho:false,view:'q'};let v3disp={},v3pick=[],v3drag=null,V3=null,v3arr=false,v3over={},v3fr=0;
-function setView(on){view3d=!!on;try{localStorage.setItem('view3d',view3d?'1':'0')}catch(e){}
-  $('#stage').hidden=view3d;$('#stage3d').hidden=!view3d;const a=$('#v2dbtn'),b=$('#v3dbtn');if(a){a.classList.toggle('on',!view3d);b.classList.toggle('on',view3d)}
-  $$('#selbar .zoom .t, #cwz, #cwauto').forEach(x=>{if(x.id==='cwz'||x.id==='cwauto'||(x.classList.contains('t')&&x.textContent==='Ширина'))x.style.display=view3d?'none':''});
-  if(view3d){cam.fitted=false;renderArr();requestAnimationFrame(v3loop)}else fitStage()}
+function setView(on){setMode(on?'3d':'2d')}
+function setMode(m){vmode=m;view3d=m!=='2d';try{localStorage.setItem('viewMode',m);localStorage.setItem('view3d',view3d?'1':'0')}catch(e){}
+  const V=$('#views'),split=m==='sh'||m==='sv';V.classList.toggle('split',split);V.classList.toggle('row',m==='sh');
+  $('#stage').hidden=m==='3d';$('#stage3d').hidden=m==='2d';
+  [['v2dbtn','2d'],['v3dbtn','3d'],['vshbtn','sh'],['vsvbtn','sv']].forEach(([id,k])=>$('#'+id)?.classList.toggle('on',m===k));
+  $$('#selbar .zoom .t, #cwz, #cwauto').forEach(x=>{if(x.id==='cwz'||x.id==='cwauto'||(x.classList.contains('t')&&x.textContent==='Ширина'))x.style.display=m==='3d'?'none':''});
+  if(view3d){cam.fitted=false;renderArr();if(!v3run){v3run=true;requestAnimationFrame(v3loop)}}
+  if(m!=='3d')setTimeout(fitStage,0)}
 function v3cfg(){const v=show.layout.v3d||{};return{H:+v.height||8,T:+v.travel||6,S:+v.step||1,R:+v.row||2,P:+v.panel||1.5}}
 function v3geo(C){const n=show.winches.length,cols=Math.max(1,Math.min(show.layout.cols,n||1)),rows=Math.ceil((n||1)/cols),G={};let spatial=false;
   show.winches.forEach((w,i)=>{const c=i%cols,r=Math.floor(i/cols);let x=(c-(cols-1)/2)*C.S,z=(r-(rows-1)/2)*C.R;
@@ -2178,7 +2212,7 @@ function v3geo(C){const n=show.winches.length,cols=Math.max(1,Math.min(show.layo
   return{G,spatial,x0,x1,z0,z1,w:x1-x0,d:z1-z0,mx:(x0+x1)/2,mz:(z0+z1)/2}}
 function v3view(v){if(v==='f'){cam.yaw=0;cam.pitch=0}else if(v==='s'){cam.yaw=Math.PI/2;cam.pitch=0}else if(v==='t'){cam.yaw=0;cam.pitch=1.5697}else if(v==='q'){cam.yaw=-0.62;cam.pitch=0.32}else{cam.fitted=false;return}
   cam.view=v;cam.ortho=v!=='q';$$('.v3ui [data-v]').forEach(b=>b.classList.toggle('tglon',b.dataset.v===cam.view))}
-function v3loop(){if(!view3d)return;try{draw3d()}catch(e){console.error(e)}if(v3arr&&++v3fr%12===0)liveArr();requestAnimationFrame(v3loop)}
+function v3loop(){if(!view3d){v3run=false;return}try{draw3d()}catch(e){console.error(e)}if(v3arr&&++v3fr%12===0)liveArr();requestAnimationFrame(v3loop)}
 function draw3d(){
   const c=$('#c3d');if(!c||!show)return;const W=c.clientWidth,Hh=c.clientHeight,dpr=window.devicePixelRatio||1;if(!W||!Hh)return;
   if(c.width!==Math.round(W*dpr)||c.height!==Math.round(Hh*dpr)){c.width=Math.round(W*dpr);c.height=Math.round(Hh*dpr)}
@@ -2314,7 +2348,7 @@ function renderSelBar(){
   $('#selbar').innerHTML=`<span class="t">Выбор:</span><button data-s="all">Все <kbd>Ctrl+A</kbd></button><button data-s="none">Нет</button><button data-s="inv">Инверт</button><button data-s="odd">Нечёт</button><button data-s="even">Чёт</button>
   <span class="t" style="margin-left:10px">Группы:</span>${show.groups.map(g=>`<button class="chip" data-g="${g.id}" title="Shift — добавить к выделению">${esc(g.name)}<span class="x" data-del="${g.id}">✕</span></button>`).join('')}<button class="ghost" id="gadd">+ группа из выделенных</button>
   <span class="t" style="margin-left:10px">Экраны:</span><button class="ghost" id="olink" title="Связать выделенные лебёдки в один объект — экран будет двигаться целиком">⛓ Связать</button><button class="ghost" id="ounlink" title="Убрать связь у выделенных">Разъединить</button>
-  <span class="zoom"><span class="seg"><button id="v2dbtn">2D</button><button id="v3dbtn">3D</button></span><span class="t">В ряд</span><input type="number" class="num" id="cols" min="1" max="64" value="${show.layout.cols}" title="Сколько лебёдок в одном ряду сцены (как висят физически)"><span class="t">Ширина</span><input type="range" id="cwz" min="22" max="120" step="1" title="Ширина ячейки лебёдки"><button class="ghost" id="cwauto" title="Подобрать ширину под окно">Авто</button></span>`;
+  <span class="zoom"><span class="seg"><button id="v2dbtn">2D</button><button id="v3dbtn">3D</button><button id="vshbtn" title="2D и 3D рядом (окно пополам слева и справа)" aria-label="2D и 3D рядом"><svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><rect x=".75" y=".75" width="14.5" height="10.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1v10" stroke="currentColor" stroke-width="1.5"/></svg></button><button id="vsvbtn" title="2D сверху, 3D снизу (окно пополам сверху и снизу)" aria-label="2D сверху, 3D снизу"><svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><rect x=".75" y=".75" width="14.5" height="10.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1 6h14" stroke="currentColor" stroke-width="1.5"/></svg></button></span><span class="t">В ряд</span><input type="number" class="num" id="cols" min="1" max="64" value="${show.layout.cols}" title="Сколько лебёдок в одном ряду сцены (как висят физически)"><span class="t">Ширина</span><input type="range" id="cwz" min="22" max="120" step="1" title="Ширина ячейки лебёдки"><button class="ghost" id="cwauto" title="Подобрать ширину под окно">Авто</button></span>`;
   $$('#selbar [data-s]').forEach(b=>b.onclick=()=>{const all=show.winches.map(w=>w.id),s=b.dataset.s;
     if(s==='all')setSel(all);else if(s==='none')setSel([]);else if(s==='inv')setSel(all.filter(i=>!sel.has(i)));
     else setSel(all.filter((_,i)=>(i%2===0)===(s==='odd')))});
@@ -2324,7 +2358,7 @@ function renderSelBar(){
   $('#olink').onclick=()=>{if(sel.size<2)return toast('Выделите 2–3 лебёдки одного экрана',true);const objs=show.objects.map(o=>({...o,members:o.members.filter(m=>!sel.has(m))})).filter(o=>o.members.length);
     objs.push({id:'o'+Date.now().toString(36),name:'Экран '+(objs.length+1),members:ids()});saveCfg({objects:objs}).then(r=>r.ok&&toast('Связано: '+sel.size+' лебёдки'))};
   $('#ounlink').onclick=()=>{if(!sel.size)return toast('Выделите экран',true);saveCfg({objects:show.objects.filter(o=>!o.members.some(m=>sel.has(m)))})};
-  $('#v2dbtn').onclick=()=>setView(false);$('#v3dbtn').onclick=()=>setView(true);setView(view3d,true);
+  $('#v2dbtn').onclick=()=>setMode('2d');$('#v3dbtn').onclick=()=>setMode('3d');$('#vshbtn').onclick=()=>setMode('sh');$('#vsvbtn').onclick=()=>setMode('sv');setMode(vmode);
   $('#cwz').oninput=e=>{cwPref=e.target.value;try{localStorage.setItem('cellW',cwPref)}catch(x){}fitStage()};
   $('#cwauto').onclick=()=>{cwPref='auto';try{localStorage.setItem('cellW','auto')}catch(x){}fitStage()};
   $('#cols').onchange=e=>{const c=clamp(+e.target.value|0,1,64);saveCfg({layout:{...show.layout,cols:c}})};
@@ -2391,7 +2425,7 @@ $('#master').oninput=e=>{$('#masterv').textContent=e.target.value+'%';sendMaster
 /* ---------- live ---------- */
 function live(){
   if(!show||!st)return;
-  const sn=$('#showname');if(sn&&sn.textContent!==st.show){sn.textContent=st.show||'—';document.title=(st.show?st.show+' — ':'')+'Winch Control '+UI_VERSION}
+  const sn=$('#showname');if(sn&&sn.textContent!==st.show){sn.textContent=st.show||'—';document.title=(st.show?st.show+' — ':'')+'Кинетика '+UI_VERSION}
   const a=st.stats,net=$('#net');
   if(!show.artnet.enabled){net.className='pill';net.textContent='Art-Net: отправка выключена'}
   else if(a.error){net.className='pill bad';net.textContent='Art-Net: '+a.error}
@@ -2981,7 +3015,7 @@ async function runUpd(){const u=UPDI;if(!u||updBusy)return;
   if(st&&st.armed){await choose('Сначала выключите моторы','Обновление ставится только при выключенных моторах — чтобы пульт не закрылся, пока лебёдки едут.','Понятно','');return}
   updBusy=true;verUi();const b=$('#verbtn');b.disabled=true;$('#verno').textContent='Скачиваю…';
   const j=await api('/api/update_run');
-  if(j.ok&&j.installing){$('#off').innerHTML='Устанавливаю Winch Control '+esc(u.ver)+'…<br>Программа запустится сама.';$('#verno').textContent='Устанавливаю…';return}
+  if(j.ok&&j.installing){$('#off').innerHTML='Устанавливаю Кинетику '+esc(u.ver)+'…<br>Программа запустится сама.';$('#verno').textContent='Устанавливаю…';return}
   updBusy=false;b.disabled=false;verUi();if(j.ok&&j.opened)toast('Открыта страница версии '+u.ver)}
 async function checkUpd(){updLast=Date.now();const b=$('#verbtn');b.classList.add('busy');
   try{UPDI=await updFetch()}catch(e){b.classList.remove('busy');return toast('Не удалось проверить обновления — нет интернета?',true)}
