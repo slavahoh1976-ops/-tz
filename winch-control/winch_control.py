@@ -1903,6 +1903,10 @@ tr.next td:first-child{box-shadow:inset 3px 0 0 var(--ac)}
 .verb.busy .vic{animation:updSpin 1s linear infinite}@keyframes updSpin{to{transform:rotate(360deg)}}
 #udlg{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:31;padding:16px}#udlg[hidden]{display:none}
 #udlg h3{margin:0 0 8px;font-size:16px}
+.ctx{position:fixed;z-index:40;min-width:220px;background:var(--p2);border:1px solid var(--ln);border-radius:9px;padding:5px;box-shadow:0 14px 40px #000b;display:flex;flex-direction:column}
+.ctx[hidden]{display:none}
+.ctx .h{padding:5px 10px 6px;color:var(--mu);font-size:12px}.ctx hr{border:0;border-top:1px solid var(--ln);margin:4px 2px}
+.ctx button{background:transparent;border:0;text-align:left;padding:8px 10px;border-radius:6px}.ctx button:hover:not(:disabled){background:var(--p3)}.ctx button:disabled{color:var(--mu);opacity:.5;cursor:default}
 .cmdbox{border:1px solid var(--ac2);border-radius:8px;padding:10px;margin:4px 0 12px;display:flex;flex-direction:column;gap:8px;background:#0f2422}
 .cmdrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.cmdrow button{padding:9px 6px;font-weight:600}.cmdrow button.on{background:var(--ac2);color:#062420;border-color:var(--ac2)}
 .danger{margin-top:18px;padding:10px 12px;border:1px solid #5a2a2c;border-radius:8px;background:#1d1214}.danger h4{margin-top:0;color:var(--bad)}button.bad{background:transparent;color:var(--bad);border-color:var(--bad);font-weight:600}button.bad:hover{background:var(--bad);color:#fff}
@@ -1975,6 +1979,7 @@ tr.next td:first-child{box-shadow:inset 3px 0 0 var(--ac)}
 <div id="sdlg" hidden><div class="box" id="sbox"></div></div>
 <div id="dlg" hidden><div class="dlgbox" role="dialog" aria-modal="true"><div id="dlgmsg"></div><input id="dlgin"><div class="row" style="justify-content:flex-end;margin:14px 0 0"><button id="dlgno">Отмена</button><button class="pri" id="dlgok">OK</button></div></div></div>
 <div id="udlg" hidden><div class="dlgbox" role="dialog" aria-modal="true"><h3 id="udt"></h3><div id="udm"></div><div class="row" style="justify-content:flex-end;margin:14px 0 0"><button id="udno">Позже</button><button class="pri" id="udok">Обновить</button></div></div></div>
+<div id="ctx" class="ctx" hidden role="menu"></div>
 <div id="fw" hidden><div class="fwbox" role="dialog" aria-modal="true" aria-labelledby="fwt" id="fwbox"></div></div>
 <div id="off">Нет связи с программой.<br>Запустите winch_control.py и обновите страницу.</div>
 <script>
@@ -2178,6 +2183,7 @@ function liveArr(force){const U=arrUnits(true);if(U.length!==1||!V3)return;const
   c.onpointerup=e=>{c.classList.remove('drag');if(!v3drag)return;const d=v3drag;v3drag=null;
     if(d.move&&d.moved){const out={};for(const i in v3over)out[i]=v3over[i];saveSpatial(out,'Перемещено');return}
     const moved=Math.hypot(e.clientX-d.x0,e.clientY-d.y0);
+    if(e.button===2){if(moved<4){const r=c.getBoundingClientRect(),h=v3hit(e.clientX-r.left,e.clientY-r.top);if(h)ctxPick(single?h.ids:expand(h.ids));openCtx(e.clientX,e.clientY)}return}
     if(moved<4){const r=c.getBoundingClientRect(),h=v3hit(e.clientX-r.left,e.clientY-r.top),add=e.shiftKey||e.ctrlKey||e.metaKey;
       if(h){const ids=single?h.ids:expand(h.ids);if(add&&ids.every(i=>sel.has(i)))ids.forEach(i=>sel.delete(i));else{if(!add)sel.clear();ids.forEach(i=>sel.add(i))}markSel()}else if(!add)setSel([])}};
   c.oncontextmenu=e=>e.preventDefault();
@@ -2212,6 +2218,21 @@ function renderSelBar(){
   $('#cols').onchange=e=>{const c=clamp(+e.target.value|0,1,64);saveCfg({layout:{...show.layout,cols:c}})};
   $('#gadd').onclick=async()=>{if(!sel.size)return toast('Сначала выделите лебёдки',true);const n=await askText('Название группы','Группа '+(show.groups.length+1));if(n)saveCfg({groups:[...show.groups,{id:'g'+Date.now(),name:n,members:ids()}]})};
 }
+
+/* ---------- 1.14: меню по правой кнопке на сцене (2D и 3D): связать / разъединить / группа ---------- */
+function closeCtx(){const m=$('#ctx');if(m)m.hidden=true}
+function openCtx(x,y){const m=$('#ctx'),n=sel.size,linked=show.objects.some(o=>o.members.some(i=>sel.has(i)));
+  const it=[['link','⛓ Связать в экран',n>=2],['unlink','Разъединить',linked],['group','+ Группа из выделенных…',n>0],null,['all','Выделить все',true],['none','Снять выделение',n>0]];
+  m.innerHTML=`<div class="h">${n?'Выделено: '+n:'Ничего не выделено'}</div>`+it.map(x=>x?`<button role="menuitem" data-c="${x[0]}"${x[2]?'':' disabled'}>${x[1]}</button>`:'<hr>').join('');
+  m.hidden=false;const W=m.offsetWidth,H=m.offsetHeight;m.style.left=Math.min(x,innerWidth-W-6)+'px';m.style.top=Math.min(y,innerHeight-H-6)+'px';
+  m.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{closeCtx();const c=b.dataset.c;
+    if(c==='link')$('#olink').click();else if(c==='unlink')$('#ounlink').click();else if(c==='group')$('#gadd').click();
+    else if(c==='all')setSel(show.winches.map(w=>w.id));else setSel([])});
+  m.querySelector('[data-c]:not(:disabled)')?.focus()}
+function ctxPick(ids){if(ids&&ids.length&&!ids.every(i=>sel.has(i))){sel.clear();ids.forEach(i=>sel.add(i));markSel()}}
+addEventListener('pointerdown',e=>{if(!e.target.closest('#ctx'))closeCtx()},true);
+addEventListener('keydown',e=>{if(e.key==='Escape')closeCtx()});addEventListener('blur',closeCtx);addEventListener('resize',closeCtx);
+$('#stage').addEventListener('contextmenu',e=>{e.preventDefault();const c=e.target.closest('.cell');if(c){const id=+c.dataset.id;ctxPick(single?[id]:expand([id]))}openCtx(e.clientX,e.clientY)});
 
 /* ---------- сцена ---------- */
 function renderStage(){
