@@ -68,13 +68,17 @@ BUILTIN_FIXTURES = [
         {'name': 'Тормоз и скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0},
         {'name': 'Скорость и Reset', 'role': 'safety', 'on': 153, 'off': 0, 'reset': 252, 'hold': 8},
         {'name': 'Наклон', 'role': 'fixed', 'val': 0}]},
-    {'id': 'generic-16bit', 'maker': 'Generic', 'model': 'Лебёдка', 'mode': '3CH · 16 бит', 'builtin': True, 'ch': [
-        {'name': 'Позиция', 'role': 'pos_hi'}, {'name': 'Позиция fine', 'role': 'pos_lo'},
-        {'name': 'Скорость', 'role': 'speed', 'fast': 255, 'slow': 0}]},
-    {'id': 'generic-8bit', 'maker': 'Generic', 'model': 'Лебёдка', 'mode': '2CH · 8 бит', 'builtin': True, 'ch': [
-        {'name': 'Позиция', 'role': 'pos8'}, {'name': 'Скорость', 'role': 'speed', 'fast': 255, 'slow': 0}]},
 ]
 BUILTIN_IDS = {f['id'] for f in BUILTIN_FIXTURES}
+# Убраны из встроенных в 1.14. Если старое шоу их использует — описание переезжает в библиотеку этого шоу
+# (как свой прибор), чтобы лебёдки не переключились молча на другой прибор с другими каналами.
+RETIRED_FIXTURES = [
+    {'id': 'generic-16bit', 'maker': 'Generic', 'model': 'Лебёдка', 'mode': '3CH · 16 бит', 'ch': [
+        {'name': 'Позиция', 'role': 'pos_hi'}, {'name': 'Позиция fine', 'role': 'pos_lo'},
+        {'name': 'Скорость', 'role': 'speed', 'fast': 255, 'slow': 0}]},
+    {'id': 'generic-8bit', 'maker': 'Generic', 'model': 'Лебёдка', 'mode': '2CH · 8 бит', 'ch': [
+        {'name': 'Позиция', 'role': 'pos8'}, {'name': 'Скорость', 'role': 'speed', 'fast': 255, 'slow': 0}]},
+]
 DEFAULT_FIXTURE = 'eastsun-es-l32-5ch'
 ROLES = ('safety', 'pos_hi', 'pos_lo', 'pos8', 'speed', 'reset', 'fixed')
 FX_TYPES = ('wave', 'breathe', 'chase', 'pingpong', 'standing', 'random', 'cascade', 'fill', 'bounce', 'pulse',
@@ -180,6 +184,11 @@ def normalize(s):
     legacy = {'5ch': 'eastsun-es-l32-5ch', '4ch': 'eastsun-es-l32-4ch'}.get(dv.pop('profile', None), DEFAULT_FIXTURE)
     for k in ('safety_on', 'safety_off', 'reset_val'):
         dv.pop(k, None)
+    used = {w.get('fixture') for w in s['winches'] if isinstance(w, dict)}
+    have = {f.get('id') for f in s['library'] if isinstance(f, dict)}
+    for rf in RETIRED_FIXTURES:
+        if rf['id'] in used and rf['id'] not in have:
+            s['library'].append(json.loads(json.dumps(rf)))
     lib, lids = [], set()
     for i, f in enumerate(s['library']):
         if isinstance(f, dict):
