@@ -124,7 +124,8 @@ def fnum(v, d=0.0):
 def mk_winch(i, u, a):
     return {'id': i, 'name': str(i), 'universe': u, 'address': a, 'invert': False,
             'min': 0.0, 'max': 100.0, 'home': 0.0, 'enabled': True, 'fixture': DEFAULT_FIXTURE,
-            'px': None, 'pz': None, 'py': None}   # px/pz — точка подвеса в плане, py — высота подвеса, м (None = по умолчанию)
+            'px': None, 'pz': None, 'py': None,  # px/pz — точка подвеса в плане, py — высота подвеса, м (None = по умолчанию)
+            'trim': 0.0}   # поправка, % хода: лебёдки одного экрана висят не на одной высоте — экран (ферма) остаётся ровным
 
 
 def default_show():
@@ -246,6 +247,7 @@ def normalize(s):
             mn, mx = mx, mn
         x['min'], x['max'] = mn, mx
         x['home'] = clamp(fnum(x['home']), 0, 100)
+        x['trim'] = round(clamp(fnum(x.get('trim')), -50, 50), 2)
         for k in ('px', 'pz'):
             x[k] = None if x.get(k) in (None, '') else round(clamp(fnum(x[k]), -1000, 1000), 3)
         x['py'] = None if x.get('py') in (None, '') else round(clamp(fnum(x['py']), 0.5, 200), 3)
@@ -750,7 +752,8 @@ class Engine:
         if not w or r is None:
             return
         self.detach(m)
-        pos = clamp(fnum(pos), 0, 100) if m in self.teach else clamp(fnum(pos), w['min'], w['max'])
+        t = w['trim']                       # пределы физические, позиция — с учётом поправки
+        pos = clamp(fnum(pos), -t, 100 - t) if m in self.teach else clamp(fnum(pos), w['min'] - t, w['max'] - t)
         if fade <= 0:
             r['pos'], r['fade'] = pos, None
         else:
@@ -892,6 +895,52 @@ class Engine:
         if not self.armed:                       # после выключения моторов команды не возобновляются сами
             for r in self.rt.values():
                 r['cmd'] = None
+
+    def api_align(self, b, now):
+        """Запомнить выравнивание: лебёдки экрана выставлены так, что экран (ферма) висит ровно.
+        Каждой — поправка = её отличие от средней по экрану; экран считает это положение «ровным».
+        Физически ничего не двигается (позиция + поправка остаются прежними)."""
+        ms = self.ids(b.get('ids'))
+        if not ms:
+            raise ValueError('Выделите экран')
+        units, done = {}, set()
+        for m in ms:
+            o = next((o for o in self.show['objects'] if m in o['members']), None)
+            key = 'o:' + o['id'] if o else 'sel'
+            units.setdefault(key, set()).update(o['members'] if o else [m])
+        out = {}
+        for mem in units.values():
+            mem = [m for m in mem if m in self.rt and self.winch(m)]
+            if len(mem) < 2:
+                continue
+            mean = sum(self.rt[m]['pos'] for m in mem) / len(mem)
+            for m in mem:
+                w, r = self.winch(m), self.rt[m]
+                nt = clamp(w['trim'] + r['pos'] - mean, -50, 50)
+                r['pos'] += w['trim'] - nt          # физическое положение не меняется
+                r['fade'] = None
+                w['trim'] = round(nt, 2)
+                out[str(m)] = w['trim']
+                done.add(m)
+        if not done:
+            raise ValueError('Выделите экран из 2+ лебёдок (или 2+ лебёдки)')
+        self.changed()
+        return {'trim': out}
+
+    def api_align_reset(self, b, now):
+        """Сбросить выравнивание: поправки = 0. Экран снова ровняется по пределам без поправок — лебёдки могут
+        сдвинуться, поэтому только при выключенных моторах."""
+        if self.armed:
+            raise ValueError('Сначала выключите моторы — после сброса лебёдки могут сдвинуться')
+        n = 0
+        for m in self.ids(b.get('ids')) or []:
+            w, r = self.winch(m), self.rt.get(m)
+            if w and r and w['trim']:
+                r['pos'] = clamp(r['pos'] + w['trim'], 0, 100)
+                r['fade'] = None
+                w['trim'], n = 0.0, n + 1
+        self.changed()
+        return {'n': n}
 
     def cmd_fix(self, w):
         f = next((x for x in BUILTIN_FIXTURES + self.show['library'] if x['id'] == w['fixture']), None)
@@ -1268,7 +1317,7 @@ class Engine:
         fixmap = {f['id']: f for f in BUILTIN_FIXTURES}
         fixmap.update({f['id']: f for f in sh['library']})
         # пределы: у экрана (объекта) — самый строгий предел из его лебёдок, чтобы экран не перекашивало
-        lim = {w['id']: (w['min'], w['max']) for w in sh['winches']}
+        lim = {w['id']: (w['min'] - w['trim'], w['max'] - w['trim']) for w in sh['winches']}   # с учётом поправки
         for o in sh['objects']:
             ls = [lim[m] for m in o['members'] if m in lim]
             if ls:
@@ -1278,7 +1327,8 @@ class Engine:
                         lim[m] = (lo_, hi_)
         for m in self.teach:
             if m in lim:
-                lim[m] = (0.0, 100.0)
+                w = self.winch(m)
+                lim[m] = (-w['trim'], 100.0 - w['trim']) if w else (0.0, 100.0)
         unis = {}
         for w in sh['winches']:
             r = self.rt[w['id']]
@@ -1305,7 +1355,8 @@ class Engine:
                     p = min(tgt, p + step) if tgt > p else max(tgt, p - step)
             p = clamp(p, *lim[w['id']])
             r['pos'] = p
-            raw = 1 - p / 100.0 if w['invert'] else p / 100.0
+            ph = clamp(p + w['trim'], 0, 100)          # на выход — с поправкой этой лебёдки
+            raw = 1 - ph / 100.0 if w['invert'] else ph / 100.0
             v16 = int(round(raw * 65535))
             sp = clamp(r['speed'] * self.master, 0, 100)
             out = []
@@ -2238,7 +2289,7 @@ $('#stage').addEventListener('contextmenu',e=>{e.preventDefault();const c=e.targ
 function renderStage(){
   const s=$('#stage'),n=show.winches.length,cols=Math.max(1,Math.min(show.layout.cols,n));
   s.style.gridTemplateColumns=`repeat(${cols},var(--cw,44px))`;
-  s.innerHTML=show.winches.map((w,i)=>{const oi=objInfo(w,i);return`<div class="cell${w.enabled?'':' off'}${oi.cls}" data-id="${w.id}"${oi.sty}><div class="lbl" title="Клик — выделить/снять. Адрес ${w.universe}.${w.address}">${esc(w.name)}</div><div class="track">${w.min>0?`<div class="lim" style="top:0;height:${w.min}%"></div>`:''}${w.max<100?`<div class="lim" style="top:${w.max}%;bottom:0"></div>`:''}<div class="cable"></div><div class="ball"></div></div><div class="val">–</div>${show.objects.length?`<div class="otag">${oi.tag}</div>`:''}</div>`}).join('')||'<p class="hint">Нет лебёдок — добавьте их в «Настройки → Патч».</p>';
+  s.innerHTML=show.winches.map((w,i)=>{const oi=objInfo(w,i);return`<div class="cell${w.enabled?'':' off'}${oi.cls}" data-id="${w.id}"${oi.sty}><div class="lbl" title="Клик — выделить/снять. Адрес ${w.universe}.${w.address}">${esc(w.name)}</div><div class="track">${(lo=>lo>0?`<div class="lim" style="top:0;height:${Math.min(100,lo)}%"></div>`:'')(w.min-(w.trim||0))}${(hi=>hi<100?`<div class="lim" style="top:${Math.max(0,hi)}%;bottom:0"></div>`:'')(w.max-(w.trim||0))}<div class="cable"></div><div class="ball"></div></div><div class="val">–</div>${show.objects.length?`<div class="otag">${oi.tag}</div>`:''}</div>`}).join('')||'<p class="hint">Нет лебёдок — добавьте их в «Настройки → Патч».</p>';
   cells={};$$('#stage .cell').forEach(el=>{const id=+el.dataset.id;cells[id]={el,ball:el.querySelector('.ball'),cable:el.querySelector('.cable'),val:el.querySelector('.val')};
     el.querySelector('.lbl').onclick=()=>{const on=!sel.has(id);expand([id]).forEach(i=>on?sel.add(i):sel.delete(i));markSel()};
     const tr=el.querySelector('.track');tr.onpointerdown=e=>startDrag(e,id,tr);
@@ -2619,6 +2670,7 @@ function jogStart(dir,fast){jogStop();if(!sel.size)return toast('Выделит�
   jog={dir,rate:fast?15:3,t0:performance.now(),base,moved:false};
   jog.timer=setInterval(()=>{const dt=(performance.now()-jog.t0)/1000-0.25;if(dt<=0)return;const t={};for(const i in jog.base)t[i]=clamp(jog.base[i]+jog.dir*jog.rate*dt,0,100);jog.moved=true;apiMove({abs:t,fade:0})},40)}
 function jogStop(){if(!jog)return;clearInterval(jog.timer);if(!jog.moved){const t={};for(const i in jog.base)t[i]=clamp(jog.base[i]+jog.dir*0.1,0,100);apiMove({abs:t,fade:0})}jog=null}
+const TRV=()=>+(show.layout.v3d?.travel??6);
 function tabLim(){
   const el=$('#tab'),on=!!(st&&st.teach.length);
   el.innerHTML=`<h4>Пределы по выставленной лебёдке</h4>
@@ -2630,15 +2682,20 @@ function tabLim(){
   <p class="hint" style="margin-top:0">Удерживайте кнопку — лебёдка едет, отпустили — стоит. Короткое нажатие — шаг 0,1%. Клавиши ↑ ↓, с Shift — быстро. Моторы должны быть включены.</p>
   <div class="row"><button class="pri" id="tsetT" style="flex:1">⤒ Запомнить верх</button><button class="pri" id="tsetB" style="flex:1">⤓ Запомнить низ</button></div>
   <div class="row"><button id="tclr">Сбросить пределы выделенных</button><button id="tdone"${on?'':' disabled'}>Готово</button></div>
+  <h4>Выравнивание экрана (ферма висит ровно)</h4>
+  <ol class="hint steps"><li>Выделите экран и включите «выделять отдельные лебёдки внутри экрана» (выше).</li><li>Кнопками ▲ / ▼ доведите каждую лебёдку, пока ферма не повиснет ровно.</li><li>Выделите весь экран и нажмите «Запомнить выравнивание». Дальше экран ездит ровно — в эффектах, пресетах и по таймкоду.</li></ol>
+  <div class="row"><button class="pri" id="talign" style="flex:1">⚖ Запомнить выравнивание</button><button id="tunalign">Сбросить выравнивание</button></div>
   <h4>Пределы всех лебёдок</h4>
-  <div style="overflow-x:auto"><table><thead><tr><th>Лб</th><th>Экран</th><th>Верх ⤒</th><th>Низ ⤓</th><th>Ход</th></tr></thead><tbody>
-  ${show.winches.map(w=>{const o=objOf(w.id),set=w.min>0||w.max<100;return`<tr data-id="${w.id}"${sel.has(w.id)?' class="cur"':''}><td>${esc(w.name)}</td><td>${o?esc(o.name):'–'}</td><td class="n">${w.min>0?w.min.toFixed(1)+'%':'–'}</td><td class="n">${w.max<100?w.max.toFixed(1)+'%':'–'}</td><td class="n">${set?(w.max-w.min).toFixed(1)+'%':'<span class="hint">не задан</span>'}</td></tr>`}).join('')}</tbody></table></div>`;
+  <div style="overflow-x:auto"><table><thead><tr><th>Лб</th><th>Экран</th><th>Верх ⤒</th><th>Низ ⤓</th><th>Ход</th><th title="Поправка выравнивания, % хода (≈ см при ходе ${TRV()} м)">Попр.</th></tr></thead><tbody>
+  ${show.winches.map(w=>{const o=objOf(w.id),set=w.min>0||w.max<100;return`<tr data-id="${w.id}"${sel.has(w.id)?' class="cur"':''}><td>${esc(w.name)}</td><td>${o?esc(o.name):'–'}</td><td class="n">${w.min>0?w.min.toFixed(1)+'%':'–'}</td><td class="n">${w.max<100?w.max.toFixed(1)+'%':'–'}</td><td class="n">${set?(w.max-w.min).toFixed(1)+'%':'<span class="hint">не задан</span>'}</td><td class="n">${w.trim?(w.trim>0?'+':'')+w.trim.toFixed(1)+'% <span class="hint">≈'+Math.round(w.trim*TRV())+' см</span>':'–'}</td></tr>`}).join('')}</tbody></table></div>`;
+  $('#talign').onclick=async()=>{if(!sel.size)return toast('Выделите экран',true);const r=await api('/api/align',{ids:ids()});if(r.ok){toast('Выравнивание записано: '+Object.keys(r.trim).length+' лебёдки');single=false;setSel(expand(ids()));setTimeout(renderTab,150)}};
+  $('#tunalign').onclick=async()=>{if(!sel.size)return toast('Выделите экран',true);if(st&&st.armed)return toast('Сначала выключите моторы',true);if(!await ask('Сбросить выравнивание у выделенных?\nПоправки обнулятся. После включения моторов лебёдки встанут без поправок — ферма может повиснуть с перекосом.'))return;const r=await api('/api/align_reset',{ids:ids()});if(r.ok){toast('Выравнивание сброшено');setTimeout(renderTab,150)}};
   $('#tteach').onclick=()=>{if(on)return;if(!sel.size)return toast('Выделите лебёдку на сцене',true);api('/api/teach',{on:true,ids:ids()}).then(()=>setTimeout(renderTab,150))};
   $('#tdone').onclick=()=>api('/api/teach',{on:false}).then(()=>{toast('Настройка пределов завершена');setTimeout(renderTab,150)});
   if($('#tsingle'))$('#tsingle').onchange=e=>{single=e.target.checked;if(!single)setSel(expand(ids()))};
   $$('.jog button',el).forEach(b=>{const d=+b.dataset.j,f=!!b.dataset.f;b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);jogStart(d,f)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>jogStop()});
   const setLim=(fn,msg)=>{if(!sel.size)return toast('Выделите лебёдку',true);const ch=[];
-    saveCfg({winches:show.winches.map(w=>{if(!sel.has(w.id))return w;const p=Math.round((st.pos[w.id]??0)*10)/10;ch.push(w.name);return fn({...w},p)})}).then(r=>r.ok&&toast(msg+' ('+ch.join(', ')+')'))};
+    saveCfg({winches:show.winches.map(w=>{if(!sel.has(w.id))return w;const p=Math.round(Math.min(100,Math.max(0,(st.pos[w.id]??0)+(w.trim||0)))*10)/10;ch.push(w.name);return fn({...w},p)})}).then(r=>r.ok&&toast(msg+' ('+ch.join(', ')+')'))};
   $('#tsetT').onclick=()=>setLim((w,p)=>{w.min=p;if(w.max<=p)w.max=100;return w},'Верхний предел записан');
   $('#tsetB').onclick=()=>setLim((w,p)=>{w.max=p;if(w.min>=p)w.min=0;return w},'Нижний предел записан');
   $('#tclr').onclick=async()=>{if(!sel.size)return toast('Выделите лебёдку',true);if(await ask('Сбросить пределы у выделенных лебёдок ('+sel.size+')?'))setLim(w=>(w.min=0,w.max=100,w),'Пределы сброшены')};
@@ -2737,8 +2794,8 @@ function tabSet(){
   <div class="row"><span class="t">Кол-во</span><input class="num" id="pn" type="number" min="1" max="512" value="${show.winches.length||8}"><span class="t">Universe</span><input class="num" id="pu" type="number" min="0" value="${show.winches[0]?.universe??0}"><span class="t">Старт</span><input class="num" id="pa" type="number" min="1" max="512" value="${show.winches[0]?.address??1}"></div>
   <div class="row"><span class="t">Прибор</span><select id="pfix" style="flex:1">${fxOpts(pfix.id)}</select></div>
   <div class="row"><span class="t">Колонок на сцене</span><input class="num" id="pc" type="number" min="1" max="64" value="${show.layout.cols}"><button id="pgen">Авто-патч</button></div>
-  <div style="overflow-x:auto"><table id="ptab"><thead><tr><th>Имя</th><th>Прибор</th><th>Univ</th><th>Адрес</th><th title="Инвертировать направление">Инв</th><th title="Лебёдка не поднимется выше этой точки, % хода (0 = самый верх)">Предел ↑</th><th title="Лебёдка не опустится ниже этой точки, % хода (100 = самый низ)">Предел ↓</th><th>Home</th><th></th></tr></thead><tbody>
-  ${show.winches.map(w=>`<tr data-id="${w.id}"${bad(w)?' class="bad" title="Каналы пересекаются или выходят за 512"':''}><td><input data-f="name" value="${esc(w.name)}" style="width:62px"></td><td><select data-f="fixture" style="width:150px">${fxOpts(w.fixture)}</select></td><td><input data-f="universe" type="number" min="0" value="${w.universe}" style="width:46px"></td><td><input data-f="address" type="number" min="1" max="512" value="${w.address}" style="width:54px"></td><td><input data-f="invert" type="checkbox"${w.invert?' checked':''}></td><td><input data-f="min" type="number" min="0" max="100" value="${w.min}" style="width:46px"></td><td><input data-f="max" type="number" min="0" max="100" value="${w.max}" style="width:46px"></td><td><input data-f="home" type="number" min="0" max="100" value="${w.home}" style="width:46px"></td><td><button class="ghost" data-a="del" style="padding:2px 6px">✕</button></td></tr>`).join('')}</tbody></table></div>
+  <div style="overflow-x:auto"><table id="ptab"><thead><tr><th>Имя</th><th>Прибор</th><th>Univ</th><th>Адрес</th><th title="Инвертировать направление">Инв</th><th title="Лебёдка не поднимется выше этой точки, % хода (0 = самый верх)">Предел ↑</th><th title="Лебёдка не опустится ниже этой точки, % хода (100 = самый низ)">Предел ↓</th><th>Home</th><th title="Поправка выравнивания экрана, % хода: + ниже, − выше. Задаётся кнопкой «Запомнить выравнивание» во вкладке «Пределы»">Попр.</th><th></th></tr></thead><tbody>
+  ${show.winches.map(w=>`<tr data-id="${w.id}"${bad(w)?' class="bad" title="Каналы пересекаются или выходят за 512"':''}><td><input data-f="name" value="${esc(w.name)}" style="width:62px"></td><td><select data-f="fixture" style="width:150px">${fxOpts(w.fixture)}</select></td><td><input data-f="universe" type="number" min="0" value="${w.universe}" style="width:46px"></td><td><input data-f="address" type="number" min="1" max="512" value="${w.address}" style="width:54px"></td><td><input data-f="invert" type="checkbox"${w.invert?' checked':''}></td><td><input data-f="min" type="number" min="0" max="100" value="${w.min}" style="width:46px"></td><td><input data-f="max" type="number" min="0" max="100" value="${w.max}" style="width:46px"></td><td><input data-f="home" type="number" min="0" max="100" value="${w.home}" style="width:46px"></td><td><input data-f="trim" type="number" min="-50" max="50" step="0.1" value="${w.trim||0}" style="width:52px"></td><td><button class="ghost" data-a="del" style="padding:2px 6px">✕</button></td></tr>`).join('')}</tbody></table></div>
   ${show.winches.some(bad)?'<p class="warn">Красные строки: адреса пересекаются или выходят за 512.</p>':''}
   <p class="hint">Пределы ↑/↓ — граница зоны, за которую лебёдка не зайдёт ни вручную, ни в эффектах, ни по таймкоду (0% — верх, 100% — низ). На сцене запретные зоны заштрихованы. Удобнее задавать по выставленной лебёдке — вкладка «Пределы». У связанного экрана действует самый строгий предел его лебёдок.</p>
   <div class="row" style="margin-top:8px"><button id="padd">+ Лебёдка</button><button class="pri" id="psave">Сохранить патч</button></div>
