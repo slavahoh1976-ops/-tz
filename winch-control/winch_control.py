@@ -56,6 +56,18 @@ BUILTIN_FIXTURES = [
         {'name': 'Мотор', 'role': 'pos8'},
         {'name': 'Скорость', 'role': 'speed', 'fast': 1, 'slow': 255},
         {'name': 'Reset', 'role': 'reset', 'val': 248, 'idle': 0}]},
+    # VDF, режим A. CH3 «Brake & speed»: 0 — тормоз, 1…255 — скорость от медленной к быстрой.
+    # Позиция: 0 — верх, 255 — низ (как у EastSun).
+    {'id': 'vdf-a3', 'maker': 'VDF', 'model': 'Лебёдка', 'mode': 'A · 3CH · 16 бит', 'builtin': True, 'ch': [
+        {'name': 'Подъём', 'role': 'pos_hi'}, {'name': 'Подъём fine', 'role': 'pos_lo'},
+        {'name': 'Тормоз и скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0}]},
+    # VDF с наклоном, режим A. CH4 «Speed & Reset» — только точные значения: 77 медленно (25 см/с), 153 средне (40),
+    # 230 быстро (70), любое другое — тормоз; 252 держать 8 с — сброс. CH5 наклон: 0–5 ровно, 6–130 влево, 131–255 вправо.
+    {'id': 'vdf-a5', 'maker': 'VDF', 'model': 'Лебёдка с наклоном', 'mode': 'A · 5CH · 16 бит', 'builtin': True, 'ch': [
+        {'name': 'Подъём', 'role': 'pos_hi'}, {'name': 'Подъём fine', 'role': 'pos_lo'},
+        {'name': 'Тормоз и скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0},
+        {'name': 'Скорость и Reset', 'role': 'safety', 'on': 153, 'off': 0, 'reset': 252, 'hold': 8},
+        {'name': 'Наклон', 'role': 'fixed', 'val': 0}]},
     {'id': 'generic-16bit', 'maker': 'Generic', 'model': 'Лебёдка', 'mode': '3CH · 16 бит', 'builtin': True, 'ch': [
         {'name': 'Позиция', 'role': 'pos_hi'}, {'name': 'Позиция fine', 'role': 'pos_lo'},
         {'name': 'Скорость', 'role': 'speed', 'fast': 255, 'slow': 0}]},
@@ -126,8 +138,13 @@ def norm_fixture(f, i):
         x = {'name': (str(c.get('name') or '').strip() or role)[:24], 'role': role}
         if role == 'safety':
             x['on'], x['off'] = b255(c.get('on'), 255), b255(c.get('off'), 0)
+            if c.get('reset') is not None:          # Reset на этом же канале (VDF CH4: 252, держать 8 с)
+                x['reset'] = b255(c.get('reset'), 255)
+                x['hold'] = round(clamp(fnum(c.get('hold'), 2.0), 0.5, 30.0), 1)
         elif role == 'speed':
             x['fast'], x['slow'] = b255(c.get('fast'), 255), b255(c.get('slow'), 0)
+            if c.get('brake') is not None:          # тормоз на канале скорости (VDF CH3: 0) — пока моторы выключены
+                x['brake'] = b255(c.get('brake'), 0)
         elif role == 'reset':
             x['val'], x['idle'] = b255(c.get('val'), 255), b255(c.get('idle'), 0)
         elif role == 'fixed':
@@ -853,9 +870,14 @@ class Engine:
             self.rt[m]['speed'] = v
 
     def api_reset(self, b, now):
-        t = now + self.show['device']['reset_time']
+        fixmap = {f['id']: f for f in BUILTIN_FIXTURES}
+        fixmap.update({f['id']: f for f in self.show['library']})
+        base = self.show['device']['reset_time']
         for m in self.ids(b.get('ids')) or list(self.rt):
-            self.rt[m]['reset_until'] = t
+            w = self.winch(m)
+            f = fixmap.get(w['fixture'], BUILTIN_FIXTURES[0]) if w else BUILTIN_FIXTURES[0]
+            hold = max([base] + [c.get('hold', 0) for c in f['ch'] if c['role'] == 'safety' and 'reset' in c])
+            self.rt[m]['reset_until'] = now + hold
 
     def api_preset_store(self, b, now):
         ms = self.ids(b.get('ids')) or [w['id'] for w in self.show['winches']]
@@ -1229,13 +1251,18 @@ class Engine:
             for c in fixmap.get(w['fixture'], BUILTIN_FIXTURES[0])['ch']:
                 role = c['role']
                 if role == 'safety':
-                    out.append(c['on'] if (self.armed and w['enabled']) else c['off'])
+                    if 'reset' in c and now < r['reset_until']:
+                        out.append(c['reset'])
+                    else:
+                        out.append(c['on'] if (self.armed and w['enabled']) else c['off'])
                 elif role == 'pos_hi':
                     out.append(v16 >> 8)
                 elif role == 'pos_lo':
                     out.append(v16 & 255)
                 elif role == 'pos8':
                     out.append(int(round(raw * 255)))
+                elif role == 'speed' and 'brake' in c and not (self.armed and w['enabled']):
+                    out.append(c['brake'])      # моторы выключены — тормоз (VDF «Brake & speed»)
                 elif role == 'speed':   # ES-L32: fast=1, slow=255 (инверсия)
                     out.append(c['slow'] if sp <= 0 else int(round(c['slow'] + (c['fast'] - c['slow']) * sp / 100)))
                 elif role == 'reset':
@@ -1823,7 +1850,7 @@ tr.next td:first-child{box-shadow:inset 3px 0 0 var(--ac)}
 .fwk{background:var(--p2);border:1px solid var(--ln);border-left:3px solid var(--c);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
 .fwk.off .v,.fwk.off .hint{opacity:.45}
 .fwk h5{margin:0;font-size:13px;display:flex;align-items:center;gap:8px}.fwk h5 label{display:flex;align-items:center;gap:8px;cursor:pointer}
-.fwk .v{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;color:var(--mu)}.fwk .v span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.fwk .v input{width:60px}
+.fwk .v{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;color:var(--mu)}.fwk .v span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.fwk .v input{width:60px}.fwk .v input[type=checkbox]{width:auto;margin:0}.fwk .v label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .fwk .hint{margin:0}
 .seg{display:flex}.seg button{flex:1;border-radius:0;padding:7px 8px;white-space:nowrap}.seg button:first-child{border-radius:7px 0 0 7px}.seg button:last-child{border-radius:0 7px 7px 0;border-left:0}
 .seg button.on{background:var(--ac);color:#141005;border-color:var(--ac);font-weight:600}
@@ -1834,6 +1861,7 @@ tr.next td:first-child{box-shadow:inset 3px 0 0 var(--ac)}
 .fwc i{font-style:normal;color:var(--mu);font-size:11px}.fwc span{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fwc small{color:var(--mu);font-size:11px;min-height:15px}
 .fwc nav{display:flex;gap:4px;margin-top:4px}.fwc nav button{padding:2px 9px}
 .fwc.drag{opacity:.35}.fwc.over{border-color:var(--ac)}
+.fwfs{border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:14px}.fwfs[disabled] .fwc{cursor:default}.fwfs[disabled] .fwc nav{display:none}
 .fwf{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid var(--ln);padding-top:12px}
 @media(max-width:600px){.fwr{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.verb.has-upd,.verb.busy .vic{animation:none}}
@@ -2544,6 +2572,7 @@ function readLib(){if(!libEdit||libEdit.builtin||!$('#led'))return;libEdit.maker
 function bindLib(){
   const fx=()=>fixtures();
   $$('#flib .it').forEach(it=>{const f=fx().find(x=>x.id===it.dataset.id);it.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{const a=b.dataset.a;
+    if(a==='view'||a==='dup'){if(fwOpen(f,a==='dup'?'copy':f.builtin?'view':'edit'))return}else if(a==='del'){if(f.builtin)return;return fwDel(f)}
     if(a==='view')libEdit=JSON.parse(JSON.stringify(f));
     else if(a==='dup'){libEdit=JSON.parse(JSON.stringify(f));delete libEdit.builtin;libEdit.id=null;libEdit.model+=' (копия)'}
     else if(a==='del'){const n=show.winches.filter(w=>w.fixture===f.id).length;if(n)return toast(`Прибор используется в патче (${n} лебёдок) — сначала замените его`,true);if(!await ask('Удалить прибор «'+fixLabel(f)+'»?'))return;libEdit=null;return saveCfg({library:show.library.filter(x=>x.id!==f.id)})}
@@ -2602,7 +2631,7 @@ function tabSet(){
   <div class="row"><span class="t">Reset держать</span><input class="num" id="drt" type="number" min="0.2" step="0.1" value="${d.reset_time}"><span class="t">с</span><span class="t" style="margin-left:10px">Скорость новых</span><input class="num" id="dspd" type="number" min="1" max="100" value="${d.speed}"><span class="t">%</span><button class="pri" id="dsave">Сохранить</button></div>
   <h4>Библиотека приборов</h4>
   <div class="list" id="flib">${FX.map(f=>`<div class="it" data-id="${f.id}"><b>${esc(f.maker)} ${esc(f.model)} <span class="hint" style="font-weight:400">· ${esc(f.mode)} · ${f.ch.length} кан.${useCount(f.id)?' · в патче: '+useCount(f.id):''}</span></b>${f.builtin?'<span class="hint">встроен</span>':''}<button class="ghost" data-a="view" title="${f.builtin?'Посмотреть каналы':'Редактировать'}">${f.builtin?'👁':'✎'}</button><button class="ghost" data-a="dup" title="Создать копию для своих значений">⧉</button>${f.builtin?'':'<button class="ghost" data-a="del" title="Удалить">✕</button>'}</div>`).join('')}</div>
-  <div class="row"><button id="lnew">+ Новый прибор</button><span class="hint">Другая модель или режим — создайте прибор по таблице каналов из инструкции.</span></div>
+  <div class="row"><button id="lnew">+ Новый прибор</button><span class="hint">Другая модель или режим — создайте прибор по таблице каналов из инструкции. ✎ — изменить свой прибор, ✕ — удалить.</span></div>
   ${libEdit?libEditor():''}
   <h4>Патч</h4>
   <div class="row"><span class="t">Кол-во</span><input class="num" id="pn" type="number" min="1" max="512" value="${show.winches.length||8}"><span class="t">Universe</span><input class="num" id="pu" type="number" min="0" value="${show.winches[0]?.universe??0}"><span class="t">Старт</span><input class="num" id="pa" type="number" min="1" max="512" value="${show.winches[0]?.address??1}"></div>
@@ -2746,20 +2775,39 @@ verUi();
 const FWT={
   es5:{maker:'EastSun',model:'ES-L32',bits:16,saf:[1,130,0],spd:[1,1,255],rst:[1,248,0],fix:[],order:['safety','pos_hi','pos_lo','speed','reset']},
   es4:{maker:'EastSun',model:'ES-L32',bits:8,saf:[1,130,0],spd:[1,1,255],rst:[1,248,0],fix:[],order:['safety','pos8','speed','reset']},
+  vdf3:{maker:'VDF',model:'Лебёдка',bits:16,saf:[0,255,0],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[],order:['pos_hi','pos_lo','speed']},
+  vdf5:{maker:'VDF',model:'Лебёдка с наклоном',bits:16,saf:[1,153,0],srst:[252,8],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[{k:'fixv',n:'Наклон',v:0}],order:['pos_hi','pos_lo','speed','safety','fixv']},
   zero:{maker:'',model:'',bits:16,saf:[0,255,0],spd:[1,255,0],rst:[0,255,0],fix:[],order:['pos_hi','pos_lo','speed']}};
 const FWN={safety:'Safety',pos_hi:'Мотор',pos_lo:'Мотор fine',pos8:'Мотор',speed:'Скорость',reset:'Reset'};
 const FWC={safety:'var(--bad)',pos_hi:'var(--ac)',pos_lo:'var(--ac)',pos8:'var(--ac)',speed:'var(--ac2)',reset:'#8b9dff',fix:'#8a94a3'};
-let FW=null,fwFix=0,fwDrag=null;
+let FW=null,fwFix=0,fwDrag=null,fwDelOn=false;
+const fwUse=id=>show.winches.filter(w=>w.fixture===id).length;
 const b8=v=>Math.max(0,Math.min(255,Math.round(+v||0)));
-function fwOpen(){FW=JSON.parse(JSON.stringify(FWT.zero));FW.tpl='zero';$('#fw').hidden=false;fwRender();setTimeout(()=>$('#fw_md')?.focus(),30)}
-function fwClose(){FW=null;$('#fw').hidden=true}
+// прибор из библиотеки → состояние окна; null — если не укладывается в простую схему (тогда старый подробный редактор)
+function fwFrom(f){const F={maker:f.maker||'',model:f.model||'',bits:16,saf:[0,130,0],spd:[0,255,0],rst:[0,248,0],fix:[],order:[],nm:{}},seen={};
+  for(const c of f.ch){let k=c.role;
+    if(k==='fixed'){k='fix'+(++fwFix);F.fix.push({k,n:c.name||'Канал',v:b8(c.val)})}
+    else{if(seen[k]||!FWN[k])return null;seen[k]=1;
+      if(k==='safety'){F.saf=[1,b8(c.on),b8(c.off)];if(c.reset!=null)F.srst=[b8(c.reset),+c.hold||2]}else if(k==='speed'){F.spd=[1,b8(c.fast),b8(c.slow)];if(c.brake!=null)F.brk=b8(c.brake)}else if(k==='reset')F.rst=[1,b8(c.val),b8(c.idle)];
+      if(c.name&&c.name!==FWN[k])F.nm[k]=c.name}
+    F.order.push(k)}
+  if(seen.pos_hi&&seen.pos_lo&&!seen.pos8)F.bits=16;else if(seen.pos8&&!seen.pos_hi&&!seen.pos_lo)F.bits=8;else return null;
+  return F}
+// mode: new | edit (свой прибор) | copy | view (встроенный, только смотреть). Возвращает false — открыт старый редактор.
+function fwOpen(f,mode){mode=mode||'new';fwDelOn=false;
+  if(mode==='new'){FW=JSON.parse(JSON.stringify(FWT.zero));FW.tpl='zero';FW.nm={}}
+  else{const F=fwFrom(f);
+    if(!F){libEdit=JSON.parse(JSON.stringify(f));if(mode==='copy'){delete libEdit.builtin;libEdit.id=null;libEdit.model+=' (копия)'}renderTab();setTimeout(()=>$('#led')?.scrollIntoView({block:'nearest',behavior:'smooth'}),30);toast('Этот прибор правится в подробном редакторе ниже');return false}
+    FW=F;if(mode==='edit')FW.id=f.id;if(mode==='copy')FW.model+=' (копия)';FW.ro=mode==='view';FW.src=f}
+  FW.mode=mode;$('#fw').hidden=false;fwRender();setTimeout(()=>(FW.ro?$('#fw_c'):$('#fw_md'))?.focus(),30);return true}
+function fwClose(){FW=null;fwDelOn=false;$('#fw').hidden=true}
 function fwKeys(){const want=new Set(FW.bits===16?['pos_hi','pos_lo']:['pos8']);if(FW.saf[0])want.add('safety');if(FW.spd[0])want.add('speed');if(FW.rst[0])want.add('reset');FW.fix.forEach(f=>want.add(f.k));
   const o=FW.order.filter(k=>want.has(k));want.forEach(k=>o.includes(k)||o.push(k));return FW.order=o}
-function fwSub(k){if(k==='safety')return'вкл '+FW.saf[1]+' · выкл '+FW.saf[2];if(k==='speed')return'быстро '+FW.spd[1]+' · медл. '+FW.spd[2];if(k==='reset')return'сброс '+FW.rst[1];if(k==='pos_hi')return'грубо';if(k==='pos_lo')return'точно';if(k==='pos8')return'8 бит';const f=FW.fix.find(x=>x.k===k);return f?'всегда '+f.v:''}
-function fwName(k){if(FWN[k])return FWN[k];const f=FW.fix.find(x=>x.k===k);return f?(f.n||'Канал'):k}
+function fwSub(k){if(k==='safety')return'вкл '+FW.saf[1]+' · выкл '+FW.saf[2]+(FW.srst?' · reset '+FW.srst[0]:'');if(k==='speed')return(FW.brk!=null?'тормоз '+FW.brk+' · ':'')+'быстро '+FW.spd[1]+' · медл. '+FW.spd[2];if(k==='reset')return'сброс '+FW.rst[1];if(k==='pos_hi')return'грубо';if(k==='pos_lo')return'точно';if(k==='pos8')return'8 бит';const f=FW.fix.find(x=>x.k===k);return f?'всегда '+f.v:''}
+function fwName(k){if(FW.nm&&FW.nm[k])return FW.nm[k];if(FWN[k])return FWN[k];const f=FW.fix.find(x=>x.k===k);return f?(f.n||'Канал'):k}
 function fwMode(){return fwKeys().length+'CH · '+FW.bits+' бит'}
 function fwStrip(){const ks=fwKeys();$('#fw_n').textContent=ks.length+' '+(ks.length%10===1&&ks.length%100!==11?'канал':ks.length%10>=2&&ks.length%10<=4&&(ks.length%100<10||ks.length%100>=20)?'канала':'каналов');$('#fw_mode').textContent=fwMode();
-  $('#fwstrip').innerHTML=ks.map((k,i)=>`<div class="fwc" draggable="true" data-k="${esc(k)}" style="--c:${FWC[k]||FWC.fix}"><i>DMX ${i+1}</i><span>${esc(fwName(k))}</span><small>${esc(fwSub(k))}</small><nav><button class="ghost" data-mv="-1" title="Левее"${i?'':' disabled'}>◀</button><button class="ghost" data-mv="1" title="Правее"${i<ks.length-1?'':' disabled'}>▶</button></nav></div>`).join('');
+  $('#fwstrip').innerHTML=ks.map((k,i)=>`<div class="fwc" draggable="${FW.ro?'false':'true'}" data-k="${esc(k)}" style="--c:${FWC[k]||FWC.fix}"><i>DMX ${i+1}</i><span>${esc(fwName(k))}</span><small>${esc(fwSub(k))}</small><nav><button class="ghost" data-mv="-1" title="Левее"${i?'':' disabled'}>◀</button><button class="ghost" data-mv="1" title="Правее"${i<ks.length-1?'':' disabled'}>▶</button></nav></div>`).join('');
   $$('#fwstrip .fwc').forEach(c=>{const k=c.dataset.k;
     c.querySelectorAll('[data-mv]').forEach(b=>b.onclick=()=>{const o=FW.order,i=o.indexOf(k),j=i+ +b.dataset.mv;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];fwStrip()});
     c.ondragstart=e=>{fwDrag=k;c.classList.add('drag');try{e.dataTransfer.setData('text/plain',k)}catch(_){}};c.ondragend=()=>{fwDrag=null;c.classList.remove('drag')};
@@ -2767,22 +2815,26 @@ function fwStrip(){const ks=fwKeys();$('#fw_n').textContent=ks.length+' '+(ks.le
     c.ondrop=e=>{e.preventDefault();c.classList.remove('over');if(!fwDrag||fwDrag===k)return;const o=FW.order;o.splice(o.indexOf(fwDrag),1);o.splice(o.indexOf(k),0,fwDrag);fwStrip()}})}
 function fwRender(){const F=FW,num=(id,v)=>`<input class="num" type="number" min="0" max="255" id="${id}" value="${v}">`,
   card=(key,title,on,body,hint)=>`<div class="fwk${on?'':' off'}" style="--c:${FWC[key]}"><h5>${on===null?esc(title):`<label><input type="checkbox" id="fw_${key}"${on?' checked':''}> ${esc(title)}</label>`}</h5>${body}${hint?`<p class="hint">${hint}</p>`:''}</div>`;
-  $('#fwbox').innerHTML=`<div class="fwh"><b id="fwt">Новый прибор</b><button class="ghost" id="fw_x" title="Закрыть">✕</button></div>
-  <div class="fwq">Начать с: ${[['es5','EastSun ES-L32 · 5 каналов'],['es4','EastSun ES-L32 · 4 канала'],['zero','С нуля']].map(([k,n])=>`<button data-t="${k}"${F.tpl===k?' class="pri"':''}>${n}</button>`).join('')}</div>
+  $('#fwbox').innerHTML=`<div class="fwh"><b id="fwt">${F.mode==='new'?'Новый прибор':F.mode==='copy'?'Копия прибора':F.ro?'Встроенный прибор — только просмотр':'Изменить прибор'}</b><button class="ghost" id="fw_x" title="Закрыть">✕</button></div>
+  ${F.mode!=='new'?'':`<div class="fwq">Начать с: ${[['es5','EastSun ES-L32 · 5 кан.'],['es4','EastSun ES-L32 · 4 кан.'],['vdf3','VDF · 3 кан.'],['vdf5','VDF с наклоном · 5 кан.'],['zero','С нуля']].map(([k,n])=>`<button data-t="${k}"${F.tpl===k?' class="pri"':''}>${n}</button>`).join('')}</div>`}
+  ${F.mode==='edit'&&fwUse(F.id)?`<p class="hint" style="margin:0">Прибор стоит у ${fwUse(F.id)} лебёдок в патче — изменения применятся к ним сразу.</p>`:''}
+  <fieldset class="fwfs"${F.ro?' disabled':''}>
   <div class="fwr"><label class="f">Производитель<input id="fw_mk" value="${esc(F.maker)}" placeholder="например, EastSun"></label><label class="f">Модель<input id="fw_md" value="${esc(F.model)}" placeholder="например, ES-L32"></label></div>
   <div class="fwg">
   ${card('pos_hi','Позиция мотора',null,`<div class="seg"><button data-b="16"${F.bits===16?' class="on"':''}>16 бит · 2 канала</button><button data-b="8"${F.bits===8?' class="on"':''}>8 бит · 1 канал</button></div>`,'16 бит — плавнее: канал «грубо» и канал «точно» (fine). Смотрите режим в инструкции лебёдки.')}
-  ${card('safety','Safety — включение мотора',F.saf[0],`<div class="v"><span>Вкл ${num('fw_s1',F.saf[1])}</span><span>Выкл ${num('fw_s2',F.saf[2])}</span></div>`,'У EastSun: вкл 130, выкл 0.')}
-  ${card('speed','Скорость',F.spd[0],`<div class="v"><span>Быстро ${num('fw_v1',F.spd[1])}</span><span>Медленно ${num('fw_v2',F.spd[2])}</span></div>`,'У EastSun наоборот: 1 — быстро, 255 — медленно.')}
+  ${card('safety','Safety — включение мотора',F.saf[0],`<div class="v"><span>Вкл ${num('fw_s1',F.saf[1])}</span><span>Выкл ${num('fw_s2',F.saf[2])}</span></div><div class="v"><span><label><input type="checkbox" id="fw_sr"${F.srst?' checked':''}> Reset здесь же</label></span>${F.srst?`<span>${num('fw_srv',F.srst[0])}</span><span>держать <input class="num" type="number" min="0.5" max="30" step="0.5" id="fw_srh" value="${F.srst[1]}"> с</span>`:''}</div>`,'У EastSun: вкл 130, выкл 0. У VDF с наклоном: вкл 153 (77 / 153 / 230 — медленно / средне / быстро), выкл 0, Reset 252 на 8 с.')}
+  ${card('speed','Скорость',F.spd[0],`<div class="v"><span>Быстро ${num('fw_v1',F.spd[1])}</span><span>Медленно ${num('fw_v2',F.spd[2])}</span></div><div class="v"><span><label><input type="checkbox" id="fw_brk"${F.brk!=null?' checked':''}> Тормоз здесь же</label></span>${F.brk!=null?'<span>'+num('fw_bv',F.brk)+'</span>':''}</div>`,'У EastSun наоборот: 1 — быстро, 255 — медленно. У VDF: 0 — тормоз, пока моторы выключены; 1 — медленно, 255 — быстро.')}
   ${card('reset','Reset — сброс мотора',F.rst[0],`<div class="v"><span>Сброс ${num('fw_r1',F.rst[1])}</span><span>В покое ${num('fw_r2',F.rst[2])}</span></div>`,'У EastSun: сброс 248.')}
   ${card('fix','Постоянные каналы',null,`${F.fix.map(f=>`<div class="fwfix" data-k="${esc(f.k)}"><input data-n value="${esc(f.n)}" placeholder="Название"><input class="num" data-v type="number" min="0" max="255" value="${f.v}"><button class="ghost" data-del title="Убрать">✕</button></div>`).join('')}<div class="row" style="margin:0"><button id="fw_fadd">+ Постоянный канал</button></div>`,'Канал, где всегда одно значение — например, выбор режима.')}
   </div>
   <div class="fwsh">DMX-каналы по порядку — <b id="fw_n"></b>, от стартового адреса лебёдки. Перетащите карточку или нажмите ◀ ▶, чтобы поменять порядок как в инструкции.</div>
-  <div class="fwstrip" id="fwstrip"></div>
-  <div class="fwf"><span class="fwsh">Режим: <b id="fw_mode"></b></span><span class="sp"></span><button id="fw_c">Отмена</button><button class="pri" id="fw_ok">Создать прибор</button></div>`;
+  <div class="fwstrip" id="fwstrip"></div></fieldset>
+  <div id="fwdel"></div>
+  <div class="fwf">${F.mode==='edit'?'<button class="bad" id="fw_del">Удалить прибор</button>':''}<span class="fwsh">Режим: <b id="fw_mode"></b></span><span class="sp"></span>
+  ${F.ro?'<button id="fw_c">Закрыть</button><button class="pri" id="fw_cp">Сделать копию для своих значений</button>':`<button id="fw_c">Отмена</button><button class="pri" id="fw_ok">${F.mode==='edit'?'Сохранить':'Создать прибор'}</button>`}</div>`;
   fwStrip();
   $('#fw_x').onclick=$('#fw_c').onclick=fwClose;
-  $$('#fwbox [data-t]').forEach(b=>b.onclick=()=>{FW=JSON.parse(JSON.stringify(FWT[b.dataset.t]));FW.tpl=b.dataset.t;fwRender()});
+  $$('#fwbox [data-t]').forEach(b=>b.onclick=()=>{FW=JSON.parse(JSON.stringify(FWT[b.dataset.t]));FW.tpl=b.dataset.t;FW.nm=FW.tpl.startsWith('vdf')?{pos_hi:'Подъём',pos_lo:'Подъём fine',speed:'Тормоз и скорость',safety:'Скорость и Reset'}:{};FW.mode='new';fwRender()});
   $('#fw_mk').oninput=e=>F.maker=e.target.value;$('#fw_md').oninput=e=>F.model=e.target.value;
   $$('#fwbox [data-b]').forEach(b=>b.onclick=()=>{const nb=+b.dataset.b;if(nb===F.bits)return;const o=F.order;
     if(nb===8){const i=o.indexOf('pos_hi');F.order=o.filter(k=>k!=='pos_hi'&&k!=='pos_lo');F.order.splice(i<0?0:i,0,'pos8')}
@@ -2790,16 +2842,43 @@ function fwRender(){const F=FW,num=(id,v)=>`<input class="num" type="number" min
     F.bits=nb;fwRender()});
   [['safety','saf'],['speed','spd'],['reset','rst']].forEach(([k,a])=>{$('#fw_'+k).onchange=e=>{F[a][0]=e.target.checked?1:0;fwRender()}});
   [['fw_s1','saf',1],['fw_s2','saf',2],['fw_v1','spd',1],['fw_v2','spd',2],['fw_r1','rst',1],['fw_r2','rst',2]].forEach(([id,a,i])=>{$('#'+id).oninput=e=>{F[a][i]=b8(e.target.value);fwStrip()}});
+  $('#fw_sr')&&($('#fw_sr').onchange=e=>{F.srst=e.target.checked?[252,8]:null;fwRender()});
+  $('#fw_brk')&&($('#fw_brk').onchange=e=>{F.brk=e.target.checked?0:null;fwRender()});
+  $('#fw_srv')&&($('#fw_srv').oninput=e=>{F.srst[0]=b8(e.target.value);fwStrip()});
+  $('#fw_srh')&&($('#fw_srh').oninput=e=>{F.srst[1]=Math.max(0.5,Math.min(30,+e.target.value||2))});
+  $('#fw_bv')&&($('#fw_bv').oninput=e=>{F.brk=b8(e.target.value);fwStrip()});
   $('#fw_fadd').onclick=()=>{F.fix.push({k:'fix'+(++fwFix),n:'Режим',v:0});fwRender()};
   $$('#fwbox .fwfix').forEach(r=>{const f=F.fix.find(x=>x.k===r.dataset.k);r.querySelector('[data-n]').oninput=e=>{f.n=e.target.value;fwStrip()};r.querySelector('[data-v]').oninput=e=>{f.v=b8(e.target.value);fwStrip()};
     r.querySelector('[data-del]').onclick=()=>{F.fix=F.fix.filter(x=>x!==f);fwRender()}});
-  $('#fw_ok').onclick=fwSave;
+  if($('#fw_ok'))$('#fw_ok').onclick=fwSave;
+  if($('#fw_cp'))$('#fw_cp').onclick=()=>fwOpen(F.src,'copy');
+  if($('#fw_del'))$('#fw_del').onclick=()=>fwDel(F.src);
+  if(fwDelOn)fwDelPanel(F.src);
   $('#fw').onkeydown=e=>{if(e.key==='Escape')fwClose()}}
 function fwSave(){const F=FW;if(!F.maker.trim()&&!F.model.trim()){toast('Впишите производителя или модель',true);$('#fw_md').focus();return}
-  const ch=fwKeys().map(k=>k==='safety'?{name:'Safety',role:'safety',on:F.saf[1],off:F.saf[2]}:k==='speed'?{name:'Скорость',role:'speed',fast:F.spd[1],slow:F.spd[2]}:k==='reset'?{name:'Reset',role:'reset',val:F.rst[1],idle:F.rst[2]}
-    :FWN[k]?{name:FWN[k],role:k}:(f=>({name:f.n||'Канал',role:'fixed',val:f.v}))(F.fix.find(x=>x.k===k)));
-  const f={id:'u'+Date.now().toString(36),maker:F.maker.trim(),model:F.model.trim(),mode:fwMode(),ch};
-  saveCfg({library:[...show.library,f]}).then(r=>{if(!r.ok)return;fwClose();toast('Прибор «'+fixLabel(f)+'» создан — выберите его в патче')})}
+  const ch=fwKeys().map(k=>k==='safety'?{name:fwName(k),role:'safety',on:F.saf[1],off:F.saf[2],...(F.srst?{reset:F.srst[0],hold:F.srst[1]}:{})}:k==='speed'?{name:fwName(k),role:'speed',fast:F.spd[1],slow:F.spd[2],...(F.brk!=null?{brake:F.brk}:{})}:k==='reset'?{name:fwName(k),role:'reset',val:F.rst[1],idle:F.rst[2]}
+    :FWN[k]?{name:fwName(k),role:k}:(f=>({name:f.n||'Канал',role:'fixed',val:f.v}))(F.fix.find(x=>x.k===k)));
+  const f={id:F.id||'u'+Date.now().toString(36),maker:F.maker.trim(),model:F.model.trim(),mode:fwMode(),ch};
+  const lib=F.id?show.library.map(x=>x.id===F.id?f:x):[...show.library,f],n=F.id?fwUse(F.id):0,moved=n&&F.src&&F.src.ch.length!==ch.length;
+  saveCfg({library:lib}).then(r=>{if(!r.ok)return;fwClose();
+    toast(F.id?'Прибор «'+fixLabel(f)+'» сохранён'+(moved?' — число каналов изменилось, проверьте адреса в патче':''):'Прибор «'+fixLabel(f)+'» создан — выберите его в патче',!!moved)})}
+// удаление: свободный — с подтверждением; стоящий в патче — с заменой у этих лебёдок на другой прибор
+async function fwDel(f){const n=fwUse(f.id);
+  if(!n){if(!await ask('Удалить прибор «'+fixLabel(f)+'»?\nВ патче он не используется.'))return;
+    return saveCfg({library:show.library.filter(x=>x.id!==f.id)}).then(r=>{if(r.ok){fwClose();libEdit=null;toast('Прибор удалён')}})}
+  if(!FW||FW.src!==f){if(!fwOpen(f,'edit')){FW=null;libEdit=null;fwOpenBare(f)}}
+  fwDelOn=true;fwDelPanel(f)}
+function fwOpenBare(f){FW={...JSON.parse(JSON.stringify(FWT.zero)),mode:'del',src:f,nm:{}};$('#fw').hidden=false;$('#fwbox').innerHTML=`<div class="fwh"><b>Удалить прибор «${esc(fixLabel(f))}»</b><button class="ghost" id="fw_x">✕</button></div><div id="fwdel"></div>`;$('#fw_x').onclick=fwClose}
+function fwDelPanel(f){const n=fwUse(f.id),others=fixtures().filter(x=>x.id!==f.id),box=$('#fwdel');if(!box)return;
+  box.innerHTML=`<div class="danger" style="margin:0"><h4>Удалить «${esc(fixLabel(f))}»</h4><p class="hint">Прибор стоит у ${n} лебёдок. Выберите, на какой прибор их перевести — остальные настройки лебёдок (адрес, пределы, Home) останутся.</p>
+  <div class="row"><span class="t">Заменить на</span><select id="fw_rep" style="flex:1">${others.map(x=>`<option value="${x.id}">${esc(fixLabel(x))} · ${x.ch.length} кан.</option>`).join('')}</select></div>
+  <div class="row" style="justify-content:flex-end"><button id="fw_dno">Отмена</button><button class="bad" id="fw_dyes">Заменить и удалить</button></div></div>`;
+  box.scrollIntoView({block:'nearest'});
+  $('#fw_dno').onclick=()=>{fwDelOn=false;if(FW&&FW.mode==='del')fwClose();else box.innerHTML=''};
+  $('#fw_dyes').onclick=()=>{const rid=$('#fw_rep').value,r=fixtures().find(x=>x.id===rid);if(!r)return;
+    const ws=show.winches.map(w=>w.fixture===f.id?{...w,fixture:rid}:w),moved=r.ch.length!==f.ch.length;
+    saveCfg({winches:ws,library:show.library.filter(x=>x.id!==f.id)}).then(x=>{if(!x.ok)return;fwDelOn=false;fwClose();libEdit=null;
+      toast('Прибор удалён, '+n+' лебёдок переведены на «'+fixLabel(r)+'»'+(moved?' — другое число каналов, проверьте адреса в патче':''),moved)})}}
 
 poll();
 </script></body></html>'''
