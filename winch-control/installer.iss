@@ -1,15 +1,15 @@
 ; Winch Control — установщик для Windows (Inno Setup 6)
-; Собирается в GitHub Actions: ISCC /DVER=1.14 installer.iss
+; Собирается в GitHub Actions: ISCC /DAPPVER=1.14 installer.iss
 
-#ifndef VER
-  #define VER "0.0"
+#ifndef APPVER
+  #define APPVER "0.0"
 #endif
 
 [Setup]
 AppId={{423B2E6A-A63E-453B-9544-A76C26C7BFB3}
 AppName=Winch Control
-AppVersion={#VER}
-AppVerName=Winch Control {#VER}
+AppVersion={#APPVER}
+AppVerName=Winch Control {#APPVER}
 AppPublisher=VIDEO LAND
 DefaultDirName={autopf}\Winch Control
 DefaultGroupName=Winch Control
@@ -18,15 +18,15 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\installer-out
-OutputBaseFilename=WinchControl_Setup_{#VER}
+OutputBaseFilename=WinchControl_Setup_{#APPVER}
 SetupIconFile=icon.ico
 UninstallDisplayIcon={app}\WinchControl.exe
-UninstallDisplayName=Winch Control {#VER}
+UninstallDisplayName=Winch Control {#APPVER}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
-VersionInfoVersion={#VER}
+VersionInfoVersion={#APPVER}
 VersionInfoProductName=Winch Control
 
 [Languages]
