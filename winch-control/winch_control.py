@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Winch Control 1.13 — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
+Winch Control 1.14 — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
 
 Запуск:
     python winch_control.py            — откроется пульт в браузере
@@ -15,8 +15,28 @@ import argparse, base64, json, math, os, random, socket, struct, subprocess, sys
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-VERSION = '1.13'
-BASE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
+VERSION = '1.14'
+EXE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
+
+
+def _win_documents():
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0 and buf.value:
+            return buf.value
+    except Exception:
+        pass
+    return os.path.join(os.path.expanduser('~'), 'Documents')
+
+
+# Установленная программа (Windows, exe) хранит шоу в «Документы\Winch Control»,
+# потому что в Program Files писать нельзя. Из исходников и с файлом portable.txt рядом с exe — как раньше, рядом с программой.
+INSTALLED = getattr(sys, 'frozen', False) and sys.platform == 'win32' and not os.path.exists(os.path.join(EXE_DIR, 'portable.txt'))
+BASE_DIR = os.path.join(_win_documents(), 'Winch Control') if INSTALLED else EXE_DIR
+UI_PROFILE_DIR = (os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'Winch Control', 'ui')
+                  if INSTALLED else os.path.join(BASE_DIR, '.winch_ui'))
+os.makedirs(BASE_DIR, exist_ok=True)
 SHOW_FILE = os.path.join(BASE_DIR, 'winch_show.json')      # старый формат (до 1.05) — переносится в Shows
 SHOWS_DIR = os.path.join(BASE_DIR, 'Shows')
 APP_FILE = os.path.join(BASE_DIR, 'winch_app.json')
@@ -1304,6 +1324,7 @@ class Engine:
                 'seq': sq, 'lastPreset': self.last_preset,
                 'tc': tcs, 'teach': sorted(self.teach),
                 'stats': dict(self.stats), 'ifaces': self.ifaces,
+                'updp': UPD['prog'] if UPD['busy'] else None,
             }
 
     def shutdown(self):
@@ -1314,6 +1335,99 @@ class Engine:
         with self.lock:
             snap = (self.show_path, show_text(self.show))
         save_file(*snap)
+
+
+# ---------- обновления (фирменная кнопка «⟳ версия», как в других программах VIDEO LAND) ----------
+# Программа смотрит релизы на GitHub: последний опубликованный (не черновик) с тегом winch-v<версия>
+# и установщиком WinchControl_Setup_<версия>.exe. Скачивает, сверяет SHA-256, запускает установщик тихо
+# (/SILENT /UPDATE=1) и выходит — моторы выключаются, шоу сохраняется; установщик запускает новую версию сам.
+# Сеть и скачивание — вне блокировки движка, чтобы Art-Net не притормаживал.
+UPDATE_REPO = 'slavahoh1976-ops/-tz'
+UPDATE_TAG = 'winch-v'
+UPD = {'info': None, 'prog': None, 'busy': False}
+
+
+def vnum(v):
+    out = 0
+    for x in (str(v).split('.') + ['0', '0', '0'])[:3]:
+        try:
+            out = out * 1000 + int(x)
+        except ValueError:
+            out = out * 1000
+    return out
+
+
+def gh_json(url, timeout=8):
+    req = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'WinchControl/' + VERSION})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode('utf-8'))
+
+
+def update_check():
+    rels = gh_json('https://api.github.com/repos/%s/releases?per_page=40' % UPDATE_REPO)
+    best = None
+    for j in rels:
+        tag = str(j.get('tag_name') or '')
+        if j.get('draft') or j.get('prerelease') or not tag.startswith(UPDATE_TAG):
+            continue
+        v = tag[len(UPDATE_TAG):]
+        if vnum(v) > vnum(VERSION) and (best is None or vnum(v) > vnum(best[0])):
+            best = (v, j)
+    if not best:
+        UPD['info'] = None
+        return {'update': None, 'version': VERSION}
+    v, j = best
+    a = next((x for x in j.get('assets') or [] if str(x.get('name', '')).lower().startswith('winchcontrol_setup_')
+              and str(x.get('name', '')).lower().endswith('.exe')), None)
+    notes = [x.strip() for x in str(j.get('body') or '').splitlines() if x.strip()][:6]
+    dg = str((a or {}).get('digest') or '')
+    UPD['info'] = {'ver': v, 'notes': '\n'.join(notes)[:600], 'page': j.get('html_url', ''),
+                   'url': (a or {}).get('browser_download_url', ''), 'name': (a or {}).get('name', ''),
+                   'size': (a or {}).get('size', 0), 'sha256': dg[7:] if dg.startswith('sha256:') else ''}
+    i = UPD['info']
+    return {'update': {'ver': i['ver'], 'notes': i['notes'], 'auto': bool(INSTALLED and i['url'])}, 'version': VERSION}
+
+
+def update_run():
+    i = UPD['info']
+    if not i:
+        raise ValueError('Обновлений нет')
+    with ENGINE.lock:
+        if ENGINE.armed:
+            raise ValueError('Сначала выключите моторы — обновление только при выключенных моторах')
+    if not (INSTALLED and i['url']):
+        webbrowser.open(i['page'])
+        return {'opened': True}
+    if UPD['busy']:
+        raise ValueError('Обновление уже скачивается')
+    UPD['busy'], UPD['prog'] = True, 0.0
+    try:
+        import hashlib, tempfile
+        path = os.path.join(tempfile.gettempdir(), i['name'])
+        h, got = hashlib.sha256(), 0
+        req = urllib.request.Request(i['url'], headers={'User-Agent': 'WinchControl/' + VERSION})
+        with urllib.request.urlopen(req, timeout=30) as r, open(path, 'wb') as f:
+            total = int(r.headers.get('Content-Length') or i['size'] or 0)
+            while True:
+                buf = r.read(1 << 16)
+                if not buf:
+                    break
+                f.write(buf)
+                h.update(buf)
+                got += len(buf)
+                UPD['prog'] = round(got / total, 3) if total else -1
+        if i['sha256'] and h.hexdigest().lower() != i['sha256'].lower():
+            os.remove(path)
+            raise ValueError('Файл обновления повреждён (не совпала контрольная сумма) — попробуйте ещё раз')
+        with ENGINE.lock:
+            if ENGINE.armed:
+                raise ValueError('Моторы включили во время скачивания — обновление отменено')
+        UPD['prog'] = 1.0
+        os.startfile(path, 'open', '/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1')
+        ENGINE.api_quit({}, time.monotonic())
+        return {'installing': True}
+    finally:
+        UPD['busy'] = False
 
 
 ENGINE = None
@@ -1358,7 +1472,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get('Content-Length') or 0)
             body = json.loads(self.rfile.read(n) or b'{}')
-            res = ENGINE.handle(self.path.split('?')[0], body)
+            path = self.path.split('?')[0]
+            if path == '/api/update_check':
+                res = update_check()
+            elif path == '/api/update_run':
+                res = update_run()
+            else:
+                res = ENGINE.handle(path, body)
             out = {'ok': True}
             out.update(res)
             self.send(200, out)
@@ -1382,7 +1502,7 @@ def open_ui(url, app_window=True):
             if path or ok:
                 try:
                     subprocess.Popen([path or exe, '--app=' + url, '--window-size=1440,900',
-                                      '--user-data-dir=' + os.path.join(BASE_DIR, '.winch_ui')],
+                                      '--user-data-dir=' + UI_PROFILE_DIR],
                                      creationflags=0x08000000)
                     return
                 except Exception:
@@ -1663,15 +1783,51 @@ tr.next td:first-child{box-shadow:inset 3px 0 0 var(--ac)}
 #toast.show{opacity:1}#toast.err{border-color:var(--bad)}
 #off{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;font-size:16px;z-index:9;text-align:center;padding:20px}
 @media(max-width:900px){main,main.pright{grid-template-columns:minmax(0,1fr);height:auto}main:not(.pright) aside{order:0;border-right:0}#left{height:72vh}aside{border-left:0;min-height:60vh}header{flex-wrap:wrap}.pill{max-width:100%}}
+
+/* 1.14: фирменная кнопка версии / обновления (как в других программах VIDEO LAND) */
+.verb{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;font-weight:600;font-size:13px;color:var(--mu);font-variant-numeric:tabular-nums;white-space:nowrap}
+.verb .vic{display:inline-block;font-size:12px}
+.verb.has-upd{color:#fff;border-color:var(--ac2);background:#10302d;animation:updBlink 1.2s ease-in-out infinite}
+@keyframes updBlink{50%{background:var(--ac2);color:#062420}}
+.verb.busy .vic{animation:updSpin 1s linear infinite}@keyframes updSpin{to{transform:rotate(360deg)}}
+#udlg{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:31;padding:16px}#udlg[hidden]{display:none}
+#udlg h3{margin:0 0 8px;font-size:16px}
+/* 1.14: простой редактор нового прибора */
+#fw{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:28;padding:16px}#fw[hidden]{display:none}
+.fwbox{background:var(--p1);border:1px solid var(--ln);border-radius:12px;width:min(840px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:18px;box-shadow:0 20px 60px #000a;display:flex;flex-direction:column;gap:14px}
+.fwh{display:flex;align-items:center;justify-content:space-between;gap:10px}.fwh b{font-size:17px}
+.fwq{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--mu)}
+.fwr{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fwbox label.f{display:flex;flex-direction:column;gap:4px;color:var(--mu);font-size:12px}.fwbox label.f input{font-size:14px;padding:7px 9px}
+.fwg{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.fwk{background:var(--p2);border:1px solid var(--ln);border-left:3px solid var(--c);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.fwk.off .v,.fwk.off .hint{opacity:.45}
+.fwk h5{margin:0;font-size:13px;display:flex;align-items:center;gap:8px}.fwk h5 label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.fwk .v{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;color:var(--mu)}.fwk .v span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.fwk .v input{width:60px}
+.fwk .hint{margin:0}
+.seg{display:flex}.seg button{flex:1;border-radius:0;padding:7px 8px;white-space:nowrap}.seg button:first-child{border-radius:7px 0 0 7px}.seg button:last-child{border-radius:0 7px 7px 0;border-left:0}
+.seg button.on{background:var(--ac);color:#141005;border-color:var(--ac);font-weight:600}
+.fwfix{display:flex;gap:6px;align-items:center}.fwfix input[data-n]{flex:1;min-width:60px}.fwfix input[data-v]{width:64px}
+.fwsh{color:var(--mu)}.fwsh b{color:var(--tx)}
+.fwstrip{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.fwc{flex:none;width:118px;background:var(--p2);border:1px solid var(--ln);border-top:3px solid var(--c);border-radius:8px;padding:8px;cursor:grab;display:flex;flex-direction:column;gap:2px;user-select:none}
+.fwc i{font-style:normal;color:var(--mu);font-size:11px}.fwc span{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fwc small{color:var(--mu);font-size:11px;min-height:15px}
+.fwc nav{display:flex;gap:4px;margin-top:4px}.fwc nav button{padding:2px 9px}
+.fwc.drag{opacity:.35}.fwc.over{border-color:var(--ac)}
+.fwf{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid var(--ln);padding-top:12px}
+@media(max-width:600px){.fwr{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.verb.has-upd,.verb.busy .vic{animation:none}}
 </style></head><body>
 <header>
-  <div class="brand">⛓ Winch<b>Control</b> <small class="ver">v{{VERSION}}</small></div>
+  <div class="brand">⛓ Winch<b>Control</b></div>
+  <button class="verb" id="verbtn" type="button" title="Проверить обновления"><span class="vic" aria-hidden="true">⟳</span><span id="verno">{{VERSION}}</span></button>
   <div id="net" class="pill">…</div><div id="tcpill" class="pill" hidden></div>
   <button id="showbtn" class="ghost" title="Шоу: новое, открыть, сохранить (Ctrl+O, Ctrl+S)">📁 <b id="showname">…</b> ▾</button>
   <div class="sp"></div>
   <label class="master" title="Общий множитель скорости всех лебёдок">Скорость <input type="range" id="master" min="0" max="100" value="100"><output id="masterv">100%</output></label>
   <button id="arm" title="Канал Safety: включить/выключить моторы">МОТОРЫ ВЫКЛ</button>
   <button id="home" title="Выделенные (или все) — в позицию Home">⌂ Домой</button>
+  <button id="hrst" title="Reset моторов: выделенные лебёдки или все (значение Reset берётся из прибора)">⟲ Reset</button>
   <button id="stop" title="Заморозить все движения на месте">СТОП<kbd>Space</kbd></button>
 </header>
 <main>
@@ -1703,6 +1859,8 @@ tr.next td:first-child{box-shadow:inset 3px 0 0 var(--ac)}
 <div id="toast"></div>
 <div id="sdlg" hidden><div class="box" id="sbox"></div></div>
 <div id="dlg" hidden><div class="dlgbox" role="dialog" aria-modal="true"><div id="dlgmsg"></div><input id="dlgin"><div class="row" style="justify-content:flex-end;margin:14px 0 0"><button id="dlgno">Отмена</button><button class="pri" id="dlgok">OK</button></div></div></div>
+<div id="udlg" hidden><div class="dlgbox" role="dialog" aria-modal="true"><h3 id="udt"></h3><div id="udm"></div><div class="row" style="justify-content:flex-end;margin:14px 0 0"><button id="udno">Позже</button><button class="pri" id="udok">Обновить</button></div></div></div>
+<div id="fw" hidden><div class="fwbox" role="dialog" aria-modal="true" aria-labelledby="fwt" id="fwbox"></div></div>
 <div id="off">Нет связи с программой.<br>Запустите winch_control.py и обновите страницу.</div>
 <script>
 const $=s=>document.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -1970,6 +2128,8 @@ $$('.move [data-p]').forEach(b=>b.onclick=()=>{if(!sel.size)return toast('Выд
 
 /* ---------- верхняя панель ---------- */
 $('#arm').onclick=async()=>{if(!st)return;if(!st.armed&&!await ask('Включить моторы (Safety)?\nЛебёдки поедут к текущим позициям на пульте.'))return;api('/api/arm',{on:!st.armed})};
+const askReset=async()=>{const n=sel.size?sel.size:'ВСЕ';if(await ask(`Отправить Reset на ${n} лебёдк(и) на ${show.device.reset_time} с?\nЗначение Reset берётся из прибора в библиотеке.`))api('/api/reset',{ids:ids()})};
+$('#hrst').onclick=()=>askReset();
 $('#home').onclick=()=>api('/api/home',{ids:sel.size?ids():null,fade:fadeVal()});
 $('#stop').onclick=()=>{api('/api/stop');toast('СТОП — всё замерло на месте')};
 const sendMaster=throttle(v=>api('/api/master',{value:v}),60);
@@ -2368,7 +2528,7 @@ function bindLib(){
     else if(a==='dup'){libEdit=JSON.parse(JSON.stringify(f));delete libEdit.builtin;libEdit.id=null;libEdit.model+=' (копия)'}
     else if(a==='del'){const n=show.winches.filter(w=>w.fixture===f.id).length;if(n)return toast(`Прибор используется в патче (${n} лебёдок) — сначала замените его`,true);if(!await ask('Удалить прибор «'+fixLabel(f)+'»?'))return;libEdit=null;return saveCfg({library:show.library.filter(x=>x.id!==f.id)})}
     renderTab();setTimeout(()=>$('#led')?.scrollIntoView({block:'nearest',behavior:'smooth'}),30)})});
-  $('#lnew').onclick=()=>{libEdit={id:null,maker:'',model:'',mode:'',ch:[{name:'Safety',role:'safety',on:255,off:0},{name:'Позиция',role:'pos_hi'},{name:'Позиция fine',role:'pos_lo'},{name:'Скорость',role:'speed',fast:255,slow:0}]};renderTab();setTimeout(()=>$('#led')?.scrollIntoView({block:'nearest',behavior:'smooth'}),30)};
+  $('#lnew').onclick=()=>fwOpen();
   if(!$('#led'))return;
   $('#le_cancel').onclick=()=>{libEdit=null;renderTab()};
   if(libEdit.builtin)return;
@@ -2401,7 +2561,7 @@ function tabCh(){
   const setLim=fn=>{if(!sel.size)return toast('Выделите лебёдки',true);saveCfg({winches:show.winches.map(w=>sel.has(w.id)?fn({...w},Math.round((st.pos[w.id]??0)*10)/10):w)}).then(r=>r.ok&&toast('Пределы сохранены'))};
   $('#climgo').onclick=()=>{tab='lim';renderTabs();renderTab()};
   $('#cen').onclick=()=>en(true);$('#cdis').onclick=()=>en(false);
-  $('#crst').onclick=async()=>{const n=sel.size?sel.size:'ВСЕ';if(await ask(`Отправить Reset на ${n} лебёдк(и) на ${show.device.reset_time} с?\nЗначение Reset берётся из прибора в библиотеке.`))api('/api/reset',{ids:ids()})};
+  $('#crst').onclick=askReset;
 }
 function liveCh(){$$('.dmx tr[data-id]').forEach(tr=>{const o=st.out[tr.dataset.id]||[];[...tr.children].slice(2).forEach((td,i)=>td.textContent=o[i]??'')})}
 
@@ -2523,6 +2683,100 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('keyup',e=>{if(e.code==='ArrowUp'||e.code==='ArrowDown')jogStop()});
 addEventListener('blur',()=>jogStop());
+
+/* ---------- 1.14: обновления — фирменная кнопка «⟳ версия» (как в других программах VIDEO LAND) ----------
+   Проверка: через 3 с после запуска, каждые 15 минут и при возврате в окно (не чаще раза в 2 минуты).
+   Есть новая — кнопка мигает; при запуске окно «Обновить / Позже» («Позже» — до завтра).
+   Обновить — только при выключенных моторах: программа скачивает установщик, ставит и запускается снова. */
+let UPDI=null,updLast=0,updAsked=false,updBusy=false;
+const lsG=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+function verUi(){const b=$('#verbtn');if(!b)return;b.classList.toggle('has-upd',!!UPDI&&!updBusy);b.classList.toggle('busy',updBusy);
+  if(!updBusy)$('#verno').textContent=UI_VERSION;
+  b.title=UPDI?'Доступна версия '+UPDI.ver+' — нажмите, чтобы обновить'+(UPDI.notes?'\n'+UPDI.notes:''):'Версия '+UI_VERSION+' — нажмите, чтобы проверить обновления'}
+async function updFetch(){const r=await fetch('/api/update_check',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const j=await r.json();if(!j.ok)throw new Error(j.error||'нет связи');return j.update}
+async function pollUpd(force,startup){if(updBusy||(!force&&Date.now()-updLast<12e4))return;updLast=Date.now();try{UPDI=await updFetch()}catch(e){return}verUi();
+  if(startup&&UPDI&&!updAsked&&!(st&&st.armed)&&lsG('winch.updLater')!==UPDI.ver+'|'+new Date().toDateString()){updAsked=true;askUpd()}}
+function choose(title,text,ok,no){return new Promise(res=>{const d=$('#udlg');$('#udt').textContent=title;$('#udm').textContent=text;$('#udok').textContent=ok;$('#udno').textContent=no;$('#udno').hidden=!no;d.hidden=false;$('#udok').focus();
+  const done=v=>{d.hidden=true;res(v)};$('#udok').onclick=()=>done(true);$('#udno').onclick=()=>done(false);d.onclick=e=>{if(e.target===d)done(false)};d.onkeydown=e=>{if(e.key==='Escape')done(false)}})}
+async function askUpd(){const u=UPDI;if(!u)return;
+  const how=u.auto?'Программа скачает установщик, установит новую версию и запустится снова. Моторы выключатся, шоу сохранится.':'Откроется страница новой версии.';
+  const ok=await choose('Доступна версия '+u.ver,'У вас '+UI_VERSION+'.\n'+(u.notes?u.notes+'\n\n':'')+how,'Обновить','Позже');
+  if(!ok){lsS('winch.updLater',u.ver+'|'+new Date().toDateString());return}runUpd()}
+async function runUpd(){const u=UPDI;if(!u||updBusy)return;
+  if(st&&st.armed){await choose('Сначала выключите моторы','Обновление ставится только при выключенных моторах — чтобы пульт не закрылся, пока лебёдки едут.','Понятно','');return}
+  updBusy=true;verUi();const b=$('#verbtn');b.disabled=true;$('#verno').textContent='Скачиваю…';
+  const j=await api('/api/update_run');
+  if(j.ok&&j.installing){$('#off').innerHTML='Устанавливаю Winch Control '+esc(u.ver)+'…<br>Программа запустится сама.';$('#verno').textContent='Устанавливаю…';return}
+  updBusy=false;b.disabled=false;verUi();if(j.ok&&j.opened)toast('Открыта страница версии '+u.ver)}
+async function checkUpd(){updLast=Date.now();const b=$('#verbtn');b.classList.add('busy');
+  try{UPDI=await updFetch()}catch(e){b.classList.remove('busy');return toast('Не удалось проверить обновления — нет интернета?',true)}
+  b.classList.remove('busy');verUi();if(!UPDI)return toast('У вас последняя версия — '+UI_VERSION);askUpd()}
+$('#verbtn').onclick=()=>UPDI?askUpd():checkUpd();
+setInterval(()=>{if(updBusy&&st&&st.updp!=null)$('#verno').textContent=st.updp>=0?'Скачиваю… '+Math.round(st.updp*100)+'%':'Скачиваю…'},300);
+setTimeout(()=>pollUpd(true,true),3000);setInterval(()=>pollUpd(true),15*60e3);addEventListener('focus',()=>pollUpd(false));
+verUi();
+
+/* ---------- 1.14: простой редактор нового прибора ----------
+   Вопросами вместо таблицы ролей: позиция 8/16 бит, есть ли Safety / скорость / Reset, постоянные каналы.
+   Внизу — DMX-каналы по порядку (перетаскивание или ◀ ▶). Сохраняет в тот же формат библиотеки. */
+const FWT={
+  es5:{maker:'EastSun',model:'ES-L32',bits:16,saf:[1,130,0],spd:[1,1,255],rst:[1,248,0],fix:[],order:['safety','pos_hi','pos_lo','speed','reset']},
+  es4:{maker:'EastSun',model:'ES-L32',bits:8,saf:[1,130,0],spd:[1,1,255],rst:[1,248,0],fix:[],order:['safety','pos8','speed','reset']},
+  zero:{maker:'',model:'',bits:16,saf:[0,255,0],spd:[1,255,0],rst:[0,255,0],fix:[],order:['pos_hi','pos_lo','speed']}};
+const FWN={safety:'Safety',pos_hi:'Мотор',pos_lo:'Мотор fine',pos8:'Мотор',speed:'Скорость',reset:'Reset'};
+const FWC={safety:'var(--bad)',pos_hi:'var(--ac)',pos_lo:'var(--ac)',pos8:'var(--ac)',speed:'var(--ac2)',reset:'#8b9dff',fix:'#8a94a3'};
+let FW=null,fwFix=0,fwDrag=null;
+const b8=v=>Math.max(0,Math.min(255,Math.round(+v||0)));
+function fwOpen(){FW=JSON.parse(JSON.stringify(FWT.zero));FW.tpl='zero';$('#fw').hidden=false;fwRender();setTimeout(()=>$('#fw_md')?.focus(),30)}
+function fwClose(){FW=null;$('#fw').hidden=true}
+function fwKeys(){const want=new Set(FW.bits===16?['pos_hi','pos_lo']:['pos8']);if(FW.saf[0])want.add('safety');if(FW.spd[0])want.add('speed');if(FW.rst[0])want.add('reset');FW.fix.forEach(f=>want.add(f.k));
+  const o=FW.order.filter(k=>want.has(k));want.forEach(k=>o.includes(k)||o.push(k));return FW.order=o}
+function fwSub(k){if(k==='safety')return'вкл '+FW.saf[1]+' · выкл '+FW.saf[2];if(k==='speed')return'быстро '+FW.spd[1]+' · медл. '+FW.spd[2];if(k==='reset')return'сброс '+FW.rst[1];if(k==='pos_hi')return'грубо';if(k==='pos_lo')return'точно';if(k==='pos8')return'8 бит';const f=FW.fix.find(x=>x.k===k);return f?'всегда '+f.v:''}
+function fwName(k){if(FWN[k])return FWN[k];const f=FW.fix.find(x=>x.k===k);return f?(f.n||'Канал'):k}
+function fwMode(){return fwKeys().length+'CH · '+FW.bits+' бит'}
+function fwStrip(){const ks=fwKeys();$('#fw_n').textContent=ks.length+' '+(ks.length%10===1&&ks.length%100!==11?'канал':ks.length%10>=2&&ks.length%10<=4&&(ks.length%100<10||ks.length%100>=20)?'канала':'каналов');$('#fw_mode').textContent=fwMode();
+  $('#fwstrip').innerHTML=ks.map((k,i)=>`<div class="fwc" draggable="true" data-k="${esc(k)}" style="--c:${FWC[k]||FWC.fix}"><i>DMX ${i+1}</i><span>${esc(fwName(k))}</span><small>${esc(fwSub(k))}</small><nav><button class="ghost" data-mv="-1" title="Левее"${i?'':' disabled'}>◀</button><button class="ghost" data-mv="1" title="Правее"${i<ks.length-1?'':' disabled'}>▶</button></nav></div>`).join('');
+  $$('#fwstrip .fwc').forEach(c=>{const k=c.dataset.k;
+    c.querySelectorAll('[data-mv]').forEach(b=>b.onclick=()=>{const o=FW.order,i=o.indexOf(k),j=i+ +b.dataset.mv;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];fwStrip()});
+    c.ondragstart=e=>{fwDrag=k;c.classList.add('drag');try{e.dataTransfer.setData('text/plain',k)}catch(_){}};c.ondragend=()=>{fwDrag=null;c.classList.remove('drag')};
+    c.ondragover=e=>{e.preventDefault();c.classList.add('over')};c.ondragleave=()=>c.classList.remove('over');
+    c.ondrop=e=>{e.preventDefault();c.classList.remove('over');if(!fwDrag||fwDrag===k)return;const o=FW.order;o.splice(o.indexOf(fwDrag),1);o.splice(o.indexOf(k),0,fwDrag);fwStrip()}})}
+function fwRender(){const F=FW,num=(id,v)=>`<input class="num" type="number" min="0" max="255" id="${id}" value="${v}">`,
+  card=(key,title,on,body,hint)=>`<div class="fwk${on?'':' off'}" style="--c:${FWC[key]}"><h5>${on===null?esc(title):`<label><input type="checkbox" id="fw_${key}"${on?' checked':''}> ${esc(title)}</label>`}</h5>${body}${hint?`<p class="hint">${hint}</p>`:''}</div>`;
+  $('#fwbox').innerHTML=`<div class="fwh"><b id="fwt">Новый прибор</b><button class="ghost" id="fw_x" title="Закрыть">✕</button></div>
+  <div class="fwq">Начать с: ${[['es5','EastSun ES-L32 · 5 каналов'],['es4','EastSun ES-L32 · 4 канала'],['zero','С нуля']].map(([k,n])=>`<button data-t="${k}"${F.tpl===k?' class="pri"':''}>${n}</button>`).join('')}</div>
+  <div class="fwr"><label class="f">Производитель<input id="fw_mk" value="${esc(F.maker)}" placeholder="например, EastSun"></label><label class="f">Модель<input id="fw_md" value="${esc(F.model)}" placeholder="например, ES-L32"></label></div>
+  <div class="fwg">
+  ${card('pos_hi','Позиция мотора',null,`<div class="seg"><button data-b="16"${F.bits===16?' class="on"':''}>16 бит · 2 канала</button><button data-b="8"${F.bits===8?' class="on"':''}>8 бит · 1 канал</button></div>`,'16 бит — плавнее: канал «грубо» и канал «точно» (fine). Смотрите режим в инструкции лебёдки.')}
+  ${card('safety','Safety — включение мотора',F.saf[0],`<div class="v"><span>Вкл ${num('fw_s1',F.saf[1])}</span><span>Выкл ${num('fw_s2',F.saf[2])}</span></div>`,'У EastSun: вкл 130, выкл 0.')}
+  ${card('speed','Скорость',F.spd[0],`<div class="v"><span>Быстро ${num('fw_v1',F.spd[1])}</span><span>Медленно ${num('fw_v2',F.spd[2])}</span></div>`,'У EastSun наоборот: 1 — быстро, 255 — медленно.')}
+  ${card('reset','Reset — сброс мотора',F.rst[0],`<div class="v"><span>Сброс ${num('fw_r1',F.rst[1])}</span><span>В покое ${num('fw_r2',F.rst[2])}</span></div>`,'У EastSun: сброс 248.')}
+  ${card('fix','Постоянные каналы',null,`${F.fix.map(f=>`<div class="fwfix" data-k="${esc(f.k)}"><input data-n value="${esc(f.n)}" placeholder="Название"><input class="num" data-v type="number" min="0" max="255" value="${f.v}"><button class="ghost" data-del title="Убрать">✕</button></div>`).join('')}<div class="row" style="margin:0"><button id="fw_fadd">+ Постоянный канал</button></div>`,'Канал, где всегда одно значение — например, выбор режима.')}
+  </div>
+  <div class="fwsh">DMX-каналы по порядку — <b id="fw_n"></b>, от стартового адреса лебёдки. Перетащите карточку или нажмите ◀ ▶, чтобы поменять порядок как в инструкции.</div>
+  <div class="fwstrip" id="fwstrip"></div>
+  <div class="fwf"><span class="fwsh">Режим: <b id="fw_mode"></b></span><span class="sp"></span><button id="fw_c">Отмена</button><button class="pri" id="fw_ok">Создать прибор</button></div>`;
+  fwStrip();
+  $('#fw_x').onclick=$('#fw_c').onclick=fwClose;
+  $$('#fwbox [data-t]').forEach(b=>b.onclick=()=>{FW=JSON.parse(JSON.stringify(FWT[b.dataset.t]));FW.tpl=b.dataset.t;fwRender()});
+  $('#fw_mk').oninput=e=>F.maker=e.target.value;$('#fw_md').oninput=e=>F.model=e.target.value;
+  $$('#fwbox [data-b]').forEach(b=>b.onclick=()=>{const nb=+b.dataset.b;if(nb===F.bits)return;const o=F.order;
+    if(nb===8){const i=o.indexOf('pos_hi');F.order=o.filter(k=>k!=='pos_hi'&&k!=='pos_lo');F.order.splice(i<0?0:i,0,'pos8')}
+    else{const i=o.indexOf('pos8');F.order=o.filter(k=>k!=='pos8');F.order.splice(i<0?0:i,0,'pos_hi','pos_lo')}
+    F.bits=nb;fwRender()});
+  [['safety','saf'],['speed','spd'],['reset','rst']].forEach(([k,a])=>{$('#fw_'+k).onchange=e=>{F[a][0]=e.target.checked?1:0;fwRender()}});
+  [['fw_s1','saf',1],['fw_s2','saf',2],['fw_v1','spd',1],['fw_v2','spd',2],['fw_r1','rst',1],['fw_r2','rst',2]].forEach(([id,a,i])=>{$('#'+id).oninput=e=>{F[a][i]=b8(e.target.value);fwStrip()}});
+  $('#fw_fadd').onclick=()=>{F.fix.push({k:'fix'+(++fwFix),n:'Режим',v:0});fwRender()};
+  $$('#fwbox .fwfix').forEach(r=>{const f=F.fix.find(x=>x.k===r.dataset.k);r.querySelector('[data-n]').oninput=e=>{f.n=e.target.value;fwStrip()};r.querySelector('[data-v]').oninput=e=>{f.v=b8(e.target.value);fwStrip()};
+    r.querySelector('[data-del]').onclick=()=>{F.fix=F.fix.filter(x=>x!==f);fwRender()}});
+  $('#fw_ok').onclick=fwSave;
+  $('#fw').onkeydown=e=>{if(e.key==='Escape')fwClose()}}
+function fwSave(){const F=FW;if(!F.maker.trim()&&!F.model.trim()){toast('Впишите производителя или модель',true);$('#fw_md').focus();return}
+  const ch=fwKeys().map(k=>k==='safety'?{name:'Safety',role:'safety',on:F.saf[1],off:F.saf[2]}:k==='speed'?{name:'Скорость',role:'speed',fast:F.spd[1],slow:F.spd[2]}:k==='reset'?{name:'Reset',role:'reset',val:F.rst[1],idle:F.rst[2]}
+    :FWN[k]?{name:FWN[k],role:k}:(f=>({name:f.n||'Канал',role:'fixed',val:f.v}))(F.fix.find(x=>x.k===k)));
+  const f={id:'u'+Date.now().toString(36),maker:F.maker.trim(),model:F.model.trim(),mode:fwMode(),ch};
+  saveCfg({library:[...show.library,f]}).then(r=>{if(!r.ok)return;fwClose();toast('Прибор «'+fixLabel(f)+'» создан — выберите его в патче')})}
+
 poll();
 </script></body></html>'''
 
