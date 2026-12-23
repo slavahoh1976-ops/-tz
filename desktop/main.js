@@ -9,6 +9,9 @@ const { spawn } = require("child_process");
 const TITLE = "Winch Control";
 const ICON = path.join(__dirname, "build", "icon.ico");
 let win = null, eng = null, port = 0, quitting = false, engineGone = false;
+// журнал запуска окна (на случай, если что-то не стартует): %TEMP%\winch-main.log
+const MLOG = path.join(os.tmpdir(), "winch-main.log");
+const mlog = (m) => { try { fs.appendFileSync(MLOG, new Date().toISOString() + " " + m + "\n"); } catch (e) {} };
 
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -30,19 +33,23 @@ function post(p) {
 
 function startEngine() {
   const exe = enginePath();
+  mlog("engine path: " + exe + " resources=" + process.resourcesPath);
   if (!exe) return Promise.reject(new Error("Не найден движок WinchEngine.exe — переустановите программу."));
   const pf = path.join(os.tmpdir(), "winch-port-" + process.pid + ".txt");
   try { fs.unlinkSync(pf); } catch (e) {}
   eng = spawn(exe, ["--no-browser", "--port", "8765", "--port-file", pf, "--parent-pid", String(process.pid)],
     { windowsHide: true, stdio: "ignore", cwd: path.dirname(exe) });
-  eng.on("exit", () => {
+  eng.on("error", (e) => mlog("engine spawn error: " + (e && e.message)));
+  mlog("engine spawned pid=" + eng.pid);
+  eng.on("exit", (code) => {
+    mlog("engine exit code=" + code);
     eng = null;
     if (!quitting) { engineGone = true; setTimeout(() => app.quit(), 1500); }   // движок вышел (обновление или сбой) — закрываемся и мы
   });
   return new Promise((res, rej) => {
     const t0 = Date.now();
     const tick = () => {
-      try { const p = parseInt(fs.readFileSync(pf, "utf8"), 10); if (p) { port = p; try { fs.unlinkSync(pf); } catch (e) {} return res(p); } } catch (e) {}
+      try { const p = parseInt(fs.readFileSync(pf, "utf8"), 10); if (p) { port = p; mlog("engine port " + p); try { fs.unlinkSync(pf); } catch (e) {} return res(p); } } catch (e) {}
       if (!eng && !port) return rej(new Error("Движок программы не запустился."));
       if (Date.now() - t0 > 40000) return rej(new Error("Движок программы не ответил за 40 секунд."));
       setTimeout(tick, 150);
@@ -78,6 +85,7 @@ app.on("before-quit", (ev) => {
 });
 app.on("window-all-closed", () => app.quit());
 
+mlog("start " + process.execPath + " v" + app.getVersion());
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   // микрофон / звуковая карта для LTC
@@ -87,6 +95,7 @@ app.whenReady().then(async () => {
     await startEngine();
     createWindow();
   } catch (e) {
+    mlog("FAILED: " + (e && e.message || e));
     dialog.showErrorBox(TITLE, String(e && e.message || e) + "\n\nПодробности — в файле Документы\\Winch Control\\winch_log.txt");
     quitting = true; if (eng) try { eng.kill(); } catch (x) {}
     app.exit(1);

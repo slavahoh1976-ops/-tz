@@ -68,13 +68,27 @@ jobs:
           if (-not (Test-Path "$dir\resources\engine\WinchEngine.exe")) { throw "engine not installed" }
           $fw = (netsh advfirewall firewall show rule name="Winch Control (Art-Net)" verbose | Out-String)
           if ($fw -notmatch "WinchEngine") { throw "firewall rule for WinchEngine missing" }
+          # 1) движок отдельно (без окна)
+          $docs = [Environment]::GetFolderPath("MyDocuments")
+          $pf = "$env:TEMP\wc-port.txt"; Remove-Item $pf -ErrorAction SilentlyContinue
+          $e = Start-Process "$dir\resources\engine\WinchEngine.exe" -ArgumentList "--no-browser","--port","8770","--port-file",$pf -PassThru
+          $eok = $false
+          for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 500; try { $r0 = Invoke-RestMethod "http://127.0.0.1:8770/api/state" -TimeoutSec 2; if ($r0.rev -ge 1) { $eok = $true; break } } catch {} }
+          Write-Host "Engine alone answered: $eok  port-file: $(Get-Content $pf -ErrorAction SilentlyContinue)  exited: $($e.HasExited) code: $($e.ExitCode)"
+          Stop-Process -Id $e.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 1
+          if (-not $eok) { Get-Content "$docs\Winch Control\winch_log.txt" -ErrorAction SilentlyContinue; throw "engine alone did not answer" }
+          # 2) окно программы (оно само запускает движок)
           $app = Start-Process "$dir\WinchControl.exe" -PassThru
           $ok = $false
-          for ($i = 0; $i -lt 90; $i++) {
+          for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Milliseconds 500
             try { $r = Invoke-RestMethod "http://127.0.0.1:8765/api/state" -TimeoutSec 2; if ($r.rev -ge 1) { $ok = $true; break } } catch {}
           }
-          if (-not $ok) { Get-Content "$([Environment]::GetFolderPath('MyDocuments'))\Winch Control\winch_log.txt" -ErrorAction SilentlyContinue; throw "engine did not answer" }
+          if (-not $ok) {
+            Write-Host "--- winch-main.log"; Get-Content "$env:TEMP\winch-main.log" -ErrorAction SilentlyContinue
+            Write-Host "--- winch_log.txt"; Get-Content "$docs\Winch Control\winch_log.txt" -ErrorAction SilentlyContinue
+            Write-Host "--- processes"; Get-Process WinchControl,WinchEngine -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,Path -AutoSize
+            throw "engine did not answer" }
           if ($r.version -ne $env:VER) { throw "API version $($r.version)" }
           $html = (Invoke-WebRequest "http://127.0.0.1:8765/" -UseBasicParsing).Content
           if ($html -notmatch "Winch Control $env:VER") { throw "UI version mismatch" }
@@ -85,7 +99,6 @@ jobs:
           for ($i = 0; $i -lt 30 -and (Get-Process WinchEngine -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
           if (Get-Process WinchEngine -ErrorAction SilentlyContinue) { throw "engine kept running after the window was killed" }
           Write-Host "Engine exited after window kill: OK"
-          $docs = [Environment]::GetFolderPath("MyDocuments")
           if (-not (Test-Path "$docs\Winch Control\Shows")) { throw "Shows folder not created in Documents" }
           Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
           for ($i = 0; $i -lt 30 -and (Test-Path "$dir\WinchControl.exe"); $i++) { Start-Sleep 1 }
