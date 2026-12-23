@@ -126,22 +126,26 @@ jobs:
           Copy-Item desktop/build "$src/desktop/" -Recurse
           Compress-Archive -Path "$src/*" -DestinationPath "$src.zip"
           Copy-Item "installer-out/Kinetika_Setup_$env:VER.exe" .
+          # тот же файл под старым именем: его находит кнопка обновления в Winch Control 1.14–1.15
+          Copy-Item "installer-out/Kinetika_Setup_$env:VER.exe" "WinchControl_Setup_$env:VER.exe"
 
       - uses: actions/upload-artifact@v4
         with:
           name: Kinetika_Setup_${{ env.VER }}
           path: Kinetika_Setup_${{ env.VER }}.exe
 
-      - name: Remove old draft with the same version
+      - name: Remove old release with the same version
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release delete "winch-v$env:VER" --yes --repo "${{ github.repository }}" 2>$null; exit 0
+        run: gh release delete "winch-v$env:VER" --yes --cleanup-tag --repo "${{ github.repository }}" 2>$null; exit 0
 
-      - name: Private draft release (not public)
+      - name: Release (public — its the update source for the ⟳ button)
         uses: softprops/action-gh-release@v2
         with:
-          draft: true
+          draft: false
+          prerelease: false
+          make_latest: false
           tag_name: winch-v${{ env.VER }}
           name: Кинетика ${{ env.VER }}
           target_commitish: ${{ github.sha }}
@@ -151,3 +155,16 @@ jobs:
           files: |
             Kinetika_Setup_${{ env.VER }}.exe
             Kinetika_v${{ env.VER }}_source.zip
+            WinchControl_Setup_${{ env.VER }}.exe
+
+      - name: Check that the update button will see this release
+        shell: pwsh
+        run: |
+          Start-Sleep 5
+          $rels = Invoke-RestMethod "https://api.github.com/repos/${{ github.repository }}/releases?per_page=40" -Headers @{ "User-Agent" = "Kinetika-ci" }
+          $r = $rels | Where-Object { $_.tag_name -eq "winch-v$env:VER" }
+          if (-not $r -or $r.draft) { throw "release not visible without login" }
+          $names = $r.assets.name
+          if ($names -notcontains "Kinetika_Setup_$env:VER.exe") { throw "Kinetika_Setup asset missing" }
+          if ($names -notcontains "WinchControl_Setup_$env:VER.exe") { throw "WinchControl_Setup asset missing" }
+          Write-Host "UPDATE CHECK OK: winch-v$env:VER visible, assets: $($names -join ', ')"
