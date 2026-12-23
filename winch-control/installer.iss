@@ -36,8 +36,12 @@ Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "desktopicon"; Description: "Ярлык на рабочем столе"; GroupDescription: "Ярлыки:"
 
 [Files]
-Source: "dist\WinchControl\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\desktop\dist\win-unpacked\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+[InstallDelete]
+; 1.14 была без окна-оболочки: движок с папкой _internal лежал прямо в {app}
+Type: filesandordirs; Name: "{app}\_internal"
 
 [Icons]
 Name: "{group}\Winch Control"; Filename: "{app}\WinchControl.exe"
@@ -48,8 +52,8 @@ Name: "{autodesktop}\Winch Control"; Filename: "{app}\WinchControl.exe"; Tasks: 
 [Run]
 ; Art-Net (UDP 6454) — разрешить сразу, в том числе в «общественных» сетях: на площадке сеть часто неопознанная
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Winch Control (Art-Net)"""; Flags: runhidden
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Winch Control (Art-Net)"" dir=in action=allow program=""{app}\WinchControl.exe"" enable=yes profile=any"; Flags: runhidden
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Winch Control (Art-Net)"" dir=out action=allow program=""{app}\WinchControl.exe"" enable=yes profile=any"; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Winch Control (Art-Net)"" dir=in action=allow program=""{app}\resources\engine\WinchEngine.exe"" enable=yes profile=any"; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Winch Control (Art-Net)"" dir=out action=allow program=""{app}\resources\engine\WinchEngine.exe"" enable=yes profile=any"; Flags: runhidden
 Filename: "{app}\WinchControl.exe"; Description: "Запустить Winch Control"; Flags: nowait postinstall skipifsilent
 ; обновление из программы (/UPDATE=1, тихо): запустить новую версию сразу, от имени обычного пользователя
 Filename: "{app}\WinchControl.exe"; Flags: nowait runasoriginaluser; Check: IsUpdate

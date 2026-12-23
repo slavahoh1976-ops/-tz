@@ -1,0 +1,28 @@
+{
+  "name": "winch-control",
+  "productName": "Winch Control",
+  "version": "1.15.0",
+  "description": "Winch Control — пульт для DMX-лебёдок по Art-Net",
+  "author": "VIDEO LAND",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dir": "electron-builder --win dir --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "io.github.slavahoh1976-ops.winch-control",
+    "productName": "Winch Control",
+    "copyright": "© 2026 VIDEO LAND",
+    "electronLanguages": ["ru", "en-US"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "package.json", "build/icon.ico"],
+    "extraResources": [{ "from": "../winch-control/dist/WinchEngine", "to": "engine" }],
+    "win": { "icon": "build/icon.ico", "executableName": "WinchControl", "target": [{ "target": "dir", "arch": ["x64"] }] }
+  }
+}

@@ -3,7 +3,7 @@ name: Winch Control — Windows installer
 on:
   push:
     branches: [winch-control]
-    paths: ['winch-control/**', '.github/workflows/winch-control-build.yml']
+    paths: ['winch-control/**', 'desktop/**', '.github/workflows/winch-control-build.yml']
   workflow_dispatch:
 
 permissions:
@@ -13,7 +13,7 @@ jobs:
   build:
     runs-on: windows-latest
     env:
-      VER: "1.14"
+      VER: "1.15"
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
@@ -22,19 +22,32 @@ jobs:
         with:
           python-version: "3.11"
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
       - name: Install PyInstaller and Inno Setup
         run: |
           python -m pip install --upgrade pip pyinstaller==6.11.1
           choco install innosetup -y --no-progress
 
-      - name: Build program (folder)
+      - name: Build engine (no console window)
         working-directory: winch-control
         run: >
-          pyinstaller --noconfirm --clean --onedir --console
-          --name WinchControl
+          pyinstaller --noconfirm --clean --onedir --noconsole
+          --name WinchEngine
           --icon icon.ico
           --version-file version_info.txt
           winch_control.py
+
+      - name: Build program window (Electron)
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win dir --x64 --publish never
+          if (-not (Test-Path "dist/win-unpacked/WinchControl.exe")) { throw "WinchControl.exe not built" }
+          if (-not (Test-Path "dist/win-unpacked/resources/engine/WinchEngine.exe")) { throw "engine not packed" }
 
       - name: Build installer
         working-directory: winch-control
@@ -44,34 +57,40 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
           Get-ChildItem ../installer-out
 
-      - name: Self-test (silent install, run, check API, uninstall)
+      - name: Self-test (install, start window, engine answers, close, uninstall)
         shell: pwsh
         run: |
           $setup = "installer-out/WinchControl_Setup_$env:VER.exe"
           $dir = "C:\WCtest"
           $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$dir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Setup exit code $($p.ExitCode)" }
-          if (-not (Test-Path "$dir\WinchControl.exe")) { throw "exe not installed" }
-          $rule = netsh advfirewall firewall show rule name="Winch Control (Art-Net)"
-          if ($LASTEXITCODE -ne 0) { throw "firewall rule missing" }
-          $app = Start-Process "$dir\WinchControl.exe" -ArgumentList "--no-browser","--port","8765" -PassThru
+          if (-not (Test-Path "$dir\WinchControl.exe")) { throw "window exe not installed" }
+          if (-not (Test-Path "$dir\resources\engine\WinchEngine.exe")) { throw "engine not installed" }
+          $fw = (netsh advfirewall firewall show rule name="Winch Control (Art-Net)" verbose | Out-String)
+          if ($fw -notmatch "WinchEngine") { throw "firewall rule for WinchEngine missing" }
+          $app = Start-Process "$dir\WinchControl.exe" -PassThru
           $ok = $false
-          for ($i = 0; $i -lt 60; $i++) {
+          for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep -Milliseconds 500
             try { $r = Invoke-RestMethod "http://127.0.0.1:8765/api/state" -TimeoutSec 2; if ($r.rev -ge 1) { $ok = $true; break } } catch {}
           }
-          $html = (Invoke-WebRequest "http://127.0.0.1:8765/" -UseBasicParsing).Content
-          Stop-Process -Id $app.Id -Force
-          if (-not $ok) { throw "API did not respond" }
+          if (-not $ok) { Get-Content "$([Environment]::GetFolderPath('MyDocuments'))\Winch Control\winch_log.txt" -ErrorAction SilentlyContinue; throw "engine did not answer" }
           if ($r.version -ne $env:VER) { throw "API version $($r.version)" }
+          $html = (Invoke-WebRequest "http://127.0.0.1:8765/" -UseBasicParsing).Content
           if ($html -notmatch "Winch Control $env:VER") { throw "UI version mismatch" }
+          if (-not (Get-Process WinchEngine -ErrorAction SilentlyContinue)) { throw "WinchEngine process not found" }
+          Write-Host "Window + engine OK"
+          # окно убили — движок должен сам выключить моторы и выйти
+          Get-Process WinchControl -ErrorAction SilentlyContinue | Stop-Process -Force
+          for ($i = 0; $i -lt 30 -and (Get-Process WinchEngine -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+          if (Get-Process WinchEngine -ErrorAction SilentlyContinue) { throw "engine kept running after the window was killed" }
+          Write-Host "Engine exited after window kill: OK"
           $docs = [Environment]::GetFolderPath("MyDocuments")
           if (-not (Test-Path "$docs\Winch Control\Shows")) { throw "Shows folder not created in Documents" }
-          Write-Host "Shows: $docs\Winch Control\Shows"
           Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
           for ($i = 0; $i -lt 30 -and (Test-Path "$dir\WinchControl.exe"); $i++) { Start-Sleep 1 }
           if (Test-Path "$dir\WinchControl.exe") { throw "uninstall left the exe" }
-          Write-Host "SELFTEST OK: install + API + UI v$env:VER + uninstall"
+          Write-Host "SELFTEST OK: install + window + engine v$env:VER + watchdog + uninstall"
 
       - name: Package source
         shell: pwsh
@@ -79,6 +98,9 @@ jobs:
           $src = "WinchControl_v${env:VER}_source"
           New-Item -ItemType Directory $src | Out-Null
           Copy-Item winch-control/* $src/ -Recurse -Exclude build,dist,*.spec
+          New-Item -ItemType Directory "$src/desktop" | Out-Null
+          Copy-Item desktop/main.js,desktop/package.json "$src/desktop/"
+          Copy-Item desktop/build "$src/desktop/" -Recurse
           Compress-Archive -Path "$src/*" -DestinationPath "$src.zip"
           Copy-Item "installer-out/WinchControl_Setup_$env:VER.exe" .
 
@@ -101,7 +123,7 @@ jobs:
           name: Winch Control ${{ env.VER }}
           target_commitish: ${{ github.sha }}
           body: |
-            Winch Control ${{ env.VER }} — установщик для Windows 10/11 (64-bit).
+            Winch Control ${{ env.VER }} — установщик для Windows 10/11 (64-bit). Одно окно программы, без консоли.
             Запустите WinchControl_Setup_${{ env.VER }}.exe. Шоу хранятся в «Документы\Winch Control\Shows».
           files: |
             WinchControl_Setup_${{ env.VER }}.exe

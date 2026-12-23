@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Winch Control 1.14 — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
+Winch Control 1.15 — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
 
 Запуск:
     python winch_control.py            — откроется пульт в браузере
@@ -15,7 +15,7 @@ import argparse, base64, json, math, os, random, socket, struct, subprocess, sys
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-VERSION = '1.14'
+VERSION = '1.15'
 EXE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
 
 
@@ -1709,6 +1709,34 @@ def running_state(port):
         return None
 
 
+def watch_parent(pid):
+    """Окно программы закрылось или упало — выключить моторы, сохранить шоу и выйти
+    (чтобы невидимый движок не остался слать Art-Net)."""
+    try:
+        if sys.platform == 'win32':
+            import ctypes
+            k = ctypes.windll.kernel32
+            h = k.OpenProcess(0x00100000, False, pid)          # SYNCHRONIZE
+            if not h:
+                return
+            k.WaitForSingleObject(h, 0xFFFFFFFF)
+        else:
+            while True:
+                time.sleep(1)
+                try:
+                    os.kill(pid, 0)
+                except OSError:
+                    break
+    except Exception:
+        traceback.print_exc()
+        return
+    print('Окно программы закрыто — выключаю моторы и выхожу.')
+    try:
+        ENGINE.shutdown()
+    finally:
+        os._exit(0)
+
+
 def pause_exit(msg):
     print(msg)
     try:
@@ -1724,12 +1752,30 @@ def main():
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--no-browser', action='store_true')
     ap.add_argument('--browser', action='store_true', help='открыть в браузере по умолчанию, а не отдельным окном')
+    ap.add_argument('--port-file', default='', help='записать сюда порт пульта (для окна программы)')
+    ap.add_argument('--parent-pid', type=int, default=0, help='выйти (выключив моторы), если окно программы закрылось')
     args = ap.parse_args()
+    if sys.stdout is None or sys.stderr is None:     # движок без консоли (внутри окна программы) — журнал в файл
+        try:
+            log = open(os.path.join(BASE_DIR, 'winch_log.txt'), 'a', encoding='utf-8', buffering=1)
+            log.write('\n==== %s  Winch Control %s ====\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), VERSION))
+            sys.stdout = sys.stdout or log
+            sys.stderr = sys.stderr or log
+        except Exception:
+            sys.stdout = sys.stdout or open(os.devnull, 'w')
+            sys.stderr = sys.stderr or open(os.devnull, 'w')
+    def port_file(p):
+        if args.port_file:
+            try:
+                save_file(args.port_file, str(p))
+            except Exception:
+                traceback.print_exc()
     win_setup()
     other = running_state(args.port)
     if other is not None:
         if other.get('version') == VERSION:   # та же версия уже работает — просто открыть окно пульта
             print('Winch Control %s уже запущен — открываю пульт.' % VERSION)
+            port_file(args.port)
             if not args.no_browser:
                 open_ui('http://127.0.0.1:%d/' % args.port, not args.browser)
             return
@@ -1768,6 +1814,9 @@ def main():
     global SRV
     SRV = srv
     port = srv.server_address[1]
+    port_file(port)
+    if args.parent_pid:
+        threading.Thread(target=watch_parent, args=(args.parent_pid,), daemon=True).start()
     url = 'http://127.0.0.1:%d/' % port
     print('=' * 60)
     print('  Winch Control %s запущен:' % VERSION, url)
@@ -2036,7 +2085,7 @@ header button{white-space:nowrap}
 <div id="udlg" hidden><div class="dlgbox" role="dialog" aria-modal="true"><h3 id="udt"></h3><div id="udm"></div><div class="row" style="justify-content:flex-end;margin:14px 0 0"><button id="udno">Позже</button><button class="pri" id="udok">Обновить</button></div></div></div>
 <div id="ctx" class="ctx" hidden role="menu"></div>
 <div id="fw" hidden><div class="fwbox" role="dialog" aria-modal="true" aria-labelledby="fwt" id="fwbox"></div></div>
-<div id="off">Нет связи с программой.<br>Запустите winch_control.py и обновите страницу.</div>
+<div id="off">Нет связи с движком программы.<br>Закройте окно и запустите Winch Control ещё раз.</div>
 <script>
 const $=s=>document.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
