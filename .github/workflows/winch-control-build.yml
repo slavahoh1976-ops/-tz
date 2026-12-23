@@ -69,7 +69,7 @@ jobs:
           if (-not (Test-Path "$docs\Winch Control\Shows")) { throw "Shows folder not created in Documents" }
           Write-Host "Shows: $docs\Winch Control\Shows"
           Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
-          Start-Sleep 2
+          for ($i = 0; $i -lt 30 -and (Test-Path "$dir\WinchControl.exe"); $i++) { Start-Sleep 1 }
           if (Test-Path "$dir\WinchControl.exe") { throw "uninstall left the exe" }
           Write-Host "SELFTEST OK: install + API + UI v$env:VER + uninstall"
 

@@ -2653,6 +2653,7 @@ function ltcStop(){try{LT.node&&LT.node.disconnect();LT.stream&&LT.stream.getTra
 async function ltcStart(){
   ltcStop();LT.err='';
   try{
+    if(window.WC_DEMO)throw Error('В демо-окне Claude звуковой вход недоступен: Claude не даёт страницам микрофон. LTC со звука работает в установленной программе (Windows). Здесь можно проверить таймкод по сети (Art-Net) или внутренний.');
     if(!navigator.mediaDevices?.getUserMedia)throw Error('Браузер не даёт доступ к звуку. Откройте пульт по адресу 127.0.0.1 в Chrome/Edge/Firefox.');
     const stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:LT.cfg.dev?{exact:LT.cfg.dev}:undefined,echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:2}}});
     const ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();
@@ -2662,7 +2663,10 @@ async function ltcStart(){
     src.connect(node);node.connect(ctx.destination);
     Object.assign(LT,{ctx,stream,node,on:true});try{localStorage.setItem('ltcAuto','1')}catch(e){}
     ltcDevices();toast('Приём LTC включён');
-  }catch(e){LT.err=e.name==='NotAllowedError'?'Нет доступа к звуковому входу — разрешите микрофон для этой страницы':(e.message||String(e));ltcStop()}
+  }catch(e){LT.err=e.name==='NotAllowedError'?'Нет доступа к звуковому входу — разрешите микрофон для этой страницы (значок замка/микрофона в адресной строке окна пульта) и в Windows: Параметры → Конфиденциальность → Микрофон.'
+    :e.name==='NotReadableError'?'Windows не смогла открыть звуковой вход. Чаще всего его держит другая программа в монопольном режиме (TC Sync, LTC2OSC, звуковой редактор) — закройте её и нажмите ещё раз. Если не помогло — выберите другой вход или переподключите звуковую карту.'
+    :e.name==='OverconstrainedError'||e.name==='NotFoundError'?'Выбранный вход не найден — выберите другой в списке (звуковую карту могли отключить).'
+    :(e.message||String(e));ltcStop()}
   if(tab==='tc')renderTab();
 }
 /* если LTC уже слушали раньше — снова включить по первому клику (браузер требует жест) */
