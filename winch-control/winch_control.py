@@ -68,6 +68,13 @@ BUILTIN_FIXTURES = [
         {'name': 'Тормоз и скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0},
         {'name': 'Скорость и Reset', 'role': 'safety', 'on': 153, 'off': 0, 'reset': 252, 'hold': 8},
         {'name': 'Наклон', 'role': 'fixed', 'val': 0}]},
+    # Gerriets RollUp (рулонный подъём), 6 каналов-команд по инструкции: 1 подъём, 2 спуск, 3 скорость,
+    # 4-6 — в позицию 1/2/3 (позиции записаны на блоке управления RollUp).
+    {'id': 'gerriets-rollup', 'maker': 'Gerriets', 'model': 'RollUp', 'mode': '6CH · команды', 'builtin': True, 'ch': [
+        {'name': 'Подъём', 'role': 'cmd_up', 'on': 255, 'off': 0}, {'name': 'Спуск', 'role': 'cmd_down', 'on': 255, 'off': 0},
+        {'name': 'Скорость', 'role': 'speed', 'fast': 255, 'slow': 0},
+        {'name': 'Позиция 1', 'role': 'cmd_p1', 'on': 255, 'off': 0}, {'name': 'Позиция 2', 'role': 'cmd_p2', 'on': 255, 'off': 0},
+        {'name': 'Позиция 3', 'role': 'cmd_p3', 'on': 255, 'off': 0}]},
 ]
 BUILTIN_IDS = {f['id'] for f in BUILTIN_FIXTURES}
 # Убраны из встроенных в 1.14. Если старое шоу их использует — описание переезжает в библиотеку этого шоу
@@ -80,7 +87,12 @@ RETIRED_FIXTURES = [
         {'name': 'Позиция', 'role': 'pos8'}, {'name': 'Скорость', 'role': 'speed', 'fast': 255, 'slow': 0}]},
 ]
 DEFAULT_FIXTURE = 'eastsun-es-l32-5ch'
-ROLES = ('safety', 'pos_hi', 'pos_lo', 'pos8', 'speed', 'reset', 'fixed')
+ROLES = ('safety', 'pos_hi', 'pos_lo', 'pos8', 'speed', 'reset', 'fixed',
+         'cmd_up', 'cmd_down', 'cmd_p1', 'cmd_p2', 'cmd_p3')
+# «Подъём по командам» (RollUp Gerriets): нет канала позиции — каналы-команды «вверх / вниз / в позицию 1-2-3».
+# Команда держится (on), пока не нажата другая команда или «Стоп»; при выключенных моторах все команды = off.
+CMD_ROLES = {'cmd_up': 'up', 'cmd_down': 'down', 'cmd_p1': 'p1', 'cmd_p2': 'p2', 'cmd_p3': 'p3'}
+CMD_VIEW = {'up': 0.0, 'down': 100.0, 'p1': 0.0, 'p2': 50.0, 'p3': 100.0}   # куда примерно ехать шарику на экране
 FX_TYPES = ('wave', 'breathe', 'chase', 'pingpong', 'standing', 'random', 'cascade', 'fill', 'bounce', 'pulse',
             'morph', 'seesaw', 'mirror', 'ripple', 'flow', 'alternate')
 ORDERS = ('index', 'x', 'y', 'radial')
@@ -153,6 +165,8 @@ def norm_fixture(f, i):
             x['val'], x['idle'] = b255(c.get('val'), 255), b255(c.get('idle'), 0)
         elif role == 'fixed':
             x['val'] = b255(c.get('val'), 0)
+        elif role in CMD_ROLES:
+            x['on'], x['off'] = b255(c.get('on'), 255), b255(c.get('off'), 0)
         ch.append(x)
     fid = str(f.get('id') or 'u%d' % i)
     if fid in BUILTIN_IDS:
@@ -268,6 +282,8 @@ def normalize(s):
                    'fade': clamp(fnum(p.get('fade'), 3), 0, 600),
                    'pos': {str(int(fnum(k))): clamp(fnum(v), 0, 100) for k, v in p['pos'].items()},
                    'en': {str(int(fnum(k))): bool(v) for k, v in (p.get('en') or {}).items()},
+                   'cmd': {str(int(fnum(k))): (v if v in ('up', 'down', 'p1', 'p2', 'p3') else None)
+                           for k, v in (p.get('cmd') or {}).items()},
                    'speed': {str(int(fnum(k))): clamp(fnum(v, 60), 1, 100)
                              for k, v in (p.get('speed') or {}).items()},
                    'fx': [{'params': e['params'], 'members': [int(fnum(m)) for m in e.get('members') or [] if int(fnum(m)) in seen],
@@ -653,7 +669,7 @@ class Engine:
             ids.add(w['id'])
             if w['id'] not in self.rt:
                 self.rt[w['id']] = {'pos': w['home'], 'fade': None, 'fx': None, 'speed': float(dv['speed']),
-                                    'reset_until': 0.0, 'out': []}
+                                    'reset_until': 0.0, 'out': [], 'cmd': None}
         for k in list(self.rt):
             if k not in ids:
                 del self.rt[k]
@@ -769,6 +785,10 @@ class Engine:
             m = int(k)
             if m in self.rt:
                 self.rt[m]['speed'] = v
+        for k, v in (p.get('cmd') or {}).items():  # «подъём по командам»: команда из пресета (только при включённых моторах)
+            m = int(k)
+            if m in self.rt:
+                self.rt[m]['cmd'] = v if self.armed else None
         en = p.get('en') or {}
         if en:                               # Safety (мотор вкл / стоп) по лебёдкам
             for w in self.show['winches']:
@@ -862,13 +882,36 @@ class Engine:
         self.fx.clear()
         self.seq = None
         for r in self.rt.values():
-            r['fade'], r['fx'] = None, None
+            r['fade'], r['fx'], r['cmd'] = None, None, None
 
     def api_teach(self, b, now):
         self.teach = set(self.ids(b.get('ids'))) if b.get('on') else set()
 
     def api_arm(self, b, now):
         self.armed = bool(b.get('on'))
+        if not self.armed:                       # после выключения моторов команды не возобновляются сами
+            for r in self.rt.values():
+                r['cmd'] = None
+
+    def cmd_fix(self, w):
+        f = next((x for x in BUILTIN_FIXTURES + self.show['library'] if x['id'] == w['fixture']), None)
+        return bool(f) and any(c['role'] in CMD_ROLES for c in f['ch'])
+
+    def api_cmd(self, b, now):
+        """Команда «подъёму по командам»: up / down / p1 / p2 / p3, или пусто — стоп."""
+        c = b.get('cmd') or None
+        if c not in (None, 'up', 'down', 'p1', 'p2', 'p3'):
+            raise ValueError('Неизвестная команда')
+        if c and not self.armed:
+            raise ValueError('Сначала включите моторы')
+        n = 0
+        for m in self.ids(b.get('ids')) or [w['id'] for w in self.show['winches']]:
+            w = self.winch(m)
+            if w and self.cmd_fix(w):
+                self.rt[m]['cmd'], n = c, n + 1
+        if not n:
+            raise ValueError('Среди выделенных нет приборов с командами')
+        return {'n': n}
 
     def api_master(self, b, now):
         self.master = clamp(fnum(b.get('value'), 1), 0, 1)
@@ -893,6 +936,7 @@ class Engine:
         pos = {str(m): round(self.rt[m]['pos'], 4) for m in ms}
         spd = {str(m): round(self.rt[m]['speed'], 3) for m in ms}
         enm = {str(m): bool(self.winch(m)['enabled']) for m in ms}
+        cmd = {str(m): self.rt[m]['cmd'] for m in ms if self.cmd_fix(self.winch(m))}
         fxl = []
         if b.get('fx', True) is not False:
             inset = set(ms)
@@ -906,12 +950,12 @@ class Engine:
             p = self.find_preset(pid)
             if not p:
                 raise ValueError('Пресет не найден')
-            p['pos'], p['speed'], p['fx'], p['en'] = pos, spd, fxl, enm
+            p['pos'], p['speed'], p['fx'], p['en'], p['cmd'] = pos, spd, fxl, enm, cmd
         else:
             n = len(self.show['presets']) + 1
             p = {'id': 'p%x%02x' % (int(time.time() * 1000), random.randint(0, 255)),
                  'name': (str(b.get('name') or '').strip() or 'Пресет %d' % n)[:40],
-                 'fade': clamp(fnum(b.get('fade'), 3), 0, 600), 'pos': pos, 'speed': spd, 'fx': fxl, 'en': enm}
+                 'fade': clamp(fnum(b.get('fade'), 3), 0, 600), 'pos': pos, 'speed': spd, 'fx': fxl, 'en': enm, 'cmd': cmd}
             self.show['presets'].append(p)
         self.last_preset = p['id']
         self.changed()
@@ -1251,6 +1295,14 @@ class Engine:
                     p, r['fade'] = fd['to'], None
                 else:
                     p = fd['from'] + (fd['to'] - fd['from']) * ease(k)
+            fxc = fixmap.get(w['fixture'], BUILTIN_FIXTURES[0])
+            iscmd = any(c['role'] in CMD_ROLES for c in fxc['ch'])
+            if iscmd:                      # позиции нет — шарик на экране едет примерно туда, куда ведёт команда
+                r['fade'] = r['fx'] = None
+                p = r['pos']
+                if r['cmd'] and self.armed and w['enabled']:
+                    tgt, step = CMD_VIEW[r['cmd']], max(0.5, clamp(r['speed'] * self.master, 0, 100)) * 0.15 * dt
+                    p = min(tgt, p + step) if tgt > p else max(tgt, p - step)
             p = clamp(p, *lim[w['id']])
             r['pos'] = p
             raw = 1 - p / 100.0 if w['invert'] else p / 100.0
@@ -1276,6 +1328,9 @@ class Engine:
                     out.append(c['slow'] if sp <= 0 else int(round(c['slow'] + (c['fast'] - c['slow']) * sp / 100)))
                 elif role == 'reset':
                     out.append(c['val'] if now < r['reset_until'] else c['idle'])
+                elif role in CMD_ROLES:
+                    on = self.armed and w['enabled'] and r['cmd'] == CMD_ROLES[role]
+                    out.append(c['on'] if on else c['off'])
                 else:
                     out.append(c['val'])
             r['out'] = out
@@ -1376,6 +1431,7 @@ class Engine:
                 'out': {w: r['out'] for w, r in self.rt.items()},
                 'fx': [{'id': f['id'], 'members': f['members'], 'params': f['params']} for f in self.fx.values()],
                 'fxOf': {w: r['fx'] for w, r in self.rt.items() if r['fx']},
+                'cmd': {w: r['cmd'] for w, r in self.rt.items() if r.get('cmd')},
                 'seq': sq, 'lastPreset': self.last_preset,
                 'tc': tcs, 'teach': sorted(self.teach),
                 'stats': dict(self.stats), 'ifaces': self.ifaces,
@@ -1847,6 +1903,8 @@ tr.next td:first-child{box-shadow:inset 3px 0 0 var(--ac)}
 .verb.busy .vic{animation:updSpin 1s linear infinite}@keyframes updSpin{to{transform:rotate(360deg)}}
 #udlg{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:31;padding:16px}#udlg[hidden]{display:none}
 #udlg h3{margin:0 0 8px;font-size:16px}
+.cmdbox{border:1px solid var(--ac2);border-radius:8px;padding:10px;margin:4px 0 12px;display:flex;flex-direction:column;gap:8px;background:#0f2422}
+.cmdrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.cmdrow button{padding:9px 6px;font-weight:600}.cmdrow button.on{background:var(--ac2);color:#062420;border-color:var(--ac2)}
 .danger{margin-top:18px;padding:10px 12px;border:1px solid #5a2a2c;border-radius:8px;background:#1d1214}.danger h4{margin-top:0;color:var(--bad)}button.bad{background:transparent;color:var(--bad);border-color:var(--bad);font-weight:600}button.bad:hover{background:var(--bad);color:#fff}
 /* 1.14: простой редактор нового прибора */
 #fw{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:28;padding:16px}#fw[hidden]{display:none}
@@ -1965,7 +2023,12 @@ const fadeVal=()=>Math.max(0,+$('#fade').value||0);
 const fixtures=()=>[...(show._fixtures||[]),...(show.library||[])];
 const fixOf=w=>fixtures().find(f=>f.id===w.fixture)||fixtures()[0];
 const fixLabel=f=>`${f.maker} ${f.model} · ${f.mode}`;
-const ROLE=[['safety','Safety (вкл/выкл мотора)'],['pos_hi','Позиция — грубо (16 бит)'],['pos_lo','Позиция — fine (16 бит)'],['pos8','Позиция 8 бит'],['speed','Скорость'],['reset','Reset'],['fixed','Постоянное значение']];
+const ROLE=[['safety','Safety (вкл/выкл мотора)'],['pos_hi','Позиция — грубо (16 бит)'],['pos_lo','Позиция — fine (16 бит)'],['pos8','Позиция 8 бит'],['speed','Скорость'],['reset','Reset'],['fixed','Постоянное значение'],
+  ['cmd_up','Команда: вверх'],['cmd_down','Команда: вниз'],['cmd_p1','Команда: в позицию 1'],['cmd_p2','Команда: в позицию 2'],['cmd_p3','Команда: в позицию 3']];
+// «Подъём по командам» (RollUp Gerriets): каналов позиции нет, есть команды
+const CMDS={up:'▲',down:'▼',p1:'П1',p2:'П2',p3:'П3'},isCmdW=w=>!!w&&fixOf(w).ch.some(c=>c.role.startsWith('cmd_'));
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#tab [data-cmd]');if(!b)return;
+  if(b.dataset.cmd&&st&&!st.armed)return toast('Сначала включите моторы',true);api('/api/cmd',{ids:ids(),cmd:b.dataset.cmd||null})});
 let libEdit=null;
 
 async function loadShow(){show=await (await fetch('/api/show',{cache:'no-store'})).json();const valid=new Set(show.winches.map(w=>w.id));[...sel].forEach(i=>valid.has(i)||sel.delete(i));renderAll()}
@@ -2202,8 +2265,10 @@ function live(){
   else{net.className='pill ok';net.textContent=`Art-Net → ${show.artnet.ip} · ${a.fps} fps · U ${a.universes.join(', ')||'–'}`}
   const arm=$('#arm');arm.className=st.armed?'on':'';arm.textContent=st.armed?'● МОТОРЫ ВКЛ':'МОТОРЫ ВЫКЛ';
   if(document.activeElement!==$('#master')){$('#master').value=Math.round(st.master*100);$('#masterv').textContent=Math.round(st.master*100)+'%'}
-  for(const id in cells){const c=cells[id],p=st.pos[id]??0;c.ball.style.top=p+'%';c.cable.style.height=p+'%';c.val.textContent=Math.round(p)+'%';c.el.classList.toggle('fx',!!st.fxOf[id]);c.el.classList.toggle('pg',PG.ids.has(+id))}
+  const CM=st.cmd||{};
+  for(const id in cells){const c=cells[id],p=st.pos[id]??0;c.ball.style.top=p+'%';c.cable.style.height=p+'%';c.val.textContent=isCmdW(wById(+id))?(CMDS[CM[id]]||'■'):Math.round(p)+'%';c.el.classList.toggle('fx',!!st.fxOf[id]);c.el.classList.toggle('pg',PG.ids.has(+id))}
   syncMpos();
+  if($('#tab .cmdbox')){const cw=ids().find(i=>isCmdW(wById(i))),cur=cw!=null?(CM[cw]||''):null;$$('#tab [data-cmd]').forEach(b=>b.classList.toggle('on',b.dataset.cmd===cur&&cur!==''))}
   const tp=$('#tcpill');if(st.tc&&st.tc.en){tp.hidden=false;tp.textContent='TC '+fmtTC(st.tc.t,show.timecode.fps)}else tp.hidden=true;
   if(tab==='prog')liveProg();else if(tab==='fx')liveFx();else if(tab==='seq')liveSeq();else if(tab==='tc')liveTc();else if(tab==='lim')liveLim();else if(tab==='ch')liveCh();else if(tab==='presets')$$('.ptile').forEach(t=>t.classList.toggle('last',t.dataset.id===st.lastPreset));
 }
@@ -2236,6 +2301,10 @@ function tabProg(){
   const el=$('#tab'),I=ids(),w0=wById(I[0]),pl=[...PG.ids].map(wById).filter(Boolean),ed=PG.edit&&show.presets.find(p=>p.id===PG.edit);
   const pmx=w0?posMax(w0):255,sc=w0&&spdCh(w0);
   el.innerHTML=`<h4>Выделено: <span class="nsel">${sel.size}</span><span class="sp"></span><span class="hint" style="text-transform:none;letter-spacing:0">выберите лебёдки или экраны на сцене</span></h4>
+  ${I.some(i=>isCmdW(wById(i)))?`<div class="cmdbox"><div><b>Подъём по командам</b> <span class="hint">позиции 1–3 записаны на блоке прибора</span></div>
+  <div class="cmdrow"><button data-cmd="up">▲ Вверх</button><button data-cmd="" class="bad">■ Стоп</button><button data-cmd="down">▼ Вниз</button></div>
+  <div class="cmdrow"><button data-cmd="p1">Позиция 1</button><button data-cmd="p2">Позиция 2</button><button data-cmd="p3">Позиция 3</button></div>
+  <p class="hint" style="margin:0">Команда держится, пока не нажата другая или «Стоп». Скорость — ползунок ниже. Записывается в пресет.</p></div>`:''}
   <div class="pgbig"><button id="pgtop" title="В верхнее положение (с учётом предела ⤒)">⤒ Верх</button><button id="pgmid">Середина</button><button id="pgbot" title="В нижнее положение (с учётом предела ⤓)">⤓ Низ</button></div>
   <div class="pgrow"><span>Положение</span><input type="range" id="pgpos" min="0" max="100" step="0.1"><input type="number" class="num" id="pgposd" min="0" max="${pmx}" step="1" title="DMX-значение позиции"></div>
   <div class="pgsub">DMX 0–${pmx}${w0&&posBits(w0)===16?' (16 бит: грубо + fine)':''} · 0 = верх${w0&&w0.invert?' (инверсия)':''}</div>
@@ -2567,6 +2636,7 @@ function roleParams(c,i){const n=(k,v,t)=>`<input class="num" type="number" min=
   if(c.role==='speed')return`<span class="t">быстро</span>${n('fast',c.fast??255,'DMX при скорости 100%')}<span class="t">медл.</span>${n('slow',c.slow??0,'DMX при минимальной скорости')}`;
   if(c.role==='reset')return`<span class="t">сброс</span>${n('val',c.val??255,'DMX при сбросе')}<span class="t">покой</span>${n('idle',c.idle??0,'DMX в покое')}`;
   if(c.role==='fixed')return n('val',c.val??0,'Постоянное значение');
+  if(c.role.startsWith('cmd_'))return`<span class="t">команда</span>${n('on',c.on??255,'Значение, пока команда действует')}<span class="t">нет</span>${n('off',c.off??0,'Значение без команды')}`;
   return'<span class="hint">от пульта</span>'}
 function libEditor(){const f=libEdit,ro=!!f.builtin;
   return`<div class="tcbox" style="text-align:left" id="led"><div class="row" style="justify-content:space-between"><b>${ro?'Встроенный прибор (только просмотр)':f.id?'Редактирование прибора':'Новый прибор'}</b></div>
@@ -2594,7 +2664,7 @@ function bindLib(){
   $$('#letab [data-a]').forEach(b=>b.onclick=()=>{readLib();const i=+b.closest('.lch').dataset.i,c=libEdit.ch,a=b.dataset.a;if(a==='del')c.splice(i,1);else{const j=a==='up'?i-1:i+1;if(j>=0&&j<c.length)[c[i],c[j]]=[c[j],c[i]]}renderTab()});
   $('#le_add').onclick=()=>{readLib();libEdit.ch.push({name:'Канал '+(libEdit.ch.length+1),role:'fixed',val:0});renderTab()};
   $('#le_save').onclick=()=>{readLib();const f=libEdit;if(!f.ch.length)return toast('Добавьте хотя бы один канал',true);
-    const pos=f.ch.filter(c=>['pos_hi','pos8'].includes(c.role)).length;if(!pos)return toast('Нужен канал позиции (8 или 16 бит)',true);
+    const pos=f.ch.filter(c=>['pos_hi','pos8'].includes(c.role)).length;if(!pos&&!f.ch.some(c=>c.role.startsWith('cmd_')))return toast('Нужен канал позиции (8 или 16 бит) или каналы-команды',true);
     if(f.ch.some(c=>c.role==='pos_hi')!==f.ch.some(c=>c.role==='pos_lo'))return toast('Для 16 бит нужны оба канала: «грубо» и «fine»',true);
     let lib=[...show.library];if(f.id&&lib.some(x=>x.id===f.id))lib=lib.map(x=>x.id===f.id?f:x);else{f.id='u'+Date.now().toString(36);lib.push(f)}
     libEdit=null;saveCfg({library:lib}).then(r=>r.ok&&toast('Прибор сохранён — выберите его в патче'))};
