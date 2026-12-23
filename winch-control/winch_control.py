@@ -563,6 +563,25 @@ class Engine:
         cfg['recent'] = [x for x in cfg.get('recent', []) if os.path.normcase(x) != os.path.normcase(p)]
         app_save(cfg)
 
+    def api_full_reset(self, b, now):
+        """Полный сброс шоу: удаляются все лебёдки (патч, пределы, Home, расстановка), экраны, группы, пресеты,
+        последовательности и события таймкода. Остаются библиотека приборов и сетевые настройки Art-Net.
+        Только при выключенных моторах. Копия шоу до сброса — в Shows/Удалённые."""
+        if self.armed:
+            raise ValueError('Сначала выключите моторы — сброс только при выключенных моторах')
+        trash = os.path.join(SHOWS_DIR, 'Удалённые')
+        os.makedirs(trash, exist_ok=True)
+        backup = '%s до сброса %s' % (show_name(self.show_path), time.strftime('%Y-%m-%d %H-%M-%S'))
+        save_file(os.path.join(trash, backup + '.json'), show_text(self.show))
+        sh = default_show()
+        sh['library'] = json.loads(json.dumps(self.show['library']))
+        sh['artnet'] = json.loads(json.dumps(self.show['artnet']))
+        sh['winches'] = []
+        sh = normalize(sh)
+        save_file(self.show_path, show_text(sh))
+        self.switch(sh, self.show_path, now)
+        return {'backup': backup}
+
     def api_show_import(self, b, now):
         data = b.get('data')
         if not isinstance(data, dict) or not isinstance(data.get('winches'), list):
@@ -1792,6 +1811,7 @@ tr.next td:first-child{box-shadow:inset 3px 0 0 var(--ac)}
 .verb.busy .vic{animation:updSpin 1s linear infinite}@keyframes updSpin{to{transform:rotate(360deg)}}
 #udlg{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:31;padding:16px}#udlg[hidden]{display:none}
 #udlg h3{margin:0 0 8px;font-size:16px}
+.danger{margin-top:18px;padding:10px 12px;border:1px solid #5a2a2c;border-radius:8px;background:#1d1214}.danger h4{margin-top:0;color:var(--bad)}button.bad{background:transparent;color:var(--bad);border-color:var(--bad);font-weight:600}button.bad:hover{background:var(--bad);color:#fff}
 /* 1.14: простой редактор нового прибора */
 #fw{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:28;padding:16px}#fw[hidden]{display:none}
 .fwbox{background:var(--p1);border:1px solid var(--ln);border-radius:12px;width:min(840px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:18px;box-shadow:0 20px 60px #000a;display:flex;flex-direction:column;gap:14px}
@@ -2619,6 +2639,10 @@ function tabSet(){
   if($('#osave'))$('#osave').onclick=()=>{const objs=$$('#otab tbody tr').map(tr=>{const o=show.objects[+tr.dataset.i];return{...o,name:tr.querySelector('[data-f=name]').value,members:tr.querySelector('[data-f=members]').value.split(/[,;\s]+/).filter(Boolean).map(byName).filter(x=>x!=null)}});saveCfg({objects:objs}).then(r=>r.ok&&toast('Экраны сохранены'))};
   $$('#otab [data-a=del]').forEach(b=>b.onclick=()=>{const i=+b.closest('tr').dataset.i;saveCfg({objects:show.objects.filter((_,j)=>j!==i)})});
   $('#fmenu').onclick=()=>openShows();
+  el.insertAdjacentHTML('beforeend',`<div class="danger"><h4>Полный сброс</h4><p class="hint">Удаляет все лебёдки, экраны, группы, пресеты, последовательности и события таймкода. Остаются библиотека приборов и настройки Art-Net. Копия шоу до сброса сохранится в папке «Удалённые».</p><div class="row"><button id="freset" class="bad">Полный сброс…</button></div></div>`);
+  $('#freset').onclick=async()=>{if(st&&st.armed)return toast('Сначала выключите моторы',true);
+    if(!await ask('Полный сброс шоу «'+(st?.show||'')+'»?\nУдалятся все лебёдки ('+show.winches.length+'), экраны, группы, пресеты, последовательности и события таймкода.\nБиблиотека приборов и Art-Net останутся. Копия — в «Удалённые».'))return;
+    const r=await api('/api/full_reset');if(r.ok){sel.clear();toast('Сброс выполнен. Копия: '+r.backup)}};
 }
 
 /* ---------- меню «Шоу» ---------- */
