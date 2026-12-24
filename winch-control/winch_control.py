@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Кинетика 1.17 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
+Кинетика 1.18 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
 
 Запуск:
     python winch_control.py            — откроется пульт в браузере
@@ -15,7 +15,7 @@ import argparse, base64, json, math, os, random, socket, struct, subprocess, sys
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-VERSION = '1.17'
+VERSION = '1.18'
 EXE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
 
 
@@ -2871,9 +2871,13 @@ function tabCh(){
 function liveCh(){$$('.dmx tr[data-id]').forEach(tr=>{const o=st.out[tr.dataset.id]||[];[...tr.children].slice(2).forEach((td,i)=>td.textContent=o[i]??'')})}
 
 /* Настройки */
+let patchFix=null,patchN=8;
+// следующий свободный DMX-адрес после всех стоящих лебёдок
+function nextFree(ws){let u=0,a=1;for(const w of ws){const e=w.address+fixOf(w).ch.length;if(w.universe>u||(w.universe===u&&e>a)){u=w.universe;a=e}}if(a>512){u++;a=1}return{u,a}}
 function tabSet(){
   const el=$('#tab'),a=show.artnet,d=show.device,FX=fixtures(),nch=w=>fixOf(w).ch.length;
-  const pfix=FX.find(f=>f.id===(show.winches[0]?.fixture))||FX[0],cc=pfix.ch.length;
+  const pfix=FX.find(f=>f.id===patchFix)||FX.find(f=>f.id===(show.winches[show.winches.length-1]?.fixture))||FX[0],cc=pfix.ch.length;
+  const nf=nextFree(show.winches);
   const used={};show.winches.forEach(w=>{for(let i=0;i<nch(w);i++){const k=w.universe+':'+(w.address+i);used[k]=(used[k]||0)+1}});
   const bad=w=>{for(let i=0;i<nch(w);i++)if(used[w.universe+':'+(w.address+i)]>1||w.address+i>512)return true;return false};
   const fxOpts=v=>FX.map(f=>`<option value="${f.id}"${f.id===v?' selected':''}>${esc(fixLabel(f))}</option>`).join('');
@@ -2890,9 +2894,10 @@ function tabSet(){
   <div class="row"><button id="lnew">+ Новый прибор</button><span class="hint">Другая модель или режим — создайте прибор по таблице каналов из инструкции. ✎ — изменить свой прибор, ✕ — удалить.</span></div>
   ${libEdit?libEditor():''}
   <h4>Патч</h4>
-  <div class="row"><span class="t">Кол-во</span><input class="num" id="pn" type="number" min="1" max="512" value="${show.winches.length||8}"><span class="t">Universe</span><input class="num" id="pu" type="number" min="0" value="${show.winches[0]?.universe??0}"><span class="t">Старт</span><input class="num" id="pa" type="number" min="1" max="512" value="${show.winches[0]?.address??1}"></div>
   <div class="row"><span class="t">Прибор</span><select id="pfix" style="flex:1">${fxOpts(pfix.id)}</select></div>
-  <div class="row"><span class="t">Колонок на сцене</span><input class="num" id="pc" type="number" min="1" max="64" value="${show.layout.cols}"><button id="pgen">Авто-патч</button></div>
+  <div class="row"><span class="t">Кол-во</span><input class="num" id="pn" type="number" min="1" max="512" value="${patchN}"><span class="t">Universe</span><input class="num" id="pu" type="number" min="0" value="${nf.u}"><span class="t">Старт</span><input class="num" id="pa" type="number" min="1" max="512" value="${nf.a}"><button class="pri" id="pgen" title="Добавить лебёдки к патчу со следующего свободного адреса">Патч</button></div>
+  <p class="hint" style="margin-top:0">Выберите прибор и количество → «Патч»: лебёдки добавятся после уже стоящих, адреса подставятся сами (шаг = каналы прибора, при нехватке места — следующий universe). Потом выберите другой прибор и снова «Патч».</p>
+  <div class="row"><span class="t">Колонок на сцене</span><input class="num" id="pc" type="number" min="1" max="64" value="${show.layout.cols}"><span class="sp" style="flex:1"></span>${show.winches.length?'<button class="bad" id="pclr">Очистить патч</button>':''}</div>
   <div style="overflow-x:auto"><table id="ptab"><thead><tr><th>Имя</th><th>Прибор</th><th>Univ</th><th>Адрес</th><th title="Инвертировать направление">Инв</th><th title="Лебёдка не поднимется выше этой точки, % хода (0 = самый верх)">Предел ↑</th><th title="Лебёдка не опустится ниже этой точки, % хода (100 = самый низ)">Предел ↓</th><th>Home</th><th title="Поправка выравнивания экрана, % хода: + ниже, − выше. Задаётся кнопкой «Запомнить выравнивание» во вкладке «Пределы»">Попр.</th><th></th></tr></thead><tbody>
   ${show.winches.map(w=>`<tr data-id="${w.id}"${bad(w)?' class="bad" title="Каналы пересекаются или выходят за 512"':''}><td><input data-f="name" value="${esc(w.name)}" style="width:62px"></td><td><select data-f="fixture" style="width:150px">${fxOpts(w.fixture)}</select></td><td><input data-f="universe" type="number" min="0" value="${w.universe}" style="width:46px"></td><td><input data-f="address" type="number" min="1" max="512" value="${w.address}" style="width:54px"></td><td><input data-f="invert" type="checkbox"${w.invert?' checked':''}></td><td><input data-f="min" type="number" min="0" max="100" value="${w.min}" style="width:46px"></td><td><input data-f="max" type="number" min="0" max="100" value="${w.max}" style="width:46px"></td><td><input data-f="home" type="number" min="0" max="100" value="${w.home}" style="width:46px"></td><td><input data-f="trim" type="number" min="-50" max="50" step="0.1" value="${w.trim||0}" style="width:52px"></td><td><button class="ghost" data-a="del" style="padding:2px 6px">✕</button></td></tr>`).join('')}</tbody></table></div>
   ${show.winches.some(bad)?'<p class="warn">Красные строки: адреса пересекаются или выходят за 512.</p>':''}
@@ -2914,9 +2919,14 @@ function tabSet(){
   $('#psave').onclick=()=>saveCfg({winches:readRows(),layout:{cols:+$('#pc').value}}).then(r=>r.ok&&toast('Патч сохранён'));
   $('#padd').onclick=()=>{const ws=readRows(),last=ws[ws.length-1],fx=last?fixOf(last):pfix,lc=last?fixOf(last).ch.length:0;let u=last?last.universe:0,ad=last?last.address+lc:1;if(ad+fx.ch.length-1>512){u++;ad=1}const id=Math.max(0,...ws.map(w=>w.id))+1;ws.push({id,name:String(id),fixture:fx.id,universe:u,address:ad,invert:false,min:0,max:100,home:0,enabled:true});saveCfg({winches:ws})};
   $$('#ptab [data-a=del]').forEach(b=>b.onclick=()=>{const id=+b.closest('tr').dataset.id;saveCfg({winches:readRows().filter(w=>w.id!==id)})});
-  $('#pgen').onclick=async()=>{const n=clamp(+$('#pn').value|0,1,512),fx=FX.find(f=>f.id===$('#pfix').value)||pfix,cc=fx.ch.length;if(!await ask(`Пересоздать патч: ${n} × ${fixLabel(fx)}, шаг ${cc} каналов?`))return;let u=+$('#pu').value|0,ad=clamp(+$('#pa').value|0,1,512);const ws=[];
-    for(let i=0;i<n;i++){if(ad+cc-1>512){u++;ad=1}const o=show.winches[i]||{};ws.push({id:i+1,name:o.name||String(i+1),fixture:fx.id,universe:u,address:ad,invert:!!o.invert,min:o.min??0,max:o.max??100,home:o.home??0,enabled:o.enabled??true});ad+=cc}
-    saveCfg({winches:ws,layout:{cols:+$('#pc').value}})};
+  $('#pfix').onchange=e=>{patchFix=e.target.value};
+  $('#pn').oninput=e=>{patchN=clamp(+e.target.value|0,1,512)};
+  $('#pgen').onclick=()=>{const n=clamp(+$('#pn').value|0,1,512),fx=FX.find(f=>f.id===$('#pfix').value)||pfix,cc=fx.ch.length;patchFix=fx.id;patchN=n;
+    const ws=readRows();let u=Math.max(0,+$('#pu').value|0),ad=clamp(+$('#pa').value|0,1,512),id=Math.max(0,...ws.map(w=>w.id)),first=null;
+    for(let i=0;i<n;i++){if(ad+cc-1>512){u++;ad=1}id++;ws.push({id,name:String(id),fixture:fx.id,universe:u,address:ad,invert:false,min:0,max:100,home:0,enabled:true});first=first||u+'.'+ad;ad+=cc}
+    const last=ws[ws.length-1];
+    saveCfg({winches:ws,layout:{cols:+$('#pc').value}}).then(r=>r.ok&&toast(`Добавлено ${n} × ${fixLabel(fx)}: адреса ${first} … ${last.universe}.${last.address}`))};
+  $('#pclr')&&($('#pclr').onclick=async()=>{if(!await ask(`Удалить из патча все лебёдки (${show.winches.length})? Связи экранов тоже уберутся.`))return;saveCfg({winches:[],objects:[]}).then(r=>r.ok&&toast('Патч очищен — добавьте лебёдки кнопкой «Патч»'))});
   $('#obuild').onclick=async()=>{const pat=$('#opat').value.split(/[^0-9]+/).map(Number).filter(n=>n>0);if(!pat.length)return toast('Укажите число лебёдок на экран, например 2 или 2,3,2',true);
     const ws=show.winches,objs=[];let i=0,k=0;while(i<ws.length){const c=pat[k%pat.length];const mem=ws.slice(i,i+c).map(w=>w.id);if(mem.length<2&&pat.length===1&&c>1)break;objs.push({id:'o'+k+Date.now().toString(36),name:($('#oname').value||'Экран')+' '+(k+1),members:mem});i+=c;k++}
     if(!await ask(`Собрать ${objs.length} экранов? Текущие связи будут заменены.`))return;saveCfg({objects:objs}).then(r=>r.ok&&toast('Экранов: '+objs.length))};
