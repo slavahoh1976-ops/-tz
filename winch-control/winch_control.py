@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Кинетика 1.18 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
+Кинетика 1.19 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
 
 Запуск:
     python winch_control.py            — откроется пульт в браузере
@@ -15,7 +15,7 @@ import argparse, base64, json, math, os, random, socket, struct, subprocess, sys
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-VERSION = '1.18'
+VERSION = '1.19'
 EXE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
 
 
@@ -2293,6 +2293,7 @@ function v3ray(sx,sy,py){return v3plane(sx,sy,[0,1,0],py)}
 function v3plane(sx,sy,n,d){const V=V3;if(!V)return null;const a=(sx-V.cx)/V.F,b=-(sy-V.cy)/V.F,dx=V.fx+a*V.rx+b*V.ux,dy=V.fy+b*V.uy,dz=V.fz+a*V.rz+b*V.uz;
   const den=n[0]*dx+n[1]*dy+n[2]*dz;if(Math.abs(den)<1e-9)return null;const t=(d-(n[0]*V.ex+n[1]*V.ey+n[2]*V.ez))/den;if(t<=0)return null;return{x:V.ex+dx*t,y:V.ey+dy*t,z:V.ez+dz*t}}
 /* расстановка в пространстве */
+let arrP='',arrN=3;
 function arrUnits(onlySel){const out=[],seen=new Set();show.winches.forEach(w=>{if(seen.has(w.id)||(onlySel&&!sel.has(w.id)))return;const o=single?null:objOf(w.id);
   if(o){o.members.forEach(m=>seen.add(m));out.push({ids:o.members.slice(),name:o.name})}else{seen.add(w.id);out.push({ids:[w.id],name:'Лебёдка '+w.name})}});return out}
 function unitPose(u,G){const ps=u.ids.map(i=>G[i]).filter(Boolean),cx=ps.reduce((a,p)=>a+p.x,0)/ps.length,cz=ps.reduce((a,p)=>a+p.z,0)/ps.length;
@@ -2306,6 +2307,17 @@ function arrLayout(kind){const C=v3cfg(),onlySel=sel.size>0,U=arrUnits(onlySel);
   else if(kind==='arc'){const R=p>0?p:Math.max(3,tot/(2*Math.PI/3));let s0=-tot/2;U.forEach(u=>{const w=wid(u),th=(s0+w/2)/R;placeUnit(u,R*Math.sin(th),R*(1-Math.cos(th)),th*180/Math.PI,C.S,out);s0+=w+gap})}
   else if(kind==='circle'){const R=p>0?p:Math.max(2,(tot+gap)/(2*Math.PI));U.forEach((u,i)=>{const th=2*Math.PI*i/U.length;placeUnit(u,R*Math.sin(th),R*Math.cos(th),-th*180/Math.PI,C.S,out)})}
   else if(kind==='rows'){const dz=p>0?p:2,h=Math.ceil(U.length/2);[U.slice(0,h),U.slice(h)].forEach((row,ri)=>{const t=row.reduce((a,u)=>a+wid(u),0)+gap*(row.length-1);let x=-t/2+(ri?wid(row[0]||{ids:[1]})/2:0);row.forEach(u=>{const w=wid(u);placeUnit(u,x+w/2,ri?dz/2:-dz/2,0,C.S,out);x+=w+gap})})}
+  else if(kind==='nrows'){const n=clamp(+$('#arrn').value|0||3,2,20),dz=p>0?p:2,per=Math.ceil(U.length/n);
+    for(let r=0;r<n;r++){const row=U.slice(r*per,(r+1)*per);if(!row.length)break;const t=row.reduce((a,u)=>a+wid(u),0)+gap*(row.length-1);let x=-t/2;const z=(r-(n-1)/2)*dz;row.forEach(u=>{const w=wid(u);placeUnit(u,x+w/2,z,0,C.S,out);x+=w+gap})}}
+  else if(kind==='rect'){const P=tot+gap;let W=p>0?p:P/3.2,D=Math.max(0.8,P/2-W);if(p<=0)D=W*0.6;const L=2*(W+D),k=L/P;let t=0;
+    // по периметру: перёд слева направо, правый бок, зад справа налево, левый бок
+    const at=s=>{s=((s%L)+L)%L;if(s<W)return[-W/2+s,-D/2,0];s-=W;if(s<D)return[W/2,-D/2+s,90];s-=D;if(s<W)return[W/2-s,D/2,180];s-=W;return[-W/2,D/2-s,270]};
+    U.forEach(u=>{const w=wid(u),c=at((t+w/2)*k);placeUnit(u,c[0],c[1],c[2],C.S,out);t+=w+gap})}
+  else if(kind==='vee'){const ang=35*Math.PI/180,h=Math.ceil(U.length/2),arm=(row,sg)=>{let d=p>0?p/2:0.4;row.forEach(u=>{const w=wid(u),c=d+w/2;placeUnit(u,sg*c*Math.cos(ang),c*Math.sin(ang),sg*ang*180/Math.PI,C.S,out);d+=w+gap})};
+    arm(U.slice(0,h),-1);arm(U.slice(h),1)}
+  else if(kind==='spiral'){const b=(p>0?p:1.4)/(2*Math.PI);let th=Math.PI;U.forEach(u=>{const w=wid(u),r0=b*th;th+=(w/2)/Math.max(0.5,r0);const r=b*th;placeUnit(u,r*Math.cos(th),r*Math.sin(th),th*180/Math.PI+90,C.S,out);th+=(w/2+gap)/Math.max(0.5,r)})}
+  else if(kind==='circles2'){const no=Math.ceil(U.length*0.6),O=U.slice(0,no),I=U.slice(no),ring=(list,R)=>list.forEach((u,i)=>{const th=2*Math.PI*i/list.length;placeUnit(u,R*Math.sin(th),R*Math.cos(th),-th*180/Math.PI,C.S,out)}),need=l=>(l.reduce((a,u)=>a+wid(u),0)+gap*l.length)/(2*Math.PI);
+    const Ri=Math.max(1,need(I)),Ro=p>0?Math.max(p,Ri+1):Math.max(need(O),Ri*1.8,Ri+1.5);ring(O,Ro);ring(I,Ri)}
   else if(kind==='scatter'){const A=p>0?p:Math.max(4,tot*0.6);U.forEach(u=>placeUnit(u,(Math.random()-.5)*A,(Math.random()-.5)*A*0.6,(Math.random()-.5)*80,C.S,out))}
   if(onlySel){const G=v3geo(C).G,cx0=U.reduce((a,u)=>a+unitPose(u,G).cx,0)/U.length,cz0=U.reduce((a,u)=>a+unitPose(u,G).cz,0)/U.length;Object.values(out).forEach(o=>{o.x=+(o.x+cx0).toFixed(3);o.z=+(o.z+cz0).toFixed(3)})}
   saveSpatial(out,(onlySel?'Выделенные':'Все')+' расставлены',true)}
@@ -2315,8 +2327,10 @@ function renderArr(){const p=$('#v3arr');if(!p)return;p.hidden=!(view3d&&v3arr);
   <div class="hint">Тяните экран или лебёдку мышью (шаг 5 см, с Alt — без шага). <b>Сверху</b> и 3/4 — по площадке (X, Z); <b>Спереди</b> — X и высота подвеса; <b>Сбоку</b> — глубина Z и высота. Клик — выделить.</div>
   ${one?`<div class="t" style="margin-top:8px">${esc(one.name)}</div><div class="row" style="margin:6px 0"><span class="t">X</span><input type="number" step="0.05" id="arrx" class="num"><span class="t">Z</span><input type="number" step="0.05" id="arrz" class="num"><span class="t">Y</span><input type="number" step="0.05" id="arry" class="num" title="Высота подвеса, м">${one.ids.length>1?'<span class="t">Угол°</span><input type="number" step="5" id="arra" class="num">':''}<button id="arrok">OK</button></div>`
    :`<div class="t" style="margin:8px 0 4px">${U.length?'Выделено объектов: '+U.length:'Ничего не выделено — раскладка применится ко всем'}</div>`}
-  <div class="row" style="margin:6px 0 4px;gap:4px"><button data-l="line">Линия</button><button data-l="arc">Дуга</button><button data-l="circle">Круг</button><button data-l="rows">2 ряда</button><button data-l="scatter">Разброс</button><button data-l="grid" title="Вернуть положение по сетке сцены">По сетке</button></div>
-  <div class="row" style="margin:0"><span class="t">Радиус / расстояние, м</span><input type="number" id="arrp" class="num" min="0" step="0.5" placeholder="авто"></div>`;
+  <div class="row" style="margin:6px 0 4px;gap:4px"><button data-l="line">Линия</button><button data-l="arc">Дуга</button><button data-l="circle">Круг</button><button data-l="rows">2 ряда</button><button data-l="nrows" title="Число рядов — в поле «Рядов»">N рядов</button><button data-l="rect" title="По периметру прямоугольника">Прямоугольник</button><button data-l="vee" title="Клин «ёлочкой»">Клин V</button><button data-l="spiral">Спираль</button><button data-l="circles2" title="Внешний и внутренний круг">Два круга</button><button data-l="scatter">Разброс</button><button data-l="grid" title="Вернуть положение по сетке сцены">По сетке</button></div>
+  <div class="row" style="margin:0;flex-wrap:wrap"><span class="t">Радиус / расстояние, м</span><input type="number" id="arrp" class="num" min="0" step="0.5" placeholder="авто" value="${arrP}"><span class="t">Рядов</span><input type="number" id="arrn" class="num" min="2" max="20" value="${arrN}"></div>
+  <p class="hint" style="margin:6px 0 0">Поле в метрах: круг, дуга, два круга — радиус (внешнего); 2 ряда и N рядов — расстояние между рядами; прямоугольник — ширина; клин — зазор у вершины; спираль — шаг между витками; разброс — размер площадки.</p>`;
+  $('#arrp').oninput=e=>arrP=e.target.value;$('#arrn').oninput=e=>arrN=e.target.value;
   $$('#v3arr [data-l]').forEach(b=>b.onclick=()=>arrLayout(b.dataset.l));
   if(one){liveArr(true);$('#arrok').onclick=()=>{const C=v3cfg(),out={};placeUnit(one,+$('#arrx').value||0,+$('#arrz').value||0,one.ids.length>1?(+$('#arra').value||0):0,C.S,out);const yy=+$('#arry').value;if(yy>0)Object.values(out).forEach(o=>o.y=+clamp(yy,0.5,200).toFixed(3));saveSpatial(out,'Положение сохранено')};
     $$('#v3arr input.num').forEach(i=>i.onkeydown=e=>{if(e.key==='Enter')$('#arrok').click()})}}
