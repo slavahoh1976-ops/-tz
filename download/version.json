@@ -1,19 +1,19 @@
 {
- "version": "4.7.1",
- "notes": "Синхронизация «Последних проектов»: имя этого ПК и окно «ПК в синхронизации» в Настройках.",
+ "version": "4.7.2",
+ "notes": "Ключ и настройки синхронизации больше не теряются при обновлении.",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "dbbf02dbf59edacc52459ae40a0d401507b5c0dfd55b3ae66a64505de0fcc306"
+  "sha256": "1c8480a07c053170a021ad09c5662540895b932adc26e5b0ef4f27287db0a9ea"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "3ad042da55b6ef4d99ce4693df85a09ff98a4743030be4c7bc394ab607a522b3"
+  "sha256": "b9d55dcdd2e645928510ef43dd705addc76a03fa04c5d743d339183cc28ca307"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"
  },
  "windows_setup": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/windows-setup-latest/LED-Pixel-Mask-Generator-Setup.exe",
-  "sha256": "2613118a409b28e06ec0bffebf6b9978eb3c25490fe88fddb871769e1c1a92bb"
+  "sha256": "316a00443271a212951064f2f5b2a05f3cc4f37a2659c162b835d57df62237bd"
  }
 }
