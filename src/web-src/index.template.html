@@ -906,6 +906,14 @@
     <div class="btns" style="justify-content:space-between"><button class="b" id="recentClear">Очистить список</button><button class="b" id="recentClose">Закрыть</button></div>
   </div>
 </div>
+<div class="modal" id="rsDevDlg" hidden style="z-index:10050">
+  <div class="modal-card recent-card" role="dialog" aria-modal="true" aria-labelledby="rsDevTitle">
+    <h2 id="rsDevTitle">ПК в синхронизации</h2>
+    <p class="hint">Компьютеры, которые подключались к общему списку проектов. Время — когда ПК последний раз был на связи. Убрать из списка можно, но доступ остаётся у всех, у кого есть ключ: чтобы отключить ПК насовсем, создайте на GitHub новый ключ и вставьте его на остальных ПК.</p>
+    <div class="recent-list" id="rsDevList"></div>
+    <div class="btns" style="justify-content:space-between"><button class="b" id="rsDevRefresh">Обновить</button><button class="b" id="rsDevClose">Закрыть</button></div>
+  </div>
+</div>
 <div class="help" id="settings" hidden role="dialog" aria-modal="true" aria-labelledby="setTitle">
   <div class="help-card set-card">
     <div class="help-head"><h2 id="setTitle">Настройки</h2><button class="b sq x2" id="setClose" aria-label="Закрыть">✕</button></div>
@@ -917,7 +925,8 @@
         <p class="hint">Общий список на всех ваших ПК через закрытое хранилище GitHub. Проект уходит туда целиком — с общими планами и картинками — при сохранении, выгрузке ТЗ и открытии файла.</p>
         <div class="rs-row"><label for="rsRepo">Хранилище</label><input type="text" id="rsRepo" placeholder="владелец/имя, например slavahoh1976-ops/ledmask-sync" spellcheck="false" autocomplete="off"></div>
         <div class="rs-row"><label for="rsToken">Ключ доступа</label><input type="password" id="rsToken" placeholder="github_pat_…" spellcheck="false" autocomplete="off"></div>
-        <div class="btns"><button class="b" id="rsOnBtn">Проверить и включить</button><button class="b" id="rsNow">Синхронизировать</button><button class="b" id="rsOff">Выключить</button></div>
+        <div class="rs-row"><label for="rsName">Имя этого ПК</label><input type="text" id="rsName" maxlength="40" placeholder="например, Ноутбук Вячеслава" spellcheck="false" autocomplete="off"></div>
+        <div class="btns"><button class="b" id="rsOnBtn">Проверить и включить</button><button class="b" id="rsNow">Синхронизировать</button><button class="b" id="rsOff">Выключить</button><button class="b" id="rsDevBtn">ПК в синхронизации…</button></div>
         <p class="hint rs-st" id="rsStatus"></p>
         <details class="rs-help"><summary>Как настроить (один раз)</summary><ol>
           <li>На GitHub создайте <b>закрытое</b> (Private) хранилище, например <span class="no-i18n">ledmask-sync</span>.</li>

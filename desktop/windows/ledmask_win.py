@@ -128,7 +128,13 @@ class Api:
         return base64.b64encode(out).decode("ascii")
 
     def c_info(self, a):
-        return {"selftest": bool(SELFTEST), "frozen": FROZEN, "installed": INSTALLED}
+        # 4.7.1: имя компьютера — для списка ПК в синхронизации
+        try:
+            import socket
+            host = socket.gethostname()
+        except Exception:
+            host = ""
+        return {"selftest": bool(SELFTEST), "frozen": FROZEN, "installed": INSTALLED, "host": host}
 
     def c_openExternal(self, a):
         os.startfile(a["url"])

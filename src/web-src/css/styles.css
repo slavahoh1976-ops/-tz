@@ -2846,3 +2846,12 @@ html[data-page=cut] .fbar .fb-ins { display: none; }
 .rs-st.ok { color: var(--accent); }
 .rs-help ol { margin: 6px 0 4px 18px; padding: 0; font-size: 13px; line-height: 1.45; }
 .rs-help summary { cursor: pointer; font-size: 13px; opacity: .85; }
+
+/* 4.7.1: ПК в синхронизации */
+.rs-dev { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); }
+.rs-dev .rs-ic { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; font-size: 18px; background: rgba(255,255,255,.05); }
+.rs-dev b { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.rs-dev .rs-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-dev .rs-me { flex: none; font-size: 11px; font-weight: 800; color: var(--accent); border: 1px solid currentColor; border-radius: 6px; padding: 0 7px; }
+.rs-dev .rs-on { color: var(--accent); }
+.rs-dev .hint { margin: 2px 0 0; font-size: 12px; }

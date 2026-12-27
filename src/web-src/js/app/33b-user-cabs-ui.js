@@ -135,6 +135,7 @@ function rsSettingsStatus() {
   el.textContent = rsState.busy ? i18nL("Синхронизация…") : rsState.err ? i18nL("Ошибка: ") + rsState.err : on ? i18nL("Включена") + (rsState.last ? " · " + recentWhen(rsState.last) : "") : c.repo ? i18nL("Выключена") : i18nL("Не настроена");
   $("rsNow").disabled = !on || rsState.busy;
   $("rsOff").disabled = !on;
+  if ($("rsDevBtn")) $("rsDevBtn").disabled = !on;
 }
 function rsSettingsFill() {
   const c = rsCfg();
@@ -159,6 +160,7 @@ $("rsOnBtn").onclick = async () => {
     await rsCheck(repo, token);
     rsSetCfg({ repo, token, on: true });
     rsState.busy = false;
+    rsSetDeviceName($("rsName").value || rsDevice().name); // отметиться в списке ПК
     // список этого ПК — в общий: проекты, у которых есть данные, отправляются по очереди
     rsPull();
     rsSeed();
@@ -225,3 +227,84 @@ async function rsFullData(d) {
     open1();
   };
 }
+// 4.7.1: имя этого ПК и окно «ПК в синхронизации»
+{
+  const fill0 = rsSettingsFill;
+  rsSettingsFill = function () {
+    fill0();
+    $("rsName").value = rsDevice().name;
+    $("rsDevBtn").disabled = !rsOn();
+  };
+}
+$("rsName").addEventListener("change", () => {
+  rsSetDeviceName($("rsName").value);
+  $("rsName").value = rsDevice().name;
+});
+const rsAgo = (t) => {
+  const m = Math.round((Date.now() - t) / 6e4);
+  if (m < 2) return i18nL("сейчас на связи");
+  if (m < 60) return m + " " + i18nL("мин назад");
+  return recentWhen(t);
+};
+async function rsDevRender() {
+  const box = $("rsDevList");
+  box.innerHTML = '<div class="recent-empty">' + i18nL("Загружаю список…") + "</div>";
+  let list;
+  try {
+    await rsTouch(true);
+    list = (await rsDevicesRead()).list;
+  } catch (e) {
+    box.innerHTML = "";
+    const er = document.createElement("div");
+    er.className = "recent-empty";
+    er.textContent = i18nL("Ошибка: ") + e.message;
+    box.appendChild(er);
+    return;
+  }
+  box.innerHTML = "";
+  if (!list.length) box.innerHTML = '<div class="recent-empty">' + i18nL("Пока ни один ПК не подключён") + "</div>";
+  const me = rsDevice().id;
+  list.sort((a, b) => (b.id === me) - (a.id === me) || b.last - a.last);
+  for (const d of list) {
+    const r = document.createElement("div"), ic = document.createElement("div"), info = document.createElement("div"), b = document.createElement("b"), n = document.createElement("span");
+    r.className = "rs-dev";
+    ic.className = "rs-ic";
+    ic.textContent = d.platform === "Mac" ? "💻" : d.platform === "Android" ? "📱" : d.platform === "Браузер" ? "🌐" : "🖥";
+    n.className = "rs-n no-i18n";
+    n.textContent = d.name || "—";
+    b.appendChild(n);
+    if (d.id === me) {
+      const t = document.createElement("span");
+      t.className = "rs-me";
+      t.textContent = i18nL("этот ПК");
+      b.appendChild(t);
+    }
+    const h1 = document.createElement("p"), h2 = document.createElement("p");
+    h1.className = h2.className = "hint";
+    h1.textContent = [d.platform === "Браузер" ? i18nL("Браузер") : d.platform, d.ver ? i18nL("версия") + " " + d.ver : ""].filter(Boolean).join(" · ");
+    h2.textContent = (Date.now() - d.last < 2 * 6e4 ? "● " : "") + rsAgo(d.last) + (d.first ? " · " + i18nL("подключён") + " " + recentWhen(d.first) : "");
+    if (Date.now() - d.last < 2 * 6e4) h2.classList.add("rs-on");
+    info.append(b, h1, h2);
+    const x = document.createElement("button");
+    x.className = "b sq";
+    x.textContent = "×";
+    x.title = i18nL("Убрать из списка");
+    x.hidden = d.id === me;
+    x.onclick = async () => {
+      if (!confirm(i18nL("Убрать «") + (d.name || "") + i18nL("» из списка ПК? Доступ к синхронизации у него останется, пока действует ключ."))) return;
+      await rsForgetDevice(d.id);
+      rsDevRender();
+    };
+    r.append(ic, info, x);
+    box.appendChild(r);
+  }
+}
+$("rsDevBtn").onclick = () => {
+  $("rsDevDlg").hidden = false;
+  rsDevRender();
+};
+$("rsDevRefresh").onclick = () => rsDevRender();
+$("rsDevClose").onclick = () => $("rsDevDlg").hidden = true;
+$("rsDevDlg").addEventListener("click", (e) => {
+  if (e.target === $("rsDevDlg")) $("rsDevDlg").hidden = true;
+});

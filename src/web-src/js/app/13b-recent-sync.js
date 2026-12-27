@@ -149,7 +149,8 @@ function rsQueue(meta, thumb) {
       const sha2 = await rsSha(file);
       if (!await rsPut(file, JSON.stringify({ key, name: meta.name, ver: meta.ver, at: meta.at, data }), sha2, "Проект: " + meta.name)) throw new Error("не удалось записать проект");
     }
-    const e = { key, file, name: meta.name, ver: meta.ver, src: meta.src, at: meta.at, screens: meta.screens, res: meta.res, thumb: thumb || "" };
+    const dv = rsDevice();
+    const e = { key, file, name: meta.name, ver: meta.ver, src: meta.src, at: meta.at, screens: meta.screens, res: meta.res, thumb: thumb || "", by: dv.name, byId: dv.id };
     await rsEditIndex((list) => {
       const old = list.find((q) => q.key === key);
       if (old && old.at > meta.at) return list; // на другом ПК есть новее
@@ -161,6 +162,7 @@ function rsQueue(meta, thumb) {
 // подтянуть список с GitHub
 function rsPull() {
   if (!rsOn()) return Promise.resolve();
+  rsTouch(false);
   return rsRun(async () => {
     const idx = await rsIndex();
     const local = recentGet(), keys = new Set(idx.list.map((e) => e.key));
@@ -180,7 +182,8 @@ function rsPull() {
       }
       const id = recentNewId();
       await RDB.put(id, { thumb: e.thumb || "", data: null });
-      const m = { id, name: e.name, ver: String(e.ver || "").trim(), src: e.src, at: e.at, screens: e.screens, res: e.res, sync: 1, rfile: e.file, cloud: 1 };
+      const mine = e.byId && e.byId === rsDevice().id;
+      const m = { id, name: e.name, ver: String(e.ver || "").trim(), src: e.src, at: e.at, screens: e.screens, res: e.res, sync: 1, rfile: e.file, cloud: 1, by: mine ? "" : e.by || "" };
       if (i >= 0) keep[i] = m;
       else keep.push(m);
       changed = true;
@@ -244,4 +247,80 @@ async function rsCheck(repo, token) {
   await rsReq("/contents/" + p, { method: "DELETE", body: JSON.stringify({ message: "Проверка доступа", sha }) }, cfg);
   return true;
 }
-setTimeout(() => rsPull(), 4e3);
+setTimeout(() => {
+  rsPull();
+  rsTouch(false);
+}, 4e3);
+// 4.7.1: ПК в синхронизации — devices.json в хранилище: имя, система, версия программы, когда был на связи
+const RS_DEV = "ledmask.syncDevice", RS_TOUCH = 30 * 60e3;
+const rsPlat = () => ({ windows: "Windows", mac: "Mac", android: "Android" })[typeof PLATFORM !== "undefined" ? PLATFORM : ""] || "Браузер";
+function rsDevice() {
+  let d = null;
+  try {
+    d = JSON.parse(localStorage.getItem(RS_DEV) || "null");
+  } catch (e) {
+  }
+  if (!d || !d.id) {
+    const id = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    d = { id, name: "", touched: 0 };
+  }
+  // имя по умолчанию: имя компьютера (установочная Windows-версия), иначе система и 4 знака
+  if (!d.name) {
+    const host = window.__info && typeof window.__info === "object" && window.__info.host;
+    d.name = host ? String(host).slice(0, 40) : rsPlat() + " · " + d.id.slice(-4).toUpperCase();
+  }
+  try {
+    localStorage.setItem(RS_DEV, JSON.stringify(d));
+  } catch (e) {
+  }
+  return d;
+}
+function rsSetDeviceName(name) {
+  const d = rsDevice();
+  d.name = String(name || "").trim().slice(0, 40) || "";
+  d.touched = 0;
+  try {
+    localStorage.setItem(RS_DEV, JSON.stringify(d));
+  } catch (e) {
+  }
+  rsTouch(true);
+}
+async function rsDevicesRead() {
+  const f = await rsGet("devices.json");
+  let j = null;
+  try {
+    j = f ? JSON.parse(f.text) : null;
+  } catch (e) {
+  }
+  return { list: j && Array.isArray(j.list) ? j.list : [], sha: f ? f.sha : null };
+}
+async function rsDevicesEdit(fn, msg) {
+  for (let t = 0; t < 4; t++) {
+    const cur = await rsDevicesRead(), list = fn(cur.list.slice());
+    if (await rsPut("devices.json", JSON.stringify({ app: "LED Pixel Mask Generator", list }, null, 1), cur.sha, msg)) return list;
+    await new Promise((r) => setTimeout(r, 400 + Math.random() * 600));
+  }
+  throw new Error("список ПК меняют одновременно — попробуйте ещё раз");
+}
+// отметиться в списке ПК (не чаще раза в 30 минут, если не force)
+function rsTouch(force) {
+  if (!rsOn()) return Promise.resolve();
+  const d = rsDevice();
+  if (!force && Date.now() - (d.touched || 0) < RS_TOUCH) return Promise.resolve();
+  return rsRun(async () => {
+    const now = Date.now(), me = { id: d.id, name: d.name, platform: rsPlat(), ver: typeof APP_VERSION !== "undefined" ? APP_VERSION : "", last: now };
+    await rsDevicesEdit((list) => {
+      const old = list.find((q) => q.id === d.id);
+      return [{ ...me, first: old && old.first || now }, ...list.filter((q) => q.id !== d.id)];
+    }, "ПК: " + d.name);
+    const d2 = rsDevice();
+    d2.touched = now;
+    try {
+      localStorage.setItem(RS_DEV, JSON.stringify(d2));
+    } catch (e) {
+    }
+  });
+}
+function rsForgetDevice(id) {
+  return rsRun(() => rsDevicesEdit((list) => list.filter((q) => q.id !== id), "ПК убран из списка"));
+}

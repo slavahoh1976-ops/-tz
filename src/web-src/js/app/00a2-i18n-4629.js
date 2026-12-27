@@ -53,4 +53,23 @@ I18N_PAIRS.push(
   [" · ☁ с другого ПК", " · ☁ from another PC"],
   [" Список общий — он очистится и на других ПК.", " The list is shared — it will be cleared on other PCs too."],
   ["Ключ хранится только в этой программе на этом компьютере. Открытое хранилище программа не примет.", "The token is kept only in this program on this computer. A public repository is not accepted."]
+,
+  // 4.7.1
+  ["Имя этого ПК", "This PC's name"],
+  ["например, Ноутбук Вячеслава", "e.g. Office laptop"],
+  ["ПК в синхронизации…", "PCs in sync…"],
+  ["ПК в синхронизации", "PCs in sync"],
+  ["Компьютеры, которые подключались к общему списку проектов. Время — когда ПК последний раз был на связи. Убрать из списка можно, но доступ остаётся у всех, у кого есть ключ: чтобы отключить ПК насовсем, создайте на GitHub новый ключ и вставьте его на остальных ПК.", "Computers that have connected to the shared project list. The time shows when the PC was last online. You can remove a PC from the list, but anyone with the token keeps access: to cut a PC off for good, create a new token on GitHub and paste it on the other PCs."],
+  ["Обновить", "Refresh"],
+  ["Загружаю список…", "Loading the list…"],
+  ["Пока ни один ПК не подключён", "No PCs connected yet"],
+  ["этот ПК", "this PC"],
+  ["Браузер", "Browser"],
+  ["версия", "version"],
+  ["подключён", "connected"],
+  ["сейчас на связи", "online now"],
+  ["мин назад", "min ago"],
+  ["Убрать «", "Remove «"],
+  ["» из списка ПК? Доступ к синхронизации у него останется, пока действует ключ.", "» from the PC list? It keeps sync access while the token is valid."],
+  [" · ☁ с ПК «", " · ☁ from PC «"]
 );

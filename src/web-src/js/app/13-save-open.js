@@ -292,7 +292,7 @@ function renderRecent() {
     h1.textContent = "".concat(it.screens || 1, " ").concat(screensWord(it.screens || 1), " · ").concat(it.res || "");
     const h2 = document.createElement("p");
     h2.className = "hint";
-    h2.textContent = "".concat(recentWhen(it.at), " · ").concat(it.src || "").concat(it.cloud ? " · ☁ с другого ПК" : "");
+    h2.textContent = "".concat(recentWhen(it.at), " · ").concat(it.src || "").concat(it.cloud ? it.by ? " · ☁ с ПК «" + it.by + "»" : " · ☁ с другого ПК" : "");
     info.append(b, h1, h2);
     const acts = document.createElement("div");
     acts.className = "acts";
