@@ -1518,6 +1518,9 @@ function projectData(lite) {
     version: "4.0",
     projectName: project.name,
     projectVersion: String(project.ver || ""),
+    // 4.7.3: автор (ПК, где проект впервые сохранили) и кто сохранял последним — имена ПК из синхронизации
+    ...project.author ? { author: project.author, authorId: project.authorId || "" } : {},
+    ...project.editor ? { editor: project.editor, editorId: project.editorId || "", editedAt: project.editedAt || 0 } : {},
     mode: appMode(),
     activeScreen: project.cur,
     guides: project.guides,
@@ -1557,6 +1560,9 @@ function loadData(d) {
   if (!project.screens.some(inMode)) project.mode = project.mode === "vol" ? "led" : "vol";
   if (!inMode(project.screens[project.cur] || {})) project.cur = Math.max(0, project.screens.findIndex(inMode));
   project.ver = typeof d.projectVersion === "string" ? d.projectVersion.slice(0, 20) : "";
+  // 4.7.3: автор и последний редактор
+  for (const k of ["author", "authorId", "editor", "editorId"]) if (typeof d[k] === "string" && d[k]) project[k] = d[k].slice(0, 60);
+  if (+d.editedAt > 0) project.editedAt = +d.editedAt;
   if (project.tz.tpl) {
     ui.tzTpl = project.tz.tpl;
     ui.tzSubManual = false;

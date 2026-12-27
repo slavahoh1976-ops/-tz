@@ -235,7 +235,7 @@ function recentAdd(src) {
     const name = project.name || "Проект", ver = String(project.ver || "").trim();
     const st = project.screens[0], [W, H] = st ? dims(st) : [0, 0];
     const body = { data: projectData(true), thumb: recentThumb() }, at = Date.now();
-    const meta = { name, ver, src, at, screens: project.screens.length, res: "".concat(W, "×").concat(H) };
+    const meta = { name, ver, src, at, screens: project.screens.length, res: "".concat(W, "×").concat(H), ...project.author ? { author: project.author } : {}, ...project.editor ? { editor: project.editor } : {} };
     const id0 = (recentGet().find((it) => it.name === name && recentVer(it) === ver) || {}).id || recentNewId();
     if (typeof rsQueue === "function") rsQueue(meta, body.thumb); // 4.6.33: на GitHub — полный проект
     return RDB.put(id0, body).then((ok) => {
@@ -294,6 +294,13 @@ function renderRecent() {
     h2.className = "hint";
     h2.textContent = "".concat(recentWhen(it.at), " · ").concat(it.src || "").concat(it.cloud ? it.by ? " · ☁ с ПК «" + it.by + "»" : " · ☁ с другого ПК" : "");
     info.append(b, h1, h2);
+    // 4.7.3: автор и кто изменял последним (имена ПК из синхронизации)
+    if (it.author || it.editor) {
+      const h3 = document.createElement("p"), a = it.author || "", e = it.editor || "";
+      h3.className = "hint recent-who no-i18n";
+      h3.textContent = a && e && a !== e ? i18nL("Автор: ") + a + " · " + i18nL("изменил: ") + e : a ? i18nL("Автор: ") + a : i18nL("Изменил: ") + e;
+      info.appendChild(h3);
+    }
     const acts = document.createElement("div");
     acts.className = "acts";
     const op = document.createElement("button");

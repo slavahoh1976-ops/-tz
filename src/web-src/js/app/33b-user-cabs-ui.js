@@ -132,19 +132,20 @@ function rsSettingsStatus() {
   const c = rsCfg(), on = rsOn();
   el.classList.toggle("err", !!rsState.err);
   el.classList.toggle("ok", on && !rsState.err);
-  el.textContent = rsState.busy ? i18nL("Синхронизация…") : rsState.err ? i18nL("Ошибка: ") + rsState.err : on ? i18nL("Включена") + (rsState.last ? " · " + recentWhen(rsState.last) : "") : c.repo ? i18nL("Выключена") : i18nL("Не настроена");
+  const done = rsState.sTotal - rsState.sLeft + (rsState.what === "send" ? 1 : 0);
+  el.textContent = rsState.busy ? rsState.sTotal > 1 ? i18nL("Отправляю проекты: ") + Math.max(1, Math.min(done, rsState.sTotal)) + i18nL(" из ") + rsState.sTotal + "…" : i18nL("Синхронизация…") : rsState.err ? i18nL("Ошибка: ") + rsState.err : on ? i18nL("Включена") + (rsState.last ? " · " + recentWhen(rsState.last) : "") : c.repo ? i18nL("Выключена") : i18nL("Не настроена");
   $("rsNow").disabled = !on || rsState.busy;
   $("rsOff").disabled = !on;
   if ($("rsDevBtn")) $("rsDevBtn").disabled = !on;
 }
 function rsSettingsFill() {
   const c = rsCfg();
-  $("rsRepo").value = c.repo || "";
+  $("rsRepo").value = c.repo && c.repo !== RS_DEFAULT ? c.repo : "";
   $("rsToken").value = c.token || "";
   rsSettingsStatus();
 }
 $("rsOnBtn").onclick = async () => {
-  const repo = $("rsRepo").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/+$/, ""), token = $("rsToken").value.trim();
+  const repo = $("rsRepo").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/+$/, "") || RS_DEFAULT, token = $("rsToken").value.trim();
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) {
     rsState.err = i18nL("впишите хранилище как владелец/имя");
     return rsSettingsStatus();
@@ -201,7 +202,7 @@ async function rsSeed() {
         return [...list.filter((q) => q.key !== key), e].sort((a, c) => c.at - a.at);
       }, "Последние: " + it.name);
       rsMark(it.name, recentVer(it), it.at, { sync: 1, rfile: file });
-    });
+    }, "send");
   }
 }
 // копия «Последних» хранит общие планы ссылками на базу картинок — для GitHub подставляем сами JPEG

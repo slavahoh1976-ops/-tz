@@ -72,4 +72,16 @@ I18N_PAIRS.push(
   ["Убрать «", "Remove «"],
   ["» из списка ПК? Доступ к синхронизации у него останется, пока действует ключ.", "» from the PC list? It keeps sync access while the token is valid."],
   [" · ☁ с ПК «", " · ☁ from PC «"]
+,
+  // 4.7.3
+  ["Автор: ", "Author: "],
+  ["изменил: ", "edited by: "],
+  ["Изменил: ", "Edited by: "]
+,
+  ["Отправляю проекты: ", "Sending projects: "],
+  [" из ", " of "]
+,
+  ["Другое хранилище (необязательно)", "Another repository (optional)"],
+  ["Пусто — общее хранилище VIDEO LAND (slavahoh1976-ops/ledmask-sync). Вписывать, только если нужно своё.", "Empty — the shared VIDEO LAND repository (slavahoh1976-ops/ledmask-sync). Fill in only if you need your own."],
+  ["Вставьте ключ сюда и нажмите «Проверить и включить». То же — на каждом ПК (можно с тем же ключом).", "Paste the token here and press «Check and enable». The same on every PC (the same token is fine)."]
 );

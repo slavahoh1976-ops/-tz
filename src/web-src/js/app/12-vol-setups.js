@@ -443,4 +443,4 @@ function askBump(title, text, value) {
     };
   });
 }
-const projectFile = () => STANDALONE ? { name: "".concat(safeName(project.name, "Проект")).concat(verSfx(), ".ledmask"), data: toPlist(ledmaskData()) } : { name: "".concat(safeName(project.name, "Проект")).concat(verSfx(), ".ledmask.json"), data: JSON.stringify(projectData(), null, 1) };
+const projectFile = () => (typeof rsStamp === "function" && rsStamp(), STANDALONE) ? { name: "".concat(safeName(project.name, "Проект")).concat(verSfx(), ".ledmask"), data: toPlist(ledmaskData()) } : { name: "".concat(safeName(project.name, "Проект")).concat(verSfx(), ".ledmask.json"), data: JSON.stringify(projectData(), null, 1) };

@@ -2855,3 +2855,5 @@ html[data-page=cut] .fbar .fb-ins { display: none; }
 .rs-dev .rs-me { flex: none; font-size: 11px; font-weight: 800; color: var(--accent); border: 1px solid currentColor; border-radius: 6px; padding: 0 7px; }
 .rs-dev .rs-on { color: var(--accent); }
 .rs-dev .hint { margin: 2px 0 0; font-size: 12px; }
+/* 4.7.3: автор и кто изменил */
+.recent-item .recent-who { color: var(--accent); opacity: .9; }

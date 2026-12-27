@@ -3,8 +3,8 @@
 // Отправляется при сохранении, выгрузке ТЗ и открытии файла; подтягивается при запуске и при открытии «Последних».
 // Проект с другого ПК скачивается, только когда его открывают. Удаление и «Очистить» расходятся на все ПК.
 // Ключ доступа хранится только на этом компьютере (localStorage).
-const RS_KEY = "ledmask.sync", RS_API = "https://api.github.com/repos/";
-let rsState = { busy: false, last: 0, err: "" }, rsChain = Promise.resolve();
+const RS_KEY = "ledmask.sync", RS_API = "https://api.github.com/repos/", RS_DEFAULT = "slavahoh1976-ops/ledmask-sync"; // 4.7.3: хранилище по умолчанию — вписывать только ключ
+let rsState = { busy: false, last: 0, err: "", left: 0, sLeft: 0, sTotal: 0, what: "" }, rsChain = Promise.resolve();
 function rsCfg() {
   try {
     return JSON.parse(localStorage.getItem(RS_KEY) || "null") || {};
@@ -38,17 +38,30 @@ function rsB64(s) {
   for (let i = 0; i < b.length; i += 32768) o += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
   return btoa(o);
 }
+async function rsFetch(url, init, ms) {
+  const ac = typeof AbortController === "function" ? new AbortController() : null;
+  let t = 0;
+  let late = false;
+  const to = new Promise((_, rej) => t = setTimeout(() => {
+    late = true;
+    rej(new Error("GitHub не ответил за " + Math.round(ms / 1e3) + " с — проверьте интернет и попробуйте ещё раз"));
+    if (ac) ac.abort();
+  }, ms));
+  try {
+    return await Promise.race([fetch(url, ac ? { ...init, signal: ac.signal } : init), to]);
+  } catch (e) {
+    if (late) throw new Error("GitHub не ответил за " + Math.round(ms / 1e3) + " с — проверьте интернет и попробуйте ещё раз");
+    throw new Error("нет связи с GitHub — проверьте интернет");
+  } finally {
+    clearTimeout(t);
+  }
+}
 const rsUnB64 = (s) => new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/\s/g, "")), (c) => c.charCodeAt(0)));
 async function rsReq(path, opt = {}, cfg = rsCfg()) {
   const h = { Authorization: "Bearer " + cfg.token, Accept: opt.raw ? "application/vnd.github.raw" : "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
   if (opt.body) h["Content-Type"] = "application/json";
-  let r;
-  try {
-    r = await fetch(RS_API + cfg.repo + path, { method: opt.method || "GET", headers: h, body: opt.body, cache: "no-store" });
-  } catch (e) {
-    throw new Error("нет связи с GitHub — проверьте интернет");
-  }
-  return r;
+  // 4.7.3: не ждать вечно — 30 с на обычный запрос, 3 мин на отправку большого проекта
+  return rsFetch(RS_API + cfg.repo + path, { method: opt.method || "GET", headers: h, body: opt.body, cache: "no-store" }, opt.body && opt.body.length > 2e6 ? 18e4 : 3e4);
 }
 function rsErr(r, what) {
   if (r.status === 401) return new Error("ключ доступа не подходит или истёк");
@@ -123,16 +136,31 @@ function rsDone(err) {
   if (!err) rsState.last = Date.now();
   if (typeof rsSettingsStatus === "function") rsSettingsStatus();
 }
-const rsRun = (job) => rsChain = rsChain.then(async () => {
-  rsState.busy = true;
-  if (typeof rsSettingsStatus === "function") rsSettingsStatus();
-  try {
-    await job();
-    rsDone(null);
-  } catch (e) {
-    rsDone(e);
+// 4.7.3: очередь со счётчиком — в Настройках видно «Отправляю проекты: 3 из 25»
+const rsRun = (job, what) => {
+  const send = what === "send";
+  rsState.left++;
+  if (send) {
+    rsState.sLeft = (rsState.sLeft || 0) + 1;
+    rsState.sTotal = (rsState.sTotal || 0) + 1;
   }
-});
+  return rsChain = rsChain.then(async () => {
+    rsState.busy = true;
+    rsState.what = what || "";
+    if (typeof rsSettingsStatus === "function") rsSettingsStatus();
+    let err = null;
+    try {
+      await job();
+    } catch (e) {
+      err = e;
+    }
+    rsState.left--;
+    if (send) rsState.sLeft--;
+    if (!rsState.sLeft) rsState.sTotal = 0;
+    if (err || !rsState.left) rsDone(err);
+    else if (typeof rsSettingsStatus === "function") rsSettingsStatus();
+  });
+};
 // вызывается из recentAdd — снимок проекта берётся сразу
 function rsQueue(meta, thumb) {
   if (!rsOn() || !/^(сохранён|ТЗ |открыт файл)/.test(meta.src || "")) return;
@@ -150,14 +178,14 @@ function rsQueue(meta, thumb) {
       if (!await rsPut(file, JSON.stringify({ key, name: meta.name, ver: meta.ver, at: meta.at, data }), sha2, "Проект: " + meta.name)) throw new Error("не удалось записать проект");
     }
     const dv = rsDevice();
-    const e = { key, file, name: meta.name, ver: meta.ver, src: meta.src, at: meta.at, screens: meta.screens, res: meta.res, thumb: thumb || "", by: dv.name, byId: dv.id };
+    const e = { key, file, name: meta.name, ver: meta.ver, src: meta.src, at: meta.at, screens: meta.screens, res: meta.res, thumb: thumb || "", by: dv.name, byId: dv.id, author: meta.author || "", editor: meta.editor || "" };
     await rsEditIndex((list) => {
       const old = list.find((q) => q.key === key);
       if (old && old.at > meta.at) return list; // на другом ПК есть новее
       return [e, ...list.filter((q) => q.key !== key)];
     }, "Последние: " + meta.name + (meta.ver ? " " + meta.ver : ""));
     rsMark(meta.name, meta.ver, meta.at, { sync: 1, rfile: file });
-  });
+  }, "send");
 }
 // подтянуть список с GitHub
 function rsPull() {
@@ -183,7 +211,7 @@ function rsPull() {
       const id = recentNewId();
       await RDB.put(id, { thumb: e.thumb || "", data: null });
       const mine = e.byId && e.byId === rsDevice().id;
-      const m = { id, name: e.name, ver: String(e.ver || "").trim(), src: e.src, at: e.at, screens: e.screens, res: e.res, sync: 1, rfile: e.file, cloud: 1, by: mine ? "" : e.by || "" };
+      const m = { id, name: e.name, ver: String(e.ver || "").trim(), src: e.src, at: e.at, screens: e.screens, res: e.res, sync: 1, rfile: e.file, cloud: 1, by: mine ? "" : e.by || "", ...e.author ? { author: e.author } : {}, ...e.editor ? { editor: e.editor } : {} };
       if (i >= 0) keep[i] = m;
       else keep.push(m);
       changed = true;
@@ -230,12 +258,7 @@ function rsClearAll() {
 // проверка настроек: хранилище есть, закрытое, ключ может писать
 async function rsCheck(repo, token) {
   const cfg = { repo, token };
-  let r;
-  try {
-    r = await fetch("https://api.github.com/repos/" + repo, { headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json" }, cache: "no-store" });
-  } catch (e) {
-    throw new Error("нет связи с GitHub — проверьте интернет");
-  }
+  const r = await rsFetch("https://api.github.com/repos/" + repo, { headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json" }, cache: "no-store" }, 3e4);
   if (!r.ok) throw rsErr(r, "проверка");
   const j = await r.json();
   if (!j.private) throw new Error("хранилище открытое — проекты клиентов увидят все. Нужно закрытое (Private)");
@@ -377,4 +400,16 @@ async function rsRestore() {
   } catch (e) {
   }
   return true;
+}
+// 4.7.3: отметка в проекте при сохранении и выгрузке ТЗ — автор (один раз) и кто изменил последним
+function rsStamp() {
+  if (!rsOn() || typeof project === "undefined" || !project) return;
+  const d = rsDevice();
+  if (!project.author) {
+    project.author = d.name;
+    project.authorId = d.id;
+  }
+  project.editor = d.name;
+  project.editorId = d.id;
+  project.editedAt = Date.now();
 }
