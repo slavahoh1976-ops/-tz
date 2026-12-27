@@ -128,7 +128,68 @@ window.addEventListener("beforeunload", (e) => {
 });
 // 2.0.48: «Последние проекты» — сам проект запоминается в хранилище программы
 // 3.0.66: до 50 штук; весь список — не больше ~3 млн знаков, чтобы оставить место автосохранению и своему шрифту
-const RECENT_KEY = "ledmask.recent", RECENT_MAX = 50, RECENT_BUDGET = 3e6;
+const RECENT_KEY = "ledmask.recent", RECENT_MAX = 200, RECENT_BUDGET = 3e6;
+// 4.6.32: до 200 проектов. Сами проекты и превью — в IndexedDB («ledmask-recent», запись по id), в localStorage —
+// только короткий список (название, версия, даты). Если IndexedDB не отвечает (старый WebKit на Mac 10.14) —
+// как раньше: проект и превью прямо в списке, в пределах RECENT_BUDGET.
+const RDB = (() => {
+  let p = null;
+  const open = () => p || (p = new Promise((res) => {
+    try {
+      const r = indexedDB.open("ledmask-recent", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("p");
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => res(null);
+      r.onblocked = () => res(null);
+    } catch (e) {
+      res(null);
+    }
+  }));
+  const lim = (pr) => Promise.race([pr, new Promise((r) => setTimeout(() => r(null), 4e3))]);
+  const run = (mode, fn) => lim(open()).then((db) => db ? lim(new Promise((res) => {
+    try {
+      const t = db.transaction("p", mode), q = fn(t.objectStore("p"));
+      t.oncomplete = () => res(mode === "readwrite" ? true : q.result);
+      t.onerror = t.onabort = () => res(null);
+    } catch (e) {
+      res(null);
+    }
+  })) : null);
+  return { put: (k, v) => run("readwrite", (s) => s.put(v, k)), get: (k) => run("readonly", (s) => s.get(k)), keys: () => run("readonly", (s) => s.getAllKeys()), del: (k) => run("readwrite", (s) => s.delete(k)) };
+})();
+const recentNewId = () => "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+// данные записи: из списка (старые записи и запасной режим) или из IndexedDB
+async function recentBody(it) {
+  if (!it) return null;
+  if (it.data) return { data: it.data, thumb: it.thumb || "" };
+  return it.id ? await RDB.get(it.id) : null;
+}
+// убрать из IndexedDB записи, которых больше нет в списке
+async function recentGc(list) {
+  const keep = new Set((list || recentGet()).map((it) => it.id).filter(Boolean)), keys = await RDB.keys();
+  if (keys) for (const k of keys) if (!keep.has(k)) await RDB.del(k);
+}
+// перенос старых записей (проект прямо в списке) в IndexedDB
+setTimeout(async () => {
+  try {
+    const list = recentGet();
+    let moved = false;
+    for (const it of list) {
+      if (!it.data) continue;
+      const id = it.id || recentNewId();
+      if (await RDB.put(id, { data: it.data, thumb: it.thumb || "" })) {
+        it.id = id;
+        it.ver = recentVer(it); // версия была только внутри проекта
+        delete it.data;
+        delete it.thumb;
+        moved = true;
+      } else return;
+    }
+    if (moved) recentPut(list);
+    await recentGc(list);
+  } catch (e) {
+  }
+}, 3e3);
 function recentGet() {
   try {
     const a = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
@@ -170,17 +231,32 @@ function recentThumb() {
 const recentVer = (it) => String((it && (it.ver != null ? it.ver : it.data && it.data.projectVersion)) || "").trim();
 function recentAdd(src) {
   try {
-    // разные версии одного проекта — отдельные строки
-    const name = project.name || "Проект", ver = String(project.ver || "").trim(), list = recentGet().filter((it) => !(it.name === name && recentVer(it) === ver));
+    // снимок проекта берётся сразу (дальше проект может смениться), запись — после ответа IndexedDB
+    const name = project.name || "Проект", ver = String(project.ver || "").trim();
     const st = project.screens[0], [W, H] = st ? dims(st) : [0, 0];
-    list.unshift({ name, ver, src, at: Date.now(), screens: project.screens.length, res: "".concat(W, "×").concat(H), thumb: recentThumb(), data: projectData(true) });
-    recentPut(list.slice(0, RECENT_MAX));
+    const body = { data: projectData(true), thumb: recentThumb() }, at = Date.now();
+    const meta = { name, ver, src, at, screens: project.screens.length, res: "".concat(W, "×").concat(H) };
+    const id0 = (recentGet().find((it) => it.name === name && recentVer(it) === ver) || {}).id || recentNewId();
+    if (typeof rsQueue === "function") rsQueue(meta, body.thumb); // 4.6.33: на GitHub — полный проект
+    return RDB.put(id0, body).then((ok) => {
+      const all = recentGet(), old = all.find((it) => it.name === name && recentVer(it) === ver), list = all.filter((it) => it !== old);
+      const id = ok ? id0 : old && old.id || id0;
+      list.unshift(ok ? { id, ...meta } : { id, ...meta, ...body });
+      const cut = list.slice(0, RECENT_MAX);
+      recentPut(cut);
+      if (old && old.id && old.id !== id) RDB.del(old.id);
+      if (ok) recentGc(cut);
+    }).catch(() => {
+    });
   } catch (e) {
   }
 }
+// 4.6.32: месяц словом — «22 декабря 2026, 13:55»
+const RECENT_MON = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+const RECENT_MON_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const recentWhen = (t) => {
-  const d = new Date(t), p2 = (n) => String(n).padStart(2, "0");
-  return "".concat(p2(d.getDate()), ".").concat(p2(d.getMonth() + 1), ".").concat(d.getFullYear(), " ").concat(p2(d.getHours()), ":").concat(p2(d.getMinutes()));
+  const d = new Date(t), p2 = (n) => String(n).padStart(2, "0"), en = typeof UI_EN !== "undefined" && UI_EN;
+  return "".concat(d.getDate(), " ").concat((en ? RECENT_MON_EN : RECENT_MON)[d.getMonth()], " ").concat(d.getFullYear(), ", ").concat(p2(d.getHours()), ":").concat(p2(d.getMinutes()));
 };
 const screensWord = (n) => n % 10 === 1 && n % 100 !== 11 ? "экран" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "экрана" : "экранов";
 function renderRecent() {
@@ -196,6 +272,9 @@ function renderRecent() {
     const img = document.createElement("img");
     img.alt = "";
     if (it.thumb) img.src = it.thumb;
+    else if (it.id) RDB.get(it.id).then((r) => {
+      if (r && r.thumb) img.src = r.thumb;
+    });
     const info = document.createElement("div");
     const b = document.createElement("b"), bn = document.createElement("span");
     bn.className = "recent-n";
@@ -213,7 +292,7 @@ function renderRecent() {
     h1.textContent = "".concat(it.screens || 1, " ").concat(screensWord(it.screens || 1), " · ").concat(it.res || "");
     const h2 = document.createElement("p");
     h2.className = "hint";
-    h2.textContent = "".concat(recentWhen(it.at), " · ").concat(it.src || "");
+    h2.textContent = "".concat(recentWhen(it.at), " · ").concat(it.src || "").concat(it.cloud ? " · ☁ с другого ПК" : "");
     info.append(b, h1, h2);
     const acts = document.createElement("div");
     acts.className = "acts";
@@ -226,9 +305,10 @@ function renderRecent() {
     del.textContent = "×";
     del.title = "Убрать из списка";
     del.onclick = () => {
-      const l = recentGet();
-      l.splice(i, 1);
+      const l = recentGet(), gone = l.splice(i, 1)[0];
       recentPut(l);
+      if (gone && gone.id) RDB.del(gone.id);
+      if (gone && typeof rsForget === "function") rsForget([gone]);
       renderRecent();
     };
     acts.append(op, del);
@@ -237,8 +317,23 @@ function renderRecent() {
   });
 }
 async function recentOpen(i) {
-  const it = recentGet()[i];
-  if (!it || !it.data) return;
+  const it0 = recentGet()[i];
+  let body = await recentBody(it0);
+  if (it0 && (!body || !body.data) && it0.rfile && typeof rsFetchProject === "function") {
+    // 4.6.33: проект с другого ПК — скачать с GitHub
+    try {
+      const d = await rsFetchProject(it0);
+      if (d) body = { data: d };
+    } catch (e) {
+      status("Не удалось загрузить проект с GitHub: " + e.message, true);
+      return;
+    }
+  }
+  if (!it0 || !body || !body.data) {
+    status("Этот проект не найден в памяти программы — откройте файл проекта", true);
+    return;
+  }
+  const it = { ...it0, data: body.data };
   $("recent").hidden = true;
   if (!await guardUnsaved()) {
     $("recent").hidden = false;
@@ -262,6 +357,7 @@ async function recentOpen(i) {
 $("btnRecent").onclick = () => {
   renderRecent();
   $("recent").hidden = false;
+  if (typeof rsPull === "function") rsPull(); // 4.6.33: подтянуть с других ПК
 };
 $("recentClose").onclick = () => $("recent").hidden = true;
 $("recent").addEventListener("click", (e) => {
@@ -269,7 +365,11 @@ $("recent").addEventListener("click", (e) => {
 });
 $("recentClear").onclick = async () => {
   $("recent").hidden = true;
-  if (armedOk() || await ask("Очистить список последних проектов?", "Сами файлы проектов не удаляются.", "", "Очистить", false)) recentPut([]);
+  if (armedOk() || await ask("Очистить список последних проектов?", "Сами файлы проектов не удаляются." + (typeof rsOn === "function" && rsOn() ? " Список общий — он очистится и на других ПК." : ""), "", "Очистить", false)) {
+    if (typeof rsClearAll === "function") rsClearAll();
+    recentPut([]);
+    recentGc([]);
+  }
   renderRecent();
   $("recent").hidden = false;
 };

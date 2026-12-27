@@ -273,7 +273,11 @@ setTimeout(async () => {
       scan(JSON.parse(localStorage.getItem("ledmask.project") || "null"));
     } catch (e) {
     }
-    for (const it of recentGet()) scan(it.data);
+    for (const it of recentGet()) {
+      const b = await recentBody(it); // 4.6.32: проекты «Последних» — в IndexedDB
+      if (!b && it.id) return; // база не ответила — ничего не удаляем
+      scan(b && b.data);
+    }
     for (const k of keys) if (!used.has(k)) await IMGDB.del(k);
   } catch (e) {
   }

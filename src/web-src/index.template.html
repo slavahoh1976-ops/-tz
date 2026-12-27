@@ -913,6 +913,17 @@
       <div class="set-sec"><div class="set-h">Язык программы · Language</div>
         <div class="langpill no-i18n" id="setLang" role="group" aria-label="Language"><button type="button" data-v="ru" lang="ru" title="Русский">RU</button><button type="button" data-v="en" lang="en" title="English">ENG</button></div>
         <p class="hint">Меняет язык кнопок, подсказок, сообщений, справки и надписей на масках. Язык ТЗ по умолчанию — такой же; его можно поменять в разделе «Экспорт» («Язык ТЗ»). Свои названия экранов и тексты не переводятся.</p></div>
+      <div class="set-sec"><div class="set-h">Синхронизация «Последних проектов»</div>
+        <p class="hint">Общий список на всех ваших ПК через закрытое хранилище GitHub. Проект уходит туда целиком — с общими планами и картинками — при сохранении, выгрузке ТЗ и открытии файла.</p>
+        <div class="rs-row"><label for="rsRepo">Хранилище</label><input type="text" id="rsRepo" placeholder="владелец/имя, например slavahoh1976-ops/ledmask-sync" spellcheck="false" autocomplete="off"></div>
+        <div class="rs-row"><label for="rsToken">Ключ доступа</label><input type="password" id="rsToken" placeholder="github_pat_…" spellcheck="false" autocomplete="off"></div>
+        <div class="btns"><button class="b" id="rsOnBtn">Проверить и включить</button><button class="b" id="rsNow">Синхронизировать</button><button class="b" id="rsOff">Выключить</button></div>
+        <p class="hint rs-st" id="rsStatus"></p>
+        <details class="rs-help"><summary>Как настроить (один раз)</summary><ol>
+          <li>На GitHub создайте <b>закрытое</b> (Private) хранилище, например <span class="no-i18n">ledmask-sync</span>.</li>
+          <li>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Repository access: <b>Only select repositories</b> → это хранилище. Permissions → Repository → <b>Contents: Read and write</b>. Срок — какой удобно.</li>
+          <li>Вставьте имя хранилища и ключ сюда и нажмите «Проверить и включить». То же — на каждом ПК (можно с тем же ключом).</li>
+        </ol><p class="hint">Ключ хранится только в этой программе на этом компьютере. Открытое хранилище программа не примет.</p></details></div>
       <div class="set-sec"><div class="set-h">Свои кабинеты</div>
         <div class="uc-list" id="setCabs"></div>
         <div class="btns"><button class="b" id="setCabsDel">Удалить все свои кабинеты</button></div>

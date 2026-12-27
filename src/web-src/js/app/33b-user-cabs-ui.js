@@ -125,3 +125,103 @@ $("setFontReset").onclick = () => {
   };
 }
 ucSettingsList();
+// 4.6.33: настройки синхронизации «Последних проектов» (GitHub)
+function rsSettingsStatus() {
+  const el = $("rsStatus");
+  if (!el) return;
+  const c = rsCfg(), on = rsOn();
+  el.classList.toggle("err", !!rsState.err);
+  el.classList.toggle("ok", on && !rsState.err);
+  el.textContent = rsState.busy ? i18nL("Синхронизация…") : rsState.err ? i18nL("Ошибка: ") + rsState.err : on ? i18nL("Включена") + (rsState.last ? " · " + recentWhen(rsState.last) : "") : c.repo ? i18nL("Выключена") : i18nL("Не настроена");
+  $("rsNow").disabled = !on || rsState.busy;
+  $("rsOff").disabled = !on;
+}
+function rsSettingsFill() {
+  const c = rsCfg();
+  $("rsRepo").value = c.repo || "";
+  $("rsToken").value = c.token || "";
+  rsSettingsStatus();
+}
+$("rsOnBtn").onclick = async () => {
+  const repo = $("rsRepo").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/+$/, ""), token = $("rsToken").value.trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+    rsState.err = i18nL("впишите хранилище как владелец/имя");
+    return rsSettingsStatus();
+  }
+  if (!token) {
+    rsState.err = i18nL("вставьте ключ доступа");
+    return rsSettingsStatus();
+  }
+  rsState.busy = true;
+  rsState.err = "";
+  rsSettingsStatus();
+  try {
+    await rsCheck(repo, token);
+    rsSetCfg({ repo, token, on: true });
+    rsState.busy = false;
+    // список этого ПК — в общий: проекты, у которых есть данные, отправляются по очереди
+    rsPull();
+    rsSeed();
+    status("Синхронизация «Последних проектов» включена", true);
+  } catch (e) {
+    rsState.busy = false;
+    rsState.err = e.message;
+  }
+  rsSettingsStatus();
+};
+$("rsNow").onclick = () => {
+  rsPull();
+  rsSettingsStatus();
+};
+$("rsOff").onclick = () => {
+  const c = rsCfg();
+  rsSetCfg({ ...c, on: false });
+  rsState.err = "";
+  rsSettingsStatus();
+  status("Синхронизация выключена — список остаётся только на этом ПК", true);
+};
+// при включении — отправить в общий список то, что уже есть на этом ПК (сохранённые проекты)
+async function rsSeed() {
+  const l = recentGet().filter((it) => !it.sync && /^(сохранён|ТЗ |открыт файл)/.test(it.src || "")).slice(0, 50).reverse();
+  for (const it of l) {
+    const b = await recentBody(it);
+    if (!b || !b.data) continue;
+    rsRun(async () => {
+      // полный проект с картинками общего плана
+      const data = await rsFullData(b.data);
+      const key = rsK(it.name, recentVer(it)), file = rsFile(key);
+      const sha = await rsSha(file);
+      await rsPut(file, JSON.stringify({ key, name: it.name, ver: recentVer(it), at: it.at, data }), sha, "Проект: " + it.name);
+      const e = { key, file, name: it.name, ver: recentVer(it), src: it.src, at: it.at, screens: it.screens, res: it.res, thumb: b.thumb || "" };
+      await rsEditIndex((list) => {
+        const old = list.find((q) => q.key === key);
+        if (old && old.at >= it.at) return list;
+        return [...list.filter((q) => q.key !== key), e].sort((a, c) => c.at - a.at);
+      }, "Последние: " + it.name);
+      rsMark(it.name, recentVer(it), it.at, { sync: 1, rfile: file });
+    });
+  }
+}
+// копия «Последних» хранит общие планы ссылками на базу картинок — для GitHub подставляем сами JPEG
+async function rsFullData(d) {
+  const o = { ...d };
+  if (Array.isArray(d.overviewImages)) {
+    o.overviewImages = [];
+    for (const im of d.overviewImages) {
+      if (im && im.ref && !im.jpeg) {
+        const b = await IMGDB.get(im.ref);
+        if (!b) throw new Error("картинка общего плана не найдена в памяти программы");
+        const { ref, ...rest } = im;
+        o.overviewImages.push({ ...rest, jpeg: "data:image/jpeg;base64," + bytesToB64(b) });
+      } else o.overviewImages.push(im);
+    }
+  }
+  return o;
+}
+{
+  const open1 = $("btnSettings").onclick;
+  $("btnSettings").onclick = () => {
+    rsSettingsFill();
+    open1();
+  };
+}

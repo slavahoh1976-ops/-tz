@@ -2837,3 +2837,12 @@ html[data-page=cut] .fbar .fb-ins { display: none; }
 .uc-item .uc-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uc-empty { opacity: .6; font-size: 13px; }
 .set-font { margin-right: 10px; font-weight: 700; align-self: center; }
+
+/* 4.6.33: синхронизация «Последних» */
+.rs-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; align-items: center; margin: 6px 0; }
+.rs-row input { width: 100%; }
+.rs-st { min-height: 1.2em; }
+.rs-st.err { color: #ff8a80; }
+.rs-st.ok { color: var(--accent); }
+.rs-help ol { margin: 6px 0 4px 18px; padding: 0; font-size: 13px; line-height: 1.45; }
+.rs-help summary { cursor: pointer; font-size: 13px; opacity: .85; }
