@@ -912,6 +912,16 @@
     <p class="hint">Компьютеры, которые подключались к общему списку проектов. Время — когда ПК последний раз был на связи. Убрать из списка можно, но доступ остаётся у всех, у кого есть ключ: чтобы отключить ПК насовсем, создайте на GitHub новый ключ и вставьте его на остальных ПК.</p>
     <div class="recent-list" id="rsDevList"></div>
     <div class="btns" style="justify-content:space-between"><button class="b" id="rsDevRefresh">Обновить</button><button class="b" id="rsDevClose">Закрыть</button></div>
+    <div class="rs-adm" id="rsAdm" hidden>
+      <div class="rs-adm-card" role="dialog" aria-modal="true" aria-labelledby="rsAdmT">
+        <h3 id="rsAdmT">🔒 Функция администратора</h3>
+        <p class="hint" id="rsAdmWhat"></p>
+        <p class="hint">Чтобы убрать ПК из синхронизации, введите код администратора.</p>
+        <input type="password" id="rsAdmCode" inputmode="numeric" autocomplete="off" placeholder="Код">
+        <p class="hint rs-adm-msg" id="rsAdmMsg"></p>
+        <div class="btns" style="justify-content:flex-end"><button class="b" id="rsAdmCancel">Отмена</button><button class="b accent" id="rsAdmOk">Убрать</button></div>
+      </div>
+    </div>
   </div>
 </div>
 <div class="help" id="settings" hidden role="dialog" aria-modal="true" aria-labelledby="setTitle">

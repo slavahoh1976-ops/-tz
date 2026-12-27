@@ -292,7 +292,8 @@ async function rsDevRender() {
     x.title = i18nL("Убрать из списка");
     x.hidden = d.id === me;
     x.onclick = async () => {
-      if (!confirm(i18nL("Убрать «") + (d.name || "") + i18nL("» из списка ПК? Доступ к синхронизации у него останется, пока действует ключ."))) return;
+      // 4.7.4: убрать ПК — функция администратора, только с кодом
+      if (!await rsAdminCode(d.name || "")) return;
       await rsForgetDevice(d.id);
       rsDevRender();
     };
@@ -309,3 +310,35 @@ $("rsDevClose").onclick = () => $("rsDevDlg").hidden = true;
 $("rsDevDlg").addEventListener("click", (e) => {
   if (e.target === $("rsDevDlg")) $("rsDevDlg").hidden = true;
 });
+// 4.7.4: окно «Функция администратора» — код для удаления ПК из синхронизации
+const RS_ADM = "9vgsw"; // хэш кода
+const rsAdmHash = (t) => {
+  let h = 7;
+  for (const c of String(t)) h = (h * 131 + c.charCodeAt(0)) % 60466176;
+  return h.toString(36);
+};
+function rsAdminCode(name) {
+  return new Promise((res) => {
+    const box = $("rsAdm"), inp = $("rsAdmCode"), msg = $("rsAdmMsg");
+    $("rsAdmWhat").textContent = name ? i18nL("Убрать из синхронизации: ") + name : "";
+    inp.value = "";
+    msg.textContent = "";
+    box.hidden = false;
+    setTimeout(() => inp.focus(), 30);
+    const done = (ok) => {
+      box.hidden = true;
+      $("rsAdmOk").onclick = $("rsAdmCancel").onclick = inp.onkeydown = null;
+      res(ok);
+    };
+    $("rsAdmOk").onclick = () => {
+      if (rsAdmHash(inp.value.trim()) === RS_ADM) return done(true);
+      msg.textContent = i18nL("Неверный код");
+      inp.select();
+    };
+    $("rsAdmCancel").onclick = () => done(false);
+    inp.onkeydown = (e) => {
+      if (e.key === "Enter") $("rsAdmOk").onclick();
+      if (e.key === "Escape") done(false);
+    };
+  });
+}
