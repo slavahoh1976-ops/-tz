@@ -1,19 +1,19 @@
 {
- "version": "4.7.3",
- "notes": "«Последние проекты»: автор и кто изменил последним (по имени ПК). Синхронизация — только ключ, без имени хранилища; виден ход отправки.",
+ "version": "4.7.4",
+ "notes": "«ПК в синхронизации»: убрать ПК из списка можно только с кодом администратора.",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "7eb9dfaa5a9b27eebec64b265d2c7627dc9bbdb123e531c6d212c23b2b0cc8a2"
+  "sha256": "5d288cea6a646bef3dc5e3ed5578dd98cb95efc6137d1d6bc42d065ba7d1f794"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "8aad4bd839e98d574dcffcd725b99db55a7a93df986281964ddd9adc39d3144d"
+  "sha256": "c22d8301a346fb798169959450afadb3b2757076eb368a478cd182e35bb10a9b"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"
  },
  "windows_setup": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/windows-setup-latest/LED-Pixel-Mask-Generator-Setup.exe",
-  "sha256": "9ab22fcdf0938feb9fee8e8ba4c1b5412aa4695d3885f0735a799e048824222c"
+  "sha256": "ec86143a9d5ffcd2e9f2d0da6c9f54470674bfee8c8ee01947115ab49ce60918"
  }
 }
