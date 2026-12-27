@@ -167,7 +167,7 @@ async function recentBody(it) {
 // убрать из IndexedDB записи, которых больше нет в списке
 async function recentGc(list) {
   const keep = new Set((list || recentGet()).map((it) => it.id).filter(Boolean)), keys = await RDB.keys();
-  if (keys) for (const k of keys) if (!keep.has(k)) await RDB.del(k);
+  if (keys) for (const k of keys) if (!keep.has(k) && !String(k).startsWith("__")) await RDB.del(k); // «__…» — служебные (копия настроек)
 }
 // перенос старых записей (проект прямо в списке) в IndexedDB
 setTimeout(async () => {

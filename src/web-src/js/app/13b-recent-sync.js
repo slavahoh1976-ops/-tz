@@ -247,7 +247,8 @@ async function rsCheck(repo, token) {
   await rsReq("/contents/" + p, { method: "DELETE", body: JSON.stringify({ message: "Проверка доступа", sha }) }, cfg);
   return true;
 }
-setTimeout(() => {
+setTimeout(async () => {
+  await rsRestore(); // 4.7.2: если после обновления памяти нет — из копии
   rsPull();
   rsTouch(false);
 }, 4e3);
@@ -283,6 +284,7 @@ function rsSetDeviceName(name) {
     localStorage.setItem(RS_DEV, JSON.stringify(d));
   } catch (e) {
   }
+  if (typeof rsBackup === "function") rsBackup();
   rsTouch(true);
 }
 async function rsDevicesRead() {
@@ -323,4 +325,56 @@ function rsTouch(force) {
 }
 function rsForgetDevice(id) {
   return rsRun(() => rsDevicesEdit((list) => list.filter((q) => q.id !== id), "ПК убран из списка"));
+}
+// 4.7.2: ключ и настройки синхронизации не теряются при обновлении. Основное место — память программы
+// (localStorage); копии — во встроенной базе (IndexedDB) и в файле sync.json в папке программы (Windows,
+// установочная версия). Если основное место пустое — программа восстанавливает настройки из копии.
+const RS_BAK = "__sync";
+function rsBackup() {
+  const c = rsCfg();
+  let d = null;
+  try {
+    d = JSON.parse(localStorage.getItem(RS_DEV) || "null");
+  } catch (e) {
+  }
+  if (!c.repo && !c.token) return;
+  const b = { cfg: c, dev: d && d.id ? { id: d.id, name: d.name } : null, at: Date.now() };
+  RDB.put(RS_BAK, b);
+  if (typeof PLATFORM !== "undefined" && PLATFORM === "windows") Promise.race([desk("prefs", { key: "sync", value: JSON.stringify(b) }), new Promise((r) => setTimeout(r, 3e3))]).catch(() => {
+  });
+}
+{
+  const set0 = rsSetCfg;
+  rsSetCfg = function (c) {
+    set0(c);
+    rsBackup();
+  };
+}
+async function rsRestore() {
+  const have = rsCfg();
+  let devOk = false;
+  try {
+    devOk = !!(JSON.parse(localStorage.getItem(RS_DEV) || "null") || {}).id;
+  } catch (e) {
+  }
+  if (have.repo && have.token && devOk) {
+    rsBackup(); // копии — свежие
+    return false;
+  }
+  let b = null;
+  if (typeof PLATFORM !== "undefined" && PLATFORM === "windows") {
+    try {
+      const r = await Promise.race([desk("prefs", { key: "sync" }), new Promise((res) => setTimeout(() => res(null), 3e3))]);
+      if (r) b = JSON.parse(r);
+    } catch (e) {
+    }
+  }
+  if (!b || !b.cfg) b = await RDB.get(RS_BAK);
+  if (!b || !b.cfg || !b.cfg.repo || !b.cfg.token) return false;
+  try {
+    if (!(have.repo && have.token)) localStorage.setItem(RS_KEY, JSON.stringify(b.cfg));
+    if (!devOk && b.dev && b.dev.id) localStorage.setItem(RS_DEV, JSON.stringify({ id: b.dev.id, name: b.dev.name || "", touched: 0 }));
+  } catch (e) {
+  }
+  return true;
 }

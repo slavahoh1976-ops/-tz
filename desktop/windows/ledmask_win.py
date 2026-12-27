@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -135,6 +136,25 @@ class Api:
         except Exception:
             host = ""
         return {"selftest": bool(SELFTEST), "frozen": FROZEN, "installed": INSTALLED, "host": host}
+
+    # 4.7.2: копия настроек (ключ синхронизации и имя ПК) в файле — не теряется при обновлении
+    def c_prefs(self, a):
+        key = re.sub(r"[^a-z0-9_-]", "", str(a.get("key", "")).lower())[:40]
+        if not key:
+            raise RuntimeError("нет имени настройки")
+        path = os.path.join(DATA_DIR, key + ".json")
+        if "value" in a:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                fh.write(str(a["value"]))
+            os.replace(tmp, path)
+            return True
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                return fh.read()
+        except FileNotFoundError:
+            return None
 
     def c_openExternal(self, a):
         os.startfile(a["url"])
