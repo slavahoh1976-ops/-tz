@@ -2797,11 +2797,11 @@ $('#stage').addEventListener('wheel',e=>{const c=e.target.closest('.cell');if(!c
     apiTilt({abs,fade:0});const v=abs[id]??abs[grp[0]];if(!nudgeTip){nudgeTip=document.createElement('div');nudgeTip.className='nudgetip';document.body.appendChild(nudgeTip)}
     nudgeTip.textContent=`${grp.length>1?'Выделенные ('+grp.length+')':w.name}: наклон ${grp.length>1?(dir>0?'▶ +':'◀ −')+step+'%':v<0?'◀ '+(-v)+'%':v>0?v+'% ▶':'ровно'}  · шаг ${step}%`;nudgeTip.style.left=(e.clientX+14)+'px';nudgeTip.style.top=(e.clientY+12)+'px';nudgeTip.hidden=false;clearTimeout(nudgeTip.tm);nudgeTip.tm=setTimeout(()=>nudgeTip.hidden=true,1200);return}
   if(isCmdW(w)&&base.length<2)return;
-  const step=e.altKey?2:e.shiftKey?0.1:0.5,dir=d>0?1:-1,now=Date.now(),grp=expand(base).filter(i=>!isCmdW(wById(i)));
-  const abs={};grp.forEach(i=>{const n=nudge[i],base=n&&now-n.t<1500?n.v:(st.pos[i]??0);const v=Math.round(clamp(base+dir*step,0,100)*100)/100;nudge[i]={v,t:now};abs[i]=v});
+  const cm=100/(TRV()*100),step=e.shiftKey?(e.altKey?10*cm:cm):e.altKey?2:0.5,cmTxt=e.shiftKey?(e.altKey?'10 см':'1 см'):step+'%',dir=d>0?1:-1,now=Date.now(),grp=expand(base).filter(i=>!isCmdW(wById(i)));
+  const abs={};grp.forEach(i=>{const n=nudge[i],base=n&&now-n.t<1500?n.v:(st.pos[i]??0);const v=Math.round(clamp(base+dir*step,0,100)*10000)/10000;nudge[i]={v,t:now};abs[i]=v});
   api('/api/move',{abs,fade:0});
   const v=abs[id]??Object.values(abs)[0];if(v==null)return;c.title='';if(!nudgeTip){nudgeTip=document.createElement('div');nudgeTip.className='nudgetip';document.body.appendChild(nudgeTip)}
-  nudgeTip.textContent=`${base.length>1?'Выделенные ('+grp.length+')':w.name+(grp.length>1?' (экран, '+grp.length+')':'')}: ${base.length>1?(dir>0?'▼ ':'▲ ')+step+'%':v.toFixed(1)+'%'}  · шаг ${step}%`;nudgeTip.style.left=(e.clientX+14)+'px';nudgeTip.style.top=(e.clientY+12)+'px';nudgeTip.hidden=false;
+  nudgeTip.textContent=`${base.length>1?'Выделенные ('+grp.length+')':w.name+(grp.length>1?' (экран, '+grp.length+')':'')}: ${base.length>1?(dir>0?'▼ ':'▲ ')+cmTxt:(v/100*TRV()).toFixed(2)+' м ('+v.toFixed(1)+'%)'}  · шаг ${cmTxt}`;nudgeTip.style.left=(e.clientX+14)+'px';nudgeTip.style.top=(e.clientY+12)+'px';nudgeTip.hidden=false;
   clearTimeout(nudgeTip.tm);nudgeTip.tm=setTimeout(()=>nudgeTip.hidden=true,1200)},{passive:false});
 function fitStage(){if(!show)return;const s=$('#stage'),n=show.winches.length||1,cols=Math.min(show.layout.cols,n),rows=Math.ceil(n/cols);
   const auto=clamp(Math.floor((s.clientWidth-24-(cols-1)*4)/cols),24,64),cw=cwPref==='auto'?auto:+cwPref;
