@@ -81,12 +81,16 @@ BUILTIN_FIXTURES = [
         {'name': 'Reset', 'role': 'reset', 'val': 248, 'idle': 0}]},
     # VDF, режим A. CH3 «Brake & speed»: 0 — тормоз, 1…255 — скорость от медленной к быстрой.
     # Позиция: 0 — верх, 255 — низ (как у EastSun).
-    {'id': 'vdf-a3', 'maker': 'VDF', 'model': 'Лебёдка', 'mode': 'A · 3CH · 16 бит', 'builtin': True, 'ch': [
-        {'name': 'Подъём', 'role': 'pos_hi'}, {'name': 'Подъём fine', 'role': 'pos_lo'},
-        {'name': 'Тормоз и скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0}]},
-    # VDF с наклоном, режим A. CH4 «Speed & Reset» — только точные значения: 77 медленно (25 см/с), 153 средне (40),
+    # VDF Kinetic H2, 4 канала (с 1.20 вместо «VDF Лебёдка 3CH»): 1-2 позиция 16 бит, 3 скорость (0 — стоп,
+    # 1–255 медленно → быстро), 4 управление: сброс/хоминг и разрешение движения. Значения CH4 пока неизвестны —
+    # держим 0 (ничего не запускаем); разрешение и сброс впишем, когда станут известны.
+    {'id': 'vdf-kinetic-h2', 'maker': 'VDF', 'model': 'Kinetic H2', 'mode': '4CH · 16 бит', 'builtin': True, 'ch': [
+        {'name': 'Позиция', 'role': 'pos_hi'}, {'name': 'Позиция fine', 'role': 'pos_lo'},
+        {'name': 'Скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0},
+        {'name': 'Управление (сброс / разрешение)', 'role': 'safety', 'on': 0, 'off': 0}]},
+    # VDF T5F (до 1.20 называлась «VDF Лебёдка с наклоном»), режим A. CH4 «Speed & Reset» — только точные значения: 77 медленно (25 см/с), 153 средне (40),
     # 230 быстро (70), любое другое — тормоз; 252 держать 8 с — сброс. CH5 наклон: 0–5 ровно, 6–130 влево, 131–255 вправо.
-    {'id': 'vdf-a5', 'maker': 'VDF', 'model': 'Лебёдка с наклоном', 'mode': 'A · 5CH · 16 бит', 'builtin': True, 'ch': [
+    {'id': 'vdf-a5', 'maker': 'VDF', 'model': 'T5F', 'mode': 'A · 5CH · 16 бит', 'builtin': True, 'ch': [
         {'name': 'Подъём', 'role': 'pos_hi'}, {'name': 'Подъём fine', 'role': 'pos_lo'},
         {'name': 'Тормоз и скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0},
         {'name': 'Скорость и Reset', 'role': 'safety', 'on': 153, 'off': 0, 'reset': 252, 'hold': 8},
@@ -103,6 +107,10 @@ BUILTIN_IDS = {f['id'] for f in BUILTIN_FIXTURES}
 # Убраны из встроенных в 1.14. Если старое шоу их использует — описание переезжает в библиотеку этого шоу
 # (как свой прибор), чтобы лебёдки не переключились молча на другой прибор с другими каналами.
 RETIRED_FIXTURES = [
+    # до 1.20 — встроенная «VDF Лебёдка» на 3 канала; заменена на VDF Kinetic H2 (4 канала)
+    {'id': 'vdf-a3', 'maker': 'VDF', 'model': 'Лебёдка (3CH, старая)', 'mode': 'A · 3CH · 16 бит', 'ch': [
+        {'name': 'Подъём', 'role': 'pos_hi'}, {'name': 'Подъём fine', 'role': 'pos_lo'},
+        {'name': 'Тормоз и скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0}]},
     {'id': 'generic-16bit', 'maker': 'Generic', 'model': 'Лебёдка', 'mode': '3CH · 16 бит', 'ch': [
         {'name': 'Позиция', 'role': 'pos_hi'}, {'name': 'Позиция fine', 'role': 'pos_lo'},
         {'name': 'Скорость', 'role': 'speed', 'fast': 255, 'slow': 0}]},
@@ -3200,8 +3208,8 @@ verUi();
 const FWT={
   es5:{maker:'EastSun',model:'ES-L32',bits:16,saf:[1,130,0],spd:[1,1,255],rst:[1,248,0],fix:[],order:['safety','pos_hi','pos_lo','speed','reset']},
   es4:{maker:'EastSun',model:'ES-L32',bits:8,saf:[1,130,0],spd:[1,1,255],rst:[1,248,0],fix:[],order:['safety','pos8','speed','reset']},
-  vdf3:{maker:'VDF',model:'Лебёдка',bits:16,saf:[0,255,0],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[],order:['pos_hi','pos_lo','speed']},
-  vdf5:{maker:'VDF',model:'Лебёдка с наклоном',bits:16,saf:[1,153,0],srst:[252,8],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[{k:'fixv',n:'Наклон',v:0}],order:['pos_hi','pos_lo','speed','safety','fixv']},
+  vdf3:{maker:'VDF',model:'Kinetic H2',bits:16,saf:[1,0,0],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[],order:['pos_hi','pos_lo','speed','safety']},
+  vdf5:{maker:'VDF',model:'T5F',bits:16,saf:[1,153,0],srst:[252,8],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[{k:'fixv',n:'Наклон',v:0}],order:['pos_hi','pos_lo','speed','safety','fixv']},
   zero:{maker:'',model:'',bits:16,saf:[0,255,0],spd:[1,255,0],rst:[0,255,0],fix:[],order:['pos_hi','pos_lo','speed']},
   roll:{maker:'Gerriets',model:'RollUp',bits:0,saf:[0,255,0],spd:[1,255,0],rst:[0,255,0],fix:[],cmd:{cmd_up:[1,255,0],cmd_down:[1,255,0],cmd_p1:[1,255,0],cmd_p2:[1,255,0],cmd_p3:[1,255,0]},order:['cmd_up','cmd_down','speed','cmd_p1','cmd_p2','cmd_p3']}};
 const FWCK=['cmd_up','cmd_down','cmd_p1','cmd_p2','cmd_p3'];
@@ -3246,7 +3254,7 @@ function fwStrip(){const ks=fwKeys();$('#fw_n').textContent=ks.length+' '+(ks.le
 function fwRender(){const F=FW,num=(id,v)=>`<input class="num" type="number" min="0" max="255" id="${id}" value="${v}">`,
   card=(key,title,on,body,hint)=>`<div class="fwk${on?'':' off'}" style="--c:${FWC[key]}"><h5>${on===null?esc(title):`<label><input type="checkbox" id="fw_${key}"${on?' checked':''}> ${esc(title)}</label>`}</h5>${body}${hint?`<p class="hint">${hint}</p>`:''}</div>`;
   $('#fwbox').innerHTML=`<div class="fwh"><b id="fwt">${F.mode==='new'?'Новый прибор':F.mode==='copy'?'Копия прибора':F.ro?'Встроенный прибор — только просмотр':'Изменить прибор'}</b><button class="ghost" id="fw_x" title="Закрыть">✕</button></div>
-  ${F.mode!=='new'?'':`<div class="fwq">Начать с: ${[['es5','EastSun ES-L32 · 5 кан.'],['es4','EastSun ES-L32 · 4 кан.'],['vdf3','VDF · 3 кан.'],['vdf5','VDF с наклоном · 5 кан.'],['roll','Gerriets RollUp · команды'],['zero','С нуля']].map(([k,n])=>`<button data-t="${k}"${F.tpl===k?' class="pri"':''}>${n}</button>`).join('')}</div>`}
+  ${F.mode!=='new'?'':`<div class="fwq">Начать с: ${[['es5','EastSun ES-L32 · 5 кан.'],['es4','EastSun ES-L32 · 4 кан.'],['vdf3','VDF Kinetic H2 · 4 кан.'],['vdf5','VDF T5F · 5 кан.'],['roll','Gerriets RollUp · команды'],['zero','С нуля']].map(([k,n])=>`<button data-t="${k}"${F.tpl===k?' class="pri"':''}>${n}</button>`).join('')}</div>`}
   ${F.mode==='edit'&&fwUse(F.id)?`<p class="hint" style="margin:0">Прибор стоит у ${fwUse(F.id)} лебёдок в патче — изменения применятся к ним сразу.</p>`:''}
   <fieldset class="fwfs"${F.ro?' disabled':''}>
   <div class="fwr"><label class="f">Производитель<input id="fw_mk" value="${esc(F.maker)}" placeholder="например, EastSun"></label><label class="f">Модель<input id="fw_md" value="${esc(F.model)}" placeholder="например, ES-L32"></label></div>
@@ -3265,7 +3273,7 @@ function fwRender(){const F=FW,num=(id,v)=>`<input class="num" type="number" min
   ${F.ro?'<button id="fw_c">Закрыть</button><button class="pri" id="fw_cp">Сделать копию для своих значений</button>':`<button id="fw_c">Отмена</button><button class="pri" id="fw_ok">${F.mode==='edit'?'Сохранить':'Создать прибор'}</button>`}</div>`;
   fwStrip();
   $('#fw_x').onclick=$('#fw_c').onclick=fwClose;
-  $$('#fwbox [data-t]').forEach(b=>b.onclick=()=>{FW=JSON.parse(JSON.stringify(FWT[b.dataset.t]));FW.tpl=b.dataset.t;FW.nm=FW.tpl.startsWith('vdf')?{pos_hi:'Подъём',pos_lo:'Подъём fine',speed:'Тормоз и скорость',safety:'Скорость и Reset'}:{};FW.mode='new';fwRender()});
+  $$('#fwbox [data-t]').forEach(b=>b.onclick=()=>{FW=JSON.parse(JSON.stringify(FWT[b.dataset.t]));FW.tpl=b.dataset.t;FW.nm=FW.tpl==='vdf5'?{pos_hi:'Подъём',pos_lo:'Подъём fine',speed:'Тормоз и скорость',safety:'Скорость и Reset'}:FW.tpl==='vdf3'?{pos_hi:'Позиция',pos_lo:'Позиция fine',safety:'Управление (сброс / разрешение)'}:{};FW.mode='new';fwRender()});
   $('#fw_mk').oninput=e=>F.maker=e.target.value;$('#fw_md').oninput=e=>F.model=e.target.value;
   $$('#fwbox [data-b]').forEach(b=>b.onclick=()=>{const nb=+b.dataset.b;if(nb===F.bits)return;const o=F.order,pk=['pos_hi','pos_lo','pos8',...FWCK];
     let i=o.findIndex(k=>pk.includes(k));if(i<0)i=0;F.order=o.filter(k=>!pk.includes(k));
