@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Кинетика 1.27 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
+Кинетика 1.28 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
 
 Запуск:
     python winch_control.py            — откроется пульт в браузере
@@ -15,7 +15,7 @@ import argparse, base64, json, math, os, random, socket, struct, subprocess, sys
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-VERSION = '1.27'
+VERSION = '1.28'
 EXE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
 
 
@@ -81,15 +81,14 @@ BUILTIN_FIXTURES = [
         {'name': 'Reset', 'role': 'reset', 'val': 248, 'idle': 0}]},
     # VDF, режим A. CH3 «Brake & speed»: 0 — тормоз, 1…255 — скорость от медленной к быстрой.
     # Позиция: 0 — верх, 255 — низ (как у EastSun).
-    # VDF Kinetic H2 (профиль grandMA2 «GINYU T-4CH», режим 4ch), с 1.20 вместо «VDF Лебёдка 3CH»:
-    # 1-2 позиция 16 бит, 3 скорость (0 — STOP, 1 мин … 255 макс), 4 MODE: 0–77 Move Slow, 78–153 Move Middle,
-    # 154–231 Move Fast, 232–252 Kinetic Reset (сброс и поиск нуля), 253–255 не описано — не шлём.
-    # Держим Middle (116) всегда — это характер движения, не включение мотора; сброс — 240 на 8 с.
+    # VDF Kinetic H2, 4 канала — с 1.28 та же раскладка, что у T5F, без наклона (по пользователю):
+    # 1-2 подъём 16 бит (0 — верх), 3 тормоз и скорость (0 — тормоз), 4 скорость и Reset: быстро 77, средне 153,
+    # медленно 230, при выкл. моторах 0, Reset 252 на 8 с.
     {'id': 'vdf-kinetic-h2', 'maker': 'VDF', 'model': 'Kinetic H2', 'mode': '4CH · 16 бит', 'builtin': True, 'ch': [
-        {'name': 'Позиция', 'role': 'pos_hi'}, {'name': 'Позиция fine', 'role': 'pos_lo'},
-        {'name': 'Скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0},
-        {'name': 'Режим движения / сброс', 'role': 'mode', 'opts': [['Медленно', 38], ['Средне', 116], ['Быстро', 192]],
-         'def': 1, 'reset': 240, 'hold': 8}]},
+        {'name': 'Подъём', 'role': 'pos_hi'}, {'name': 'Подъём fine', 'role': 'pos_lo'},
+        {'name': 'Тормоз и скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0},
+        {'name': 'Скорость и Reset', 'role': 'mode', 'opts': [['Медленно', 230], ['Средне', 153], ['Быстро', 77]],
+         'def': 1, 'off': 0, 'reset': 252, 'hold': 8}]},
     # VDF T5F (до 1.20 называлась «VDF Лебёдка с наклоном»), режим A. CH4 «Speed & Reset» — только точные значения: 77 медленно (25 см/с), 153 средне (40),
     # 230 быстро (70), любое другое — тормоз; 252 держать 8 с — сброс. CH5 наклон: 0–5 ровно, 6–130 влево, 131–255 вправо.
     # VDF Kinetic T5F — одна лебёдка, два барабана на перекладине 1 м; наклон = разница высот концов, его скорость
@@ -102,15 +101,6 @@ BUILTIN_FIXTURES = [
         {'name': 'Скорость и Reset', 'role': 'mode', 'opts': [['Медленно', 230], ['Средне', 153], ['Быстро', 77]],
          'def': 1, 'off': 0, 'reset': 252, 'hold': 8, 'kick': True},
         {'name': 'Наклон', 'role': 'tilt', 'level': 128, 'lmin': 128, 'lmax': 1, 'rmin': 128, 'rmax': 255, 'deg': 25}]},
-    # VDF T5F, 6 каналов (инструкция пользователя, A-режим): CH5 — наклон ВЛЕВО 0 ровно, 1–255 = 1–40°;
-    # CH6 — наклон ВПРАВО 0 ровно, 1–255 = 1–40°. Наклон в программе один (−100…+100 %), раскладывается на два канала.
-    {'id': 'vdf-t5f-6', 'maker': 'VDF', 'model': 'T5F', 'mode': '6CH · наклон L/R', 'builtin': True, 'travel': 12, 'vmax': 40, 'hang': 12, 'ch': [
-        {'name': 'Подъём', 'role': 'pos_hi'}, {'name': 'Подъём fine', 'role': 'pos_lo'},
-        {'name': 'Тормоз и скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0},
-        {'name': 'Скорость и Reset', 'role': 'mode', 'opts': [['Медленно', 230], ['Средне', 153], ['Быстро', 77]],
-         'def': 1, 'off': 0, 'reset': 252, 'hold': 8, 'kick': True},
-        {'name': 'Наклон влево', 'role': 'tilt', 'level': 0, 'lmin': 1, 'lmax': 255, 'rmin': 0, 'rmax': 0, 'deg': 40},
-        {'name': 'Наклон вправо', 'role': 'tilt2', 'level': 0, 'lmin': 0, 'lmax': 0, 'rmin': 1, 'rmax': 255, 'deg': 40}]},
     # Gerriets RollUp (рулонный подъём), 6 каналов-команд по инструкции: 1 подъём, 2 спуск, 3 скорость,
     # 4-6 — в позицию 1/2/3 (позиции записаны на блоке управления RollUp).
     {'id': 'gerriets-rollup', 'maker': 'Gerriets', 'model': 'RollUp', 'mode': '6CH · команды', 'builtin': True, 'ch': [
@@ -123,6 +113,15 @@ BUILTIN_IDS = {f['id'] for f in BUILTIN_FIXTURES}
 # Убраны из встроенных в 1.14. Если старое шоу их использует — описание переезжает в библиотеку этого шоу
 # (как свой прибор), чтобы лебёдки не переключились молча на другой прибор с другими каналами.
 RETIRED_FIXTURES = [
+    # до 1.28 — встроенная «VDF T5F · 6CH»; убрана. VDF T5F, 6 каналов (инструкция пользователя, A-режим): CH5 — наклон ВЛЕВО 0 ровно, 1–255 = 1–40°;
+    # CH6 — наклон ВПРАВО 0 ровно, 1–255 = 1–40°. Наклон в программе один (−100…+100 %), раскладывается на два канала.
+    {'id': 'vdf-t5f-6', 'maker': 'VDF', 'model': 'T5F', 'mode': '6CH · наклон L/R', 'travel': 12, 'vmax': 40, 'hang': 12, 'ch': [
+        {'name': 'Подъём', 'role': 'pos_hi'}, {'name': 'Подъём fine', 'role': 'pos_lo'},
+        {'name': 'Тормоз и скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0},
+        {'name': 'Скорость и Reset', 'role': 'mode', 'opts': [['Медленно', 230], ['Средне', 153], ['Быстро', 77]],
+         'def': 1, 'off': 0, 'reset': 252, 'hold': 8, 'kick': True},
+        {'name': 'Наклон влево', 'role': 'tilt', 'level': 0, 'lmin': 1, 'lmax': 255, 'rmin': 0, 'rmax': 0, 'deg': 40},
+        {'name': 'Наклон вправо', 'role': 'tilt2', 'level': 0, 'lmin': 0, 'lmax': 0, 'rmin': 1, 'rmax': 255, 'deg': 40}]},
     # до 1.20 — встроенная «VDF Лебёдка» на 3 канала; заменена на VDF Kinetic H2 (4 канала)
     {'id': 'vdf-a3', 'maker': 'VDF', 'model': 'Лебёдка (3CH, старая)', 'mode': 'A · 3CH · 16 бит', 'ch': [
         {'name': 'Подъём', 'role': 'pos_hi'}, {'name': 'Подъём fine', 'role': 'pos_lo'},
@@ -3570,7 +3569,7 @@ verUi();
 const FWT={
   es5:{maker:'EastSun',model:'ES-L32',bits:16,saf:[1,130,0],spd:[1,1,255],rst:[1,248,0],fix:[],order:['safety','pos_hi','pos_lo','speed','reset']},
   es4:{maker:'EastSun',model:'ES-L32',bits:8,saf:[1,130,0],spd:[1,1,255],rst:[1,248,0],fix:[],order:['safety','pos8','speed','reset']},
-  vdf3:{maker:'VDF',model:'Kinetic H2',bits:16,saf:[0,130,0],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[],mod:[1,[['Медленно',38],['Средне',116],['Быстро',192]],1,null,[240,8]],order:['pos_hi','pos_lo','speed','mode']},
+  vdf3:{maker:'VDF',model:'Kinetic H2',bits:16,saf:[0,130,0],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[],mod:[1,[['Медленно',230],['Средне',153],['Быстро',77]],1,0,[252,8],0],order:['pos_hi','pos_lo','speed','mode']},
   vdf5:{maker:'VDF',model:'T5F',trv:12,vmx:40,hang:12,bits:16,saf:[0,130,0],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[],mod:[1,[['Медленно',230],['Средне',153],['Быстро',77]],1,0,[252,8],1],tlt:[1,128,128,1,128,255,25,0],order:['pos_hi','pos_lo','speed','mode','tilt']},
   zero:{maker:'',model:'',bits:16,saf:[0,255,0],spd:[1,255,0],rst:[0,255,0],fix:[],order:['pos_hi','pos_lo','speed']},
   roll:{maker:'Gerriets',model:'RollUp',bits:0,saf:[0,255,0],spd:[1,255,0],rst:[0,255,0],fix:[],cmd:{cmd_up:[1,255,0],cmd_down:[1,255,0],cmd_p1:[1,255,0],cmd_p2:[1,255,0],cmd_p3:[1,255,0]},order:['cmd_up','cmd_down','speed','cmd_p1','cmd_p2','cmd_p3']}};
@@ -3635,7 +3634,7 @@ function fwRender(){const F=FW,num=(id,v)=>`<input class="num" type="number" min
     <div class="v"><span><label><input type="checkbox" id="fw_moffc"${M[3]!=null?' checked':''}> При выкл. моторах</label></span>${M[3]!=null?`<span>${num('fw_moff',M[3])}</span>`:'<span class="hint">держится выбранный</span>'}</div>
     <div class="v"><span><label><input type="checkbox" id="fw_mr"${M[4]?' checked':''}> Reset здесь же</label></span>${M[4]?`<span>${num('fw_mrv',M[4][0])}</span><span>держать <input class="num" type="number" min="0.5" max="30" step="0.5" id="fw_mrh" value="${M[4][1]}"> с</span>`:''}</div>
     <div class="v"><span><label title="Лебёдка берёт скорость только при изменении этого канала (VDF T5F): при каждом новом наклоне значение на 0,3 с сдвигается на 1–2, режим не меняется"><input type="checkbox" id="fw_mkick"${M[5]?' checked':''}> Подталкивать при наклоне</label></span><span class="hint">для T5F</span></div>`,
-    'Варианты переключаются в Программаторе и пишутся в пресеты. VDF T5F: медленно 230 / средне 153 / быстро 77, при выкл. моторах 0 (тормоз), Reset 252 на 8 с. VDF Kinetic H2: 38 / 116 / 192, Reset 240.'))(fwM())}
+    'Варианты переключаются в Программаторе и пишутся в пресеты. VDF T5F: медленно 230 / средне 153 / быстро 77, при выкл. моторах 0 (тормоз), Reset 252 на 8 с. VDF Kinetic H2 — так же, как T5F.'))(fwM())}
   ${(T=>card('tilt','Наклон',T[0],`<div class="v"><span><label><input type="radio" name="fw_tsp" data-tsp="0"${T[7]?'':' checked'}> Один канал</label></span><span><label><input type="radio" name="fw_tsp" data-tsp="1"${T[7]?' checked':''}> Два: влево и вправо</label></span></div>
     <div class="v"><span>Ровно ${num('fw_t0',T[1])}</span><span>Угол на 100% <input class="num" type="number" min="1" max="90" id="fw_tdeg" value="${T[6]}">°</span></div>
     <div class="v"><span>◀ Влево от ${num('fw_t1',T[2])}</span><span>до ${num('fw_t2',T[3])}</span></div><div class="v"><span>▶ Вправо от ${num('fw_t3',T[4])}</span><span>до ${num('fw_t4',T[5])}</span></div>`,
@@ -3649,7 +3648,7 @@ function fwRender(){const F=FW,num=(id,v)=>`<input class="num" type="number" min
   ${F.ro?'<button id="fw_c">Закрыть</button><button class="pri" id="fw_cp">Сделать копию для своих значений</button>':`<button id="fw_c">Отмена</button><button class="pri" id="fw_ok">${F.mode==='edit'?'Сохранить':'Создать прибор'}</button>`}</div>`;
   fwStrip();
   $('#fw_x').onclick=$('#fw_c').onclick=fwClose;
-  $$('#fwbox [data-t]').forEach(b=>b.onclick=()=>{FW=JSON.parse(JSON.stringify(FWT[b.dataset.t]));FW.tpl=b.dataset.t;FW.nm=FW.tpl==='vdf5'?{pos_hi:'Подъём',pos_lo:'Подъём fine',speed:'Тормоз и скорость',mode:'Скорость и Reset'}:FW.tpl==='vdf3'?{pos_hi:'Позиция',pos_lo:'Позиция fine',mode:'Режим движения / сброс'}:{};FW.mode='new';fwRender()});
+  $$('#fwbox [data-t]').forEach(b=>b.onclick=()=>{FW=JSON.parse(JSON.stringify(FWT[b.dataset.t]));FW.tpl=b.dataset.t;FW.nm=FW.tpl==='vdf5'?{pos_hi:'Подъём',pos_lo:'Подъём fine',speed:'Тормоз и скорость',mode:'Скорость и Reset'}:FW.tpl==='vdf3'?{pos_hi:'Подъём',pos_lo:'Подъём fine',speed:'Тормоз и скорость',mode:'Скорость и Reset'}:{};FW.mode='new';fwRender()});
   $('#fw_mk').oninput=e=>F.maker=e.target.value;$('#fw_md').oninput=e=>F.model=e.target.value;
   $$('#fwbox [data-b]').forEach(b=>b.onclick=()=>{const nb=+b.dataset.b;if(nb===F.bits)return;const o=F.order,pk=['pos_hi','pos_lo','pos8',...FWCK];
     let i=o.findIndex(k=>pk.includes(k));if(i<0)i=0;F.order=o.filter(k=>!pk.includes(k));
