@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Кинетика 1.21 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
+Кинетика 1.22 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
 
 Запуск:
     python winch_control.py            — откроется пульт в браузере
@@ -15,7 +15,7 @@ import argparse, base64, json, math, os, random, socket, struct, subprocess, sys
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-VERSION = '1.21'
+VERSION = '1.22'
 EXE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
 
 
@@ -170,6 +170,7 @@ def mk_winch(i, u, a):
     return {'id': i, 'name': str(i), 'universe': u, 'address': a, 'invert': False,
             'min': 0.0, 'max': 100.0, 'home': 0.0, 'enabled': True, 'fixture': DEFAULT_FIXTURE,
             'px': None, 'pz': None, 'py': None,  # px/pz — точка подвеса в плане, py — высота подвеса, м (None = по умолчанию)
+            'tinv': False,  # инверт наклона: лебёдка (VDF T5F) висит развёрнутой — «влево» и «вправо» меняются местами
             'trim': 0.0}   # поправка, % хода: лебёдки одного экрана висят не на одной высоте — экран (ферма) остаётся ровным
 
 
@@ -300,6 +301,7 @@ def normalize(s):
         x['universe'] = int(clamp(fnum(x['universe']), 0, 32767))
         x['address'] = int(clamp(fnum(x['address'], 1), 1, 512))
         x['invert'] = bool(x['invert'])
+        x['tinv'] = bool(x.get('tinv'))
         x['enabled'] = bool(x['enabled'])
         mn, mx = clamp(fnum(x['min']), 0, 100), clamp(fnum(x['max'], 100), 0, 100)
         if mx < mn:
@@ -1623,7 +1625,7 @@ class Engine:
                 elif role == 'tilt':
                     # при выключенных моторах наклон держит последнее отправленное значение (не дёргается сам)
                     if r['tout'] is None or (self.armed and w['enabled']):
-                        r['tout'] = tilt_dmx(c, r['tilt'] if self.armed and w['enabled'] else 0)
+                        r['tout'] = tilt_dmx(c, (-r['tilt'] if w['tinv'] else r['tilt']) if self.armed and w['enabled'] else 0)
                     out.append(r['tout'])
                 else:
                     out.append(c['val'])
@@ -2228,6 +2230,8 @@ main:not(.pright) aside{order:-1;border-left:0;border-right:1px solid var(--ln)}
 .nudgetip{position:fixed;z-index:60;pointer-events:none;background:var(--p1);border:1px solid var(--ac);color:var(--tx);font-size:12px;padding:3px 8px;border-radius:6px;box-shadow:0 4px 14px #0008;font-variant-numeric:tabular-nums}.nudgetip[hidden]{display:none}
 .cell.tl .ball::after{content:'';position:absolute;left:-11px;right:-11px;top:50%;height:3px;margin-top:-1.5px;border-radius:2px;background:var(--wc,#7bd88f);transform:rotate(var(--tilt,0deg));box-shadow:0 0 0 1px #0007}
 .pgseg{display:flex;grid-column:2 / 4;flex-wrap:wrap;height:auto}#pgmode button{flex:1 1 auto;padding:6px 6px;white-space:nowrap}
+.tinvl{display:inline-flex;align-items:center;gap:1px;margin-left:4px;font-size:11px;color:var(--mu);white-space:nowrap}
+.tiltctl{grid-column:2 / 4;display:flex;gap:4px;align-items:stretch}.tiltctl button{padding:6px 9px;min-width:38px;font-size:13px;touch-action:none;user-select:none}.tiltctl input{flex:1;min-width:0;text-align:center;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.tiltsub{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.tiltsub button{padding:2px 9px;font-size:12px}
 .fdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle;flex:none;box-shadow:0 0 0 1px #0006}
 .cell.fx .ball{background:radial-gradient(circle at 35% 30%,#fff,#8ff3ea 30%,#13a395 80%);box-shadow:0 0 14px #3dd6c655}
 .cell.fx .cable{background:var(--ac2)}
@@ -2716,16 +2720,17 @@ let cwPref=(()=>{try{return localStorage.getItem('cellW')||'auto'}catch(e){retur
 const nudge={};let nudgeTip=null;
 $('#stage').addEventListener('wheel',e=>{const c=e.target.closest('.cell');if(!c||!st)return;e.preventDefault();
   const id=+c.dataset.id,w=wById(id);if(!w)return;const d=e.deltaY||e.deltaX;if(!d)return;
-  if(e.ctrlKey){const grp=expand([id]).filter(i=>tiltCh(wById(i)));if(!grp.length){return toast('У этой лебёдки нет наклона',true)}
+  const base=sel.has(id)&&sel.size>1?[...sel]:[id];   // курсор над выделенной — двигаем все выделенные
+  if(e.ctrlKey){const grp=expand(base).filter(i=>tiltCh(wById(i)));if(!grp.length){return toast('У этой лебёдки нет наклона',true)}
     const step=e.shiftKey?1:5,dir=d>0?1:-1,now=Date.now(),abs={};grp.forEach(i=>{const n=nudge['t'+i],base=n&&now-n.t<1500?n.v:tiltOf(wById(i)),v=clamp(Math.round(base+dir*step),-100,100);nudge['t'+i]={v,t:now};abs[i]=v});
-    apiTilt({abs,fade:0});const v=abs[grp[0]];if(!nudgeTip){nudgeTip=document.createElement('div');nudgeTip.className='nudgetip';document.body.appendChild(nudgeTip)}
-    nudgeTip.textContent=`${w.name}: наклон ${v<0?'◀ '+(-v)+'%':v>0?v+'% ▶':'ровно'}  · шаг ${step}%`;nudgeTip.style.left=(e.clientX+14)+'px';nudgeTip.style.top=(e.clientY+12)+'px';nudgeTip.hidden=false;clearTimeout(nudgeTip.tm);nudgeTip.tm=setTimeout(()=>nudgeTip.hidden=true,1200);return}
-  if(isCmdW(w))return;
-  const step=e.altKey?2:e.shiftKey?0.1:0.5,dir=d>0?1:-1,now=Date.now(),grp=expand([id]).filter(i=>!isCmdW(wById(i)));
+    apiTilt({abs,fade:0});const v=abs[id]??abs[grp[0]];if(!nudgeTip){nudgeTip=document.createElement('div');nudgeTip.className='nudgetip';document.body.appendChild(nudgeTip)}
+    nudgeTip.textContent=`${grp.length>1?'Выделенные ('+grp.length+')':w.name}: наклон ${grp.length>1?(dir>0?'▶ +':'◀ −')+step+'%':v<0?'◀ '+(-v)+'%':v>0?v+'% ▶':'ровно'}  · шаг ${step}%`;nudgeTip.style.left=(e.clientX+14)+'px';nudgeTip.style.top=(e.clientY+12)+'px';nudgeTip.hidden=false;clearTimeout(nudgeTip.tm);nudgeTip.tm=setTimeout(()=>nudgeTip.hidden=true,1200);return}
+  if(isCmdW(w)&&base.length<2)return;
+  const step=e.altKey?2:e.shiftKey?0.1:0.5,dir=d>0?1:-1,now=Date.now(),grp=expand(base).filter(i=>!isCmdW(wById(i)));
   const abs={};grp.forEach(i=>{const n=nudge[i],base=n&&now-n.t<1500?n.v:(st.pos[i]??0);const v=Math.round(clamp(base+dir*step,0,100)*100)/100;nudge[i]={v,t:now};abs[i]=v});
   api('/api/move',{abs,fade:0});
-  const v=abs[id];c.title='';if(!nudgeTip){nudgeTip=document.createElement('div');nudgeTip.className='nudgetip';document.body.appendChild(nudgeTip)}
-  nudgeTip.textContent=`${w.name}${grp.length>1?' (экран, '+grp.length+')':''}: ${v.toFixed(step<0.5?1:1)}%  · шаг ${step}%`;nudgeTip.style.left=(e.clientX+14)+'px';nudgeTip.style.top=(e.clientY+12)+'px';nudgeTip.hidden=false;
+  const v=abs[id]??Object.values(abs)[0];if(v==null)return;c.title='';if(!nudgeTip){nudgeTip=document.createElement('div');nudgeTip.className='nudgetip';document.body.appendChild(nudgeTip)}
+  nudgeTip.textContent=`${base.length>1?'Выделенные ('+grp.length+')':w.name+(grp.length>1?' (экран, '+grp.length+')':'')}: ${base.length>1?(dir>0?'▼ ':'▲ ')+step+'%':v.toFixed(1)+'%'}  · шаг ${step}%`;nudgeTip.style.left=(e.clientX+14)+'px';nudgeTip.style.top=(e.clientY+12)+'px';nudgeTip.hidden=false;
   clearTimeout(nudgeTip.tm);nudgeTip.tm=setTimeout(()=>nudgeTip.hidden=true,1200)},{passive:false});
 function fitStage(){if(!show)return;const s=$('#stage'),n=show.winches.length||1,cols=Math.min(show.layout.cols,n),rows=Math.ceil(n/cols);
   const auto=clamp(Math.floor((s.clientWidth-24-(cols-1)*4)/cols),24,64),cw=cwPref==='auto'?auto:+cwPref;
@@ -2802,6 +2807,10 @@ const safCh=w=>fixOf(w).ch.find(c=>c.role==='safety');
 const modeCh=w=>w&&fixOf(w).ch.find(c=>c.role==='mode'),tiltCh=w=>w&&fixOf(w).ch.find(c=>c.role==='tilt');
 const modeOf=w=>{const c=modeCh(w);if(!c)return null;const m=st&&st.mode&&st.mode[w.id];return m==null?c.def:m};
 const tiltOf=w=>(st&&st.tilt&&st.tilt[w.id])||0;
+// повтор стрелок наклона: панель Программатора может перерисоваться под пальцем — останавливаем по отпусканию где угодно
+const TREP={tm:null,iv:null},TACC={};
+function tiltStop(){clearTimeout(TREP.tm);clearInterval(TREP.iv);TREP.tm=TREP.iv=null}
+['pointerup','pointercancel','blur'].forEach(ev=>window.addEventListener(ev,tiltStop));
 function apiTilt(b){pgAdd(b.abs?Object.keys(b.abs):(b.ids||[]));return api('/api/tilt',b)}
 function apiMode(b){pgAdd(b.ids||[]);return api('/api/mode',b)}
 const safTxt=w=>{const c=safCh(w);return w.enabled?(c?c.on+' вкл':'вкл'):(c?c.off+' стоп':'стоп')};
@@ -2821,8 +2830,9 @@ function tabProg(){
   <div class="pgsub">${sc?`DMX ${sc.fast} = быстро · ${sc.slow} = медленно`:'у прибора нет канала скорости'}</div>
   ${(()=>{const mw=I.map(wById).find(w=>modeCh(w));if(!mw)return'';const c=modeCh(mw);return`<div class="pgrow"><span>Режим</span><div class="seg pgseg" id="pgmode">${c.opts.map((o,i)=>`<button data-md="${i}">${esc(o[0])}</button>`).join('')}</div></div>
   <div class="pgsub">характер движения · DMX ${c.opts.map(o=>o[1]).join(' / ')}${I.some(i=>!modeCh(wById(i)))?' · только у лебёдок с этим каналом':''}</div>`})()}
-  ${I.some(i=>tiltCh(wById(i)))?`<div class="pgrow"><span>Наклон</span><input type="range" id="pgtilt" min="-100" max="100" step="1"><input type="number" class="num" id="pgtiltv" min="-100" max="100" step="1" title="−100 влево … 0 ровно … +100 вправо, %"></div>
-  <div class="pgsub">◀ влево · 0 — ровно · вправо ▶ · <button class="ghost" id="pgtlev" style="padding:1px 8px">Ровно</button> · Ctrl + колесо над лебёдкой — точно</div>`:''}
+  ${(()=>{const tw=I.map(wById).filter(w=>tiltCh(w));if(!tw.length)return'';const ni=tw.filter(w=>w.tinv).length;
+   return`<div class="pgrow"><span>Наклон</span><div class="tiltctl"><button data-tst="-10" title="Влево на 10 % (держите — непрерывно)">◀◀</button><button data-tst="-1" title="Влево на 1 %">◀</button><input type="number" id="pgtiltv" min="-100" max="100" step="1" title="−100 влево … 0 ровно … +100 вправо, %. Впишите и Enter"><button data-tst="1" title="Вправо на 1 %">▶</button><button data-tst="10" title="Вправо на 10 % (держите — непрерывно)">▶▶</button></div></div>
+  <div class="pgsub tiltsub"><button id="pgtlev">0 — ровно</button><button id="pgtinv" class="${ni===tw.length?'tglon':''}" title="Лебёдка висит развёрнутой — поменять влево/вправо у выделенных">⇄ Инверт${ni&&ni<tw.length?' ('+ni+' из '+tw.length+')':ni?' вкл':''}</button><span>% · − влево, + вправо · Ctrl + колесо над лебёдкой</span></div>`})()}
   <div class="pgrow"><span>Мотор</span><div class="row" style="margin:0;gap:6px"><button id="pgen" title="Safety: мотор включён">▶ Вкл</button><button id="pgdis" class="pgstop" title="Safety: мотор выключен — лебёдка стоит, даже когда моторы включены">■ Стоп</button></div><span class="hint" id="pgsaf"></span></div>
   <div class="pgsub">Safety: ${w0&&safCh(w0)?`DMX ${safCh(w0).on} = вкл · ${safCh(w0).off} = стоп`:'у прибора нет канала Safety'}${st&&!st.armed?' · общая кнопка «МОТОРЫ» сейчас выключена':''}</div>
   <div class="pgrow"><span>Сброс</span><button id="pgrst" title="Reset выделенных лебёдок (значение из прибора)">⟲ Reset выделенных</button><span class="hint">поиск нуля / сброс мотора</span></div>
@@ -2841,10 +2851,16 @@ function tabProg(){
   $('#pgtop').onclick=()=>need()&&apiMove({ids:ids(),pos:0,fade:F()});
   $('#pgrst').onclick=()=>need()&&askReset();
   $$('#pgmode [data-md]').forEach(b=>b.onclick=()=>need()&&apiMode({ids:ids(),mode:+b.dataset.md}));
-  if($('#pgtilt')){const tl=throttle(v=>apiTilt({ids:ids(),tilt:v,fade:0}),45);
-    $('#pgtilt').oninput=e=>{if(!sel.size)return;$('#pgtiltv').value=e.target.value;tl(+e.target.value)};
-    $('#pgtiltv').onchange=e=>need()&&apiTilt({ids:ids(),tilt:clamp(+e.target.value||0,-100,100),fade:F()});
-    $('#pgtlev').onclick=()=>need()&&apiTilt({ids:ids(),tilt:0,fade:F()})}
+  if($('#pgtiltv')){const tws=()=>ids().map(wById).filter(w=>tiltCh(w)),tacc={};
+    const step=d=>{if(tab!=='prog'||!sel.size)return tiltStop();const now=Date.now(),abs={};tws().forEach(w=>{const n=TACC[w.id],b=n&&now-n.t<800?n.v:tiltOf(w),v=clamp(Math.round(b+d),-100,100);TACC[w.id]={v,t:now};abs[w.id]=v});
+      if(Object.keys(abs).length){apiTilt({abs,fade:0});const vs=Object.values(abs),el=$('#pgtiltv');if(el)el.value=Math.round(vs.reduce((a,b)=>a+b,0)/vs.length)}};
+    $$('.tiltctl [data-tst]').forEach(b=>{const d=+b.dataset.tst;
+      b.onpointerdown=e=>{if(!need())return;e.preventDefault();tiltStop();step(d);TREP.tm=setTimeout(()=>{TREP.iv=setInterval(()=>step(d),Math.abs(d)>1?180:70)},400)}});
+    $('#pgtiltv').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur()}};
+    $('#pgtiltv').onchange=e=>{if(!need())return;const v=clamp(Math.round(+e.target.value||0),-100,100);e.target.value=v;apiTilt({ids:ids(),tilt:v,fade:F()})};
+    $('#pgtlev').onclick=()=>{if(!need())return;$('#pgtiltv').value=0;apiTilt({ids:ids(),tilt:0,fade:F()})};
+    $('#pgtinv').onclick=()=>{if(!need())return;const tw=tws(),on=!tw.every(w=>w.tinv),idset=new Set(tw.map(w=>w.id));
+      saveCfg({winches:show.winches.map(w=>idset.has(w.id)?{...w,tinv:on}:w)}).then(r=>{if(r.ok){toast((on?'Инверт наклона включён: ':'Инверт наклона выключен: ')+tw.map(w=>w.name).join(', '));renderTab()}})}}
   $('#pgmid').onclick=()=>need()&&apiMove({ids:ids(),pos:50,fade:F()});
   $('#pgbot').onclick=()=>need()&&apiMove({ids:ids(),pos:100,fade:F()});
   const sp=throttle(v=>apiMove({ids:ids(),pos:v,fade:0}),45);
@@ -2871,7 +2887,7 @@ function liveProg(){const I=ids(),f=document.activeElement;
   if(I.length){const w0=wById(I[0]),ps=I.map(i=>st.pos[i]??0),av=ps.reduce((a,b)=>a+b,0)/ps.length,sp=st.spd[I[0]]??60;
     if(f!==$('#pgpos'))$('#pgpos').value=av;if(f!==$('#pgposd'))$('#pgposd').value=pos2dmx(w0,st.pos[I[0]]??0);
     if(f!==$('#pgspd'))$('#pgspd').value=sp;const sd=spd2dmx(w0,sp);if(f!==$('#pgspdd'))$('#pgspdd').value=sd??'';
-    const tw=I.map(wById).filter(w=>tiltCh(w));if(tw.length&&$('#pgtilt')){const tv=Math.round(tw.reduce((a,w)=>a+tiltOf(w),0)/tw.length);if(f!==$('#pgtilt'))$('#pgtilt').value=tv;if(f!==$('#pgtiltv'))$('#pgtiltv').value=tv}
+    const tw=I.map(wById).filter(w=>tiltCh(w));if(tw.length&&$('#pgtiltv')&&f!==$('#pgtiltv')){const tv=Math.round(tw.reduce((a,w)=>a+tiltOf(w),0)/tw.length);$('#pgtiltv').value=tv}
     const mw=I.map(wById).filter(w=>modeCh(w));if(mw.length)$$('#pgmode [data-md]').forEach(b=>b.classList.toggle('on',mw.every(w=>modeOf(w)===+b.dataset.md)))}
   $$('#pgtab tr[data-id]').forEach(tr=>{const id=tr.dataset.id,w=wById(id);if(!w)return;const p=st.pos[id]??0,sp=st.spd[id]??60;
     tr.querySelector('[data-c=p]').textContent=p.toFixed(1);const pd=tr.querySelector('[data-c=pd]'),sd=tr.querySelector('[data-c=sd]');
@@ -3280,7 +3296,7 @@ function tabSet(){
   <p class="hint" style="margin-top:0">Выберите прибор и количество → «Патч»: лебёдки добавятся после уже стоящих, адреса подставятся сами (шаг = каналы прибора, при нехватке места — следующий universe). Потом выберите другой прибор и снова «Патч».</p>
   <div class="row"><span class="t">Колонок на сцене</span><input class="num" id="pc" type="number" min="1" max="64" value="${show.layout.cols}"><span class="sp" style="flex:1"></span>${show.winches.length?'<button class="bad" id="pclr">Очистить патч</button>':''}</div>
   <div style="overflow-x:auto"><table id="ptab"><thead><tr><th>Имя</th><th>Прибор</th><th>Univ</th><th>Адрес</th><th title="Инвертировать направление">Инв</th><th title="Лебёдка не поднимется выше этой точки, % хода (0 = самый верх)">Предел ↑</th><th title="Лебёдка не опустится ниже этой точки, % хода (100 = самый низ)">Предел ↓</th><th>Home</th><th title="Поправка выравнивания экрана, % хода: + ниже, − выше. Задаётся кнопкой «Запомнить выравнивание» во вкладке «Пределы»">Попр.</th><th></th></tr></thead><tbody>
-  ${show.winches.map(w=>`<tr data-id="${w.id}"${bad(w)?' class="bad" title="Каналы пересекаются или выходят за 512"':''}><td><input data-f="name" value="${esc(w.name)}" style="width:62px"></td><td style="white-space:nowrap">${fdot(w.fixture)}<select data-f="fixture" style="width:150px">${fxOpts(w.fixture)}</select></td><td><input data-f="universe" type="number" min="0" value="${w.universe}" style="width:46px"></td><td><input data-f="address" type="number" min="1" max="512" value="${w.address}" style="width:54px"></td><td><input data-f="invert" type="checkbox"${w.invert?' checked':''}></td><td><input data-f="min" type="number" min="0" max="100" value="${w.min}" style="width:46px"></td><td><input data-f="max" type="number" min="0" max="100" value="${w.max}" style="width:46px"></td><td><input data-f="home" type="number" min="0" max="100" value="${w.home}" style="width:46px"></td><td><input data-f="trim" type="number" min="-50" max="50" step="0.1" value="${w.trim||0}" style="width:52px"></td><td><button class="ghost" data-a="del" style="padding:2px 6px">✕</button></td></tr>`).join('')}</tbody></table></div>
+  ${show.winches.map(w=>`<tr data-id="${w.id}"${bad(w)?' class="bad" title="Каналы пересекаются или выходят за 512"':''}><td><input data-f="name" value="${esc(w.name)}" style="width:62px"></td><td style="white-space:nowrap">${fdot(w.fixture)}<select data-f="fixture" style="width:150px">${fxOpts(w.fixture)}</select></td><td><input data-f="universe" type="number" min="0" value="${w.universe}" style="width:46px"></td><td><input data-f="address" type="number" min="1" max="512" value="${w.address}" style="width:54px"></td><td><input data-f="invert" type="checkbox"${w.invert?' checked':''}>${tiltCh(w)?`<label class="tinvl" title="Инверт наклона: лебёдка висит развёрнутой — влево/вправо меняются местами"><input data-f="tinv" type="checkbox"${w.tinv?' checked':''}>↔</label>`:''}</td><td><input data-f="min" type="number" min="0" max="100" value="${w.min}" style="width:46px"></td><td><input data-f="max" type="number" min="0" max="100" value="${w.max}" style="width:46px"></td><td><input data-f="home" type="number" min="0" max="100" value="${w.home}" style="width:46px"></td><td><input data-f="trim" type="number" min="-50" max="50" step="0.1" value="${w.trim||0}" style="width:52px"></td><td><button class="ghost" data-a="del" style="padding:2px 6px">✕</button></td></tr>`).join('')}</tbody></table></div>
   ${show.winches.some(bad)?'<p class="warn">Красные строки: адреса пересекаются или выходят за 512.</p>':''}
   <p class="hint">Пределы ↑/↓ — граница зоны, за которую лебёдка не зайдёт ни вручную, ни в эффектах, ни по таймкоду (0% — верх, 100% — низ). На сцене запретные зоны заштрихованы. Удобнее задавать по выставленной лебёдке — вкладка «Пределы». У связанного экрана действует самый строгий предел его лебёдок.</p>
   <div class="row" style="margin-top:8px"><button id="padd">+ Лебёдка</button><button class="pri" id="psave">Сохранить патч</button></div>
