@@ -293,7 +293,7 @@ async function rsDevRender() {
     x.hidden = d.id === me;
     x.onclick = async () => {
       // 4.7.4: убрать ПК — функция администратора, только с кодом
-      if (!await rsAdminCode(d.name || "")) return;
+      if (!await rsNeedAdmin(i18nL("Убрать из синхронизации: ") + (d.name || ""))) return;
       await rsForgetDevice(d.id);
       rsDevRender();
     };
@@ -320,7 +320,7 @@ const rsAdmHash = (t) => {
 function rsAdminCode(name) {
   return new Promise((res) => {
     const box = $("rsAdm"), inp = $("rsAdmCode"), msg = $("rsAdmMsg");
-    $("rsAdmWhat").textContent = name ? i18nL("Убрать из синхронизации: ") + name : "";
+    $("rsAdmWhat").textContent = name || "";
     inp.value = "";
     msg.textContent = "";
     box.hidden = false;
@@ -332,7 +332,7 @@ function rsAdminCode(name) {
     };
     $("rsAdmOk").onclick = () => {
       if (rsAdmHash(inp.value.trim()) === RS_ADM) return done(true);
-      msg.textContent = i18nL("Неверный код");
+      msg.textContent = i18nL("Неверный пароль");
       inp.select();
     };
     $("rsAdmCancel").onclick = () => done(false);
@@ -341,4 +341,56 @@ function rsAdminCode(name) {
       if (e.key === "Escape") done(false);
     };
   });
+}
+// 4.7.5: режим администратора на этом ПК (⚙ Настройки → «Пароль администратора»).
+// Без него удаление ПК из синхронизации и удаление проектов из «Последних» спрашивают пароль.
+const ADM_KEY = "ledmask.admin";
+function rsIsAdmin() {
+  try {
+    return localStorage.getItem(ADM_KEY) === RS_ADM;
+  } catch (e) {
+    return false;
+  }
+}
+async function rsNeedAdmin(what) {
+  return rsIsAdmin() || await rsAdminCode(what);
+}
+function admSync() {
+  const on = rsIsAdmin();
+  $("admIn").hidden = on;
+  $("admOn").hidden = !on;
+  $("admPass").value = "";
+}
+$("admLogin").onclick = () => {
+  if (rsAdmHash($("admPass").value.trim()) !== RS_ADM) {
+    $("admMsg").textContent = i18nL("Неверный пароль");
+    $("admPass").select();
+    return;
+  }
+  try {
+    localStorage.setItem(ADM_KEY, RS_ADM);
+  } catch (e) {
+  }
+  $("admMsg").textContent = "";
+  admSync();
+  status("Режим администратора включён на этом ПК", true);
+};
+$("admPass").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("admLogin").onclick();
+});
+$("admLogout").onclick = () => {
+  try {
+    localStorage.removeItem(ADM_KEY);
+  } catch (e) {
+  }
+  admSync();
+  status("Режим администратора выключен", true);
+};
+{
+  const fill2 = rsSettingsFill;
+  rsSettingsFill = function () {
+    fill2();
+    $("admMsg").textContent = "";
+    admSync();
+  };
 }

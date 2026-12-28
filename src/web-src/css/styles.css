@@ -2859,10 +2859,15 @@ html[data-page=cut] .fbar .fb-ins { display: none; }
 .recent-item .recent-who { color: var(--accent); opacity: .9; }
 
 /* 4.7.4: код администратора */
-.rs-adm { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.55); border-radius: inherit; z-index: 5; }
+.rs-adm { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.55); z-index: 10100; }
 .rs-adm[hidden] { display: none; }
 .rs-adm-card { width: min(360px, 90%); background: var(--panel, #161b22); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
 .rs-adm-card h3 { margin: 0 0 6px; font-size: 16px; }
 .rs-adm-card input { width: 100%; margin-top: 6px; font-size: 18px; letter-spacing: .3em; text-align: center; }
 .rs-adm-msg { color: #ff8a80; min-height: 1.2em; margin: 6px 0 0; }
 #rsDevDlg .modal-card { position: relative; }
+
+/* 4.7.5: режим администратора */
+.adm-ctl { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.adm-ctl input { flex: 1; min-width: 0; }
+.adm-on { color: var(--accent); font-weight: 700; flex: 1; }

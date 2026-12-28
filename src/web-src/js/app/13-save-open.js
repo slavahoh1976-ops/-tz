@@ -311,7 +311,9 @@ function renderRecent() {
     del.className = "b sq";
     del.textContent = "×";
     del.title = "Убрать из списка";
-    del.onclick = () => {
+    del.onclick = async () => {
+      // 4.7.5: удаление проекта — функция администратора
+      if (typeof rsNeedAdmin === "function" && !await rsNeedAdmin(i18nL("Удалить проект из списка: ") + it.name + (recentVer(it) ? " " + recentVer(it) : ""))) return;
       const l = recentGet(), gone = l.splice(i, 1)[0];
       recentPut(l);
       if (gone && gone.id) RDB.del(gone.id);
@@ -371,6 +373,8 @@ $("recent").addEventListener("click", (e) => {
   if (e.target === $("recent")) $("recent").hidden = true;
 });
 $("recentClear").onclick = async () => {
+  // 4.7.5: очистка списка — функция администратора
+  if (typeof rsNeedAdmin === "function" && !await rsNeedAdmin(i18nL("Очистить список последних проектов"))) return;
   $("recent").hidden = true;
   if (armedOk() || await ask("Очистить список последних проектов?", "Сами файлы проектов не удаляются." + (typeof rsOn === "function" && rsOn() ? " Список общий — он очистится и на других ПК." : ""), "", "Очистить", false)) {
     if (typeof rsClearAll === "function") rsClearAll();

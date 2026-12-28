@@ -912,16 +912,18 @@
     <p class="hint">Компьютеры, которые подключались к общему списку проектов. Время — когда ПК последний раз был на связи. Убрать из списка можно, но доступ остаётся у всех, у кого есть ключ: чтобы отключить ПК насовсем, создайте на GitHub новый ключ и вставьте его на остальных ПК.</p>
     <div class="recent-list" id="rsDevList"></div>
     <div class="btns" style="justify-content:space-between"><button class="b" id="rsDevRefresh">Обновить</button><button class="b" id="rsDevClose">Закрыть</button></div>
-    <div class="rs-adm" id="rsAdm" hidden>
-      <div class="rs-adm-card" role="dialog" aria-modal="true" aria-labelledby="rsAdmT">
-        <h3 id="rsAdmT">🔒 Функция администратора</h3>
-        <p class="hint" id="rsAdmWhat"></p>
-        <p class="hint">Чтобы убрать ПК из синхронизации, введите код администратора.</p>
-        <input type="password" id="rsAdmCode" inputmode="numeric" autocomplete="off" placeholder="Код">
-        <p class="hint rs-adm-msg" id="rsAdmMsg"></p>
-        <div class="btns" style="justify-content:flex-end"><button class="b" id="rsAdmCancel">Отмена</button><button class="b accent" id="rsAdmOk">Убрать</button></div>
-      </div>
     </div>
+  </div>
+</div>
+<!-- 4.7.5: окно «Функция администратора» — поверх всей программы -->
+<div class="rs-adm" id="rsAdm" hidden>
+  <div class="rs-adm-card" role="dialog" aria-modal="true" aria-labelledby="rsAdmT">
+    <h3 id="rsAdmT">🔒 Функция администратора</h3>
+    <p class="hint" id="rsAdmWhat"></p>
+    <p class="hint">Это действие доступно только администратору. Введите пароль администратора.</p>
+    <input type="password" id="rsAdmCode" inputmode="numeric" autocomplete="off">
+    <p class="hint rs-adm-msg" id="rsAdmMsg"></p>
+    <div class="btns" style="justify-content:flex-end"><button class="b" id="rsAdmCancel">Отмена</button><button class="b accent" id="rsAdmOk">Продолжить</button></div>
   </div>
 </div>
 <div class="help" id="settings" hidden role="dialog" aria-modal="true" aria-labelledby="setTitle">
@@ -935,6 +937,9 @@
         <div class="rs-row"><label for="rsToken">Ключ доступа</label><input type="password" id="rsToken" placeholder="github_pat_…" spellcheck="false" autocomplete="off"></div>
         <div class="rs-row"><label for="rsName">Имя этого ПК</label><input type="text" id="rsName" maxlength="40" placeholder="например, Ноутбук Вячеслава" spellcheck="false" autocomplete="off"></div>
         <div class="btns"><button class="b" id="rsOnBtn">Проверить и включить</button><button class="b" id="rsNow">Синхронизировать</button><button class="b" id="rsOff">Выключить</button><button class="b" id="rsDevBtn">ПК в синхронизации…</button></div>
+        <div class="rs-row" id="admIn"><label for="admPass">Пароль администратора</label><div class="adm-ctl"><input type="password" id="admPass" inputmode="numeric" autocomplete="off"><button class="b" id="admLogin">Войти</button></div></div>
+        <div class="rs-row" id="admOn" hidden><label>Администратор</label><div class="adm-ctl"><span class="adm-on">🔓 Режим администратора включён</span><button class="b" id="admLogout">Выйти</button></div></div>
+        <p class="hint rs-adm-msg" id="admMsg"></p>
         <p class="hint rs-st" id="rsStatus"></p>
         <div id="rsRepoBox" hidden><input type="text" id="rsRepo" spellcheck="false" autocomplete="off"></div>
 </div>

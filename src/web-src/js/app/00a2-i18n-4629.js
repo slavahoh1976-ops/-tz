@@ -93,4 +93,18 @@ I18N_PAIRS.push(
   ["Убрать", "Remove"],
   ["Неверный код", "Wrong code"],
   ["Убрать из синхронизации: ", "Remove from sync: "]
+,
+  // 4.7.5
+  ["Это действие доступно только администратору. Введите пароль администратора.", "This action is for the administrator only. Enter the administrator password."],
+  ["Пароль", "Password"],
+  ["Продолжить", "Continue"],
+  ["Пароль администратора", "Administrator password"],
+  ["Войти", "Sign in"],
+  ["Администратор", "Administrator"],
+  ["🔓 Режим администратора включён", "🔓 Administrator mode is on"],
+  ["Неверный пароль", "Wrong password"],
+  ["Режим администратора включён на этом ПК", "Administrator mode is on for this PC"],
+  ["Режим администратора выключен", "Administrator mode is off"],
+  ["Удалить проект из списка: ", "Delete project from the list: "],
+  ["Очистить список последних проектов", "Clear the recent projects list"]
 );
