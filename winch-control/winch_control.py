@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Кинетика 1.20 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
+Кинетика 1.21 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
 
 Запуск:
     python winch_control.py            — откроется пульт в браузере
@@ -15,7 +15,7 @@ import argparse, base64, json, math, os, random, socket, struct, subprocess, sys
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-VERSION = '1.20'
+VERSION = '1.21'
 EXE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
 
 
@@ -1688,6 +1688,74 @@ def update_check():
     return {'update': {'ver': i['ver'], 'notes': i['notes'], 'auto': bool(INSTALLED and i['url'])}, 'version': VERSION}
 
 
+def upd_download(url, path, size):
+    """Скачать установщик. GitHub отдаёт файл с другого сервера (githubusercontent) — его может не пустить провайдер,
+    антивирус или прокси Windows, хотя проверка обновлений прошла. Поэтому пробуем по очереди: Python, Python мимо
+    прокси, curl.exe из Windows, загрузчик Windows BITS (идёт через сетевые настройки Windows, как браузер)."""
+    errs = []
+
+    def via_urllib(direct):
+        op = urllib.request.build_opener(urllib.request.ProxyHandler({})) if direct else urllib.request.build_opener()
+        req = urllib.request.Request(url, headers={'User-Agent': 'Kinetika/' + VERSION})
+        got = 0
+        with op.open(req, timeout=30) as r, open(path, 'wb') as f:
+            total = int(r.headers.get('Content-Length') or size or 0)
+            while True:
+                buf = r.read(1 << 16)
+                if not buf:
+                    break
+                f.write(buf)
+                got += len(buf)
+                UPD['prog'] = round(got / total, 3) if total else -1
+
+    def via_cmd(args):
+        if os.path.exists(path):
+            os.remove(path)
+        p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=0x08000000)
+        while p.poll() is None:
+            time.sleep(0.3)
+            try:
+                if size:
+                    UPD['prog'] = round(min(os.path.getsize(path) / size, 0.99), 3)
+            except OSError:
+                pass
+        if p.returncode != 0:
+            raise OSError((p.stderr.read() or b'').decode('utf-8', 'replace').strip()[-200:] or 'код %d' % p.returncode)
+
+    ways = [('Python', lambda: via_urllib(False)), ('Python без прокси', lambda: via_urllib(True))]
+    if sys.platform == 'win32':
+        sysdir = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32')
+        curl = os.path.join(sysdir, 'curl.exe')
+        ps = os.path.join(sysdir, 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+        if os.path.exists(curl):
+            ways.append(('curl.exe', lambda: via_cmd([curl, '-L', '-f', '-s', '-S', '--retry', '2', '-A', 'Kinetika/' + VERSION,
+                                                      '-o', path, url])))
+        if os.path.exists(ps):
+            q = lambda x: "'" + x.replace("'", "''") + "'"
+            ways.append(('BITS', lambda: via_cmd([ps, '-NoProfile', '-NonInteractive', '-Command',
+                                                  '$ProgressPreference="SilentlyContinue";Start-BitsTransfer -Source %s -Destination %s'
+                                                  % (q(url), q(path))])))
+            ways.append(('PowerShell', lambda: via_cmd([ps, '-NoProfile', '-NonInteractive', '-Command',
+                                                        '$ProgressPreference="SilentlyContinue";[Net.ServicePointManager]::SecurityProtocol=3072;'
+                                                        'Invoke-WebRequest -UseBasicParsing -Uri %s -OutFile %s' % (q(url), q(path))])))
+    for name, fn in ways:
+        try:
+            UPD['prog'] = 0.0
+            fn()
+            if size and os.path.getsize(path) != size:
+                raise OSError('скачано %d из %d байт' % (os.path.getsize(path), size))
+            print('Обновление скачано: %s' % name)
+            return name
+        except Exception as e:
+            errs.append('%s: %s' % (name, e))
+            print('Обновление, способ «%s» не сработал: %s' % (name, e))
+    raise UpdDownloadError('Не удалось скачать обновление ни одним способом. ' + ' | '.join(errs))
+
+
+class UpdDownloadError(ValueError):
+    pass
+
+
 def update_run():
     i = UPD['info']
     if not i:
@@ -1704,18 +1772,11 @@ def update_run():
     try:
         import hashlib, tempfile
         path = os.path.join(tempfile.gettempdir(), i['name'])
-        h, got = hashlib.sha256(), 0
-        req = urllib.request.Request(i['url'], headers={'User-Agent': 'Kinetika/' + VERSION})
-        with urllib.request.urlopen(req, timeout=30) as r, open(path, 'wb') as f:
-            total = int(r.headers.get('Content-Length') or i['size'] or 0)
-            while True:
-                buf = r.read(1 << 16)
-                if not buf:
-                    break
-                f.write(buf)
+        upd_download(i['url'], path, int(i['size'] or 0))
+        h = hashlib.sha256()
+        with open(path, 'rb') as f:
+            for buf in iter(lambda: f.read(1 << 20), b''):
                 h.update(buf)
-                got += len(buf)
-                UPD['prog'] = round(got / total, 3) if total else -1
         if i['sha256'] and h.hexdigest().lower() != i['sha256'].lower():
             os.remove(path)
             raise ValueError('Файл обновления повреждён (не совпала контрольная сумма) — попробуйте ещё раз')
@@ -1777,6 +1838,12 @@ class Handler(BaseHTTPRequestHandler):
                 res = update_check()
             elif path == '/api/update_run':
                 res = update_run()
+            elif path == '/api/open_url':
+                u = str(body.get('url') or '')
+                if not u.startswith('https://github.com/'):
+                    raise ValueError('Открываю только страницы GitHub')
+                webbrowser.open(u)
+                res = {}
             elif path == '/api/artpoll':
                 res = artpoll_discover(str(body.get('bind') or '').strip())
             else:
@@ -3192,7 +3259,11 @@ async function askUpd(){const u=UPDI;if(!u)return;
 async function runUpd(){const u=UPDI;if(!u||updBusy)return;
   if(st&&st.armed){await choose('Сначала выключите моторы','Обновление ставится только при выключенных моторах — чтобы пульт не закрылся, пока лебёдки едут.','Понятно','');return}
   updBusy=true;verUi();const b=$('#verbtn');b.disabled=true;$('#verno').textContent='Скачиваю…';
-  const j=await api('/api/update_run');
+  const r=await fetch('/api/update_run',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});let j;try{j=await r.json()}catch(e){j={ok:false,error:'нет ответа'}}
+  if(!j.ok){updBusy=false;b.disabled=false;verUi();
+    if(/скачать|urlopen|WinError|timed out|getaddrinfo|SSL/i.test(j.error||'')){const go=await choose('Не удалось скачать обновление',
+      'Сервер GitHub с файлами не ответил этому компьютеру (бывает из-за провайдера, антивируса или прокси).\n\nОткройте страницу версии '+u.ver+' в браузере, скачайте Kinetika_Setup_'+u.ver+'.exe и запустите — он встанет поверх, шоу сохранятся.\n\nПодробности: '+(j.error||'').slice(0,300),'Открыть страницу','Закрыть');
+      if(go)api('/api/open_url',{url:u.page})}else toast(j.error||'Ошибка обновления',true);return}
   if(j.ok&&j.installing){$('#off').innerHTML='Устанавливаю Кинетику '+esc(u.ver)+'…<br>Программа запустится сама.';$('#verno').textContent='Устанавливаю…';return}
   updBusy=false;b.disabled=false;verUi();if(j.ok&&j.opened)toast('Открыта страница версии '+u.ver)}
 async function checkUpd(){updLast=Date.now();const b=$('#verbtn');b.classList.add('busy');

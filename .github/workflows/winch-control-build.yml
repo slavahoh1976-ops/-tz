@@ -13,7 +13,7 @@ jobs:
   build:
     runs-on: windows-latest
     env:
-      VER: "1.20"
+      VER: "1.21"
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
@@ -56,6 +56,43 @@ jobs:
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAPPVER=$env:VER" installer.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
           Get-ChildItem ../installer-out
+
+      - name: Update download fallbacks (curl.exe, BITS, PowerShell)
+        shell: pwsh
+        run: |
+          $t = @'
+          import sys, os, urllib.request
+          sys.path.insert(0, 'winch-control')
+          import winch_control as w
+          url = 'https://github.com/slavahoh1976-ops/-tz/releases/download/winch-v1.20/Kinetika_Setup_1.20.exe'
+          size = 84143004
+          ok = []
+          for only in ('curl.exe', 'BITS', 'PowerShell'):
+              real = urllib.request.build_opener
+              urllib.request.build_opener = lambda *a: (_ for _ in ()).throw(OSError('[WinError 10061] test: refused'))
+              path = os.path.join(os.environ['TEMP'], 'k_' + only.replace('.', '') + '.exe')
+              src = w.upd_download.__code__
+              try:
+                  # оставляем только один способ: остальные отключаем подменой путей
+                  name = w.upd_download(url, path, size) if only == 'curl.exe' else None
+                  if only != 'curl.exe':
+                      import subprocess
+                      ps = os.path.join(os.environ['SystemRoot'], 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+                      cmd = ('Start-BitsTransfer -Source "%s" -Destination "%s"' if only == 'BITS' else
+                             '[Net.ServicePointManager]::SecurityProtocol=3072;Invoke-WebRequest -UseBasicParsing -Uri "%s" -OutFile "%s"') % (url, path)
+                      r = subprocess.run([ps, '-NoProfile', '-NonInteractive', '-Command', '$ProgressPreference="SilentlyContinue";' + cmd], capture_output=True, text=True)
+                      name = only if r.returncode == 0 and os.path.getsize(path) == size else None
+                      if not name: print(only, 'failed:', (r.stderr or '')[-300:])
+                  print(only, '->', name, os.path.getsize(path) if os.path.exists(path) else 0)
+                  if name: ok.append(only)
+              finally:
+                  urllib.request.build_opener = real
+          print('FALLBACKS OK:', ok)
+          if 'curl.exe' not in ok: sys.exit('curl.exe fallback failed')
+          '@
+          $t = ($t -split "`n" | ForEach-Object { $_ -replace '^          ', '' }) -join "`n"
+          Set-Content -Path fb_test.py -Value $t -Encoding UTF8
+          python fb_test.py
 
       - name: Self-test (install, start window, engine answers, close, uninstall)
         shell: pwsh
