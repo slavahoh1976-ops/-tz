@@ -233,6 +233,10 @@ function recentAdd(src) {
   try {
     // снимок проекта берётся сразу (дальше проект может смениться), запись — после ответа IndexedDB
     const name = project.name || "Проект", ver = String(project.ver || "").trim();
+    // 4.7.6: наверх — только созданные и изменённые (сохранение, ТЗ, правки). Просто открытый проект,
+    // который уже есть в списке, остаётся на своём месте — с прежними датой и подписью.
+    const justOpen = /^открыт/.test(src) || src === "последнее состояние" && !isDirty();
+    if (justOpen && recentGet().some((it) => it.name === name && recentVer(it) === ver)) return Promise.resolve();
     const st = project.screens[0], [W, H] = st ? dims(st) : [0, 0];
     const body = { data: projectData(true), thumb: recentThumb() }, at = Date.now();
     const meta = { name, ver, src, at, screens: project.screens.length, res: "".concat(W, "×").concat(H), ...project.author ? { author: project.author } : {}, ...project.editor ? { editor: project.editor } : {} };
