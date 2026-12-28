@@ -96,7 +96,7 @@ BUILTIN_FIXTURES = [
     # задают те же CH3 (скорость) и CH4 (режим). Проверено на лебёдке: CH5 128 — ровно, 1 — влево до упора, 255 — вправо
     # до упора (даташит писал 0–5 / 6–130 / 131–255 — на деле не так); CH4: 77 — быстро, 153 — средне, 230 — медленно.
     # весь ход DMX 0–255 = 12 м (1 м ≈ CH1 21,3 = 256/12, по пользователю)
-    {'id': 'vdf-a5', 'maker': 'VDF', 'model': 'T5F', 'mode': 'A · 5CH · 16 бит', 'builtin': True, 'travel': 12, 'ch': [
+    {'id': 'vdf-a5', 'maker': 'VDF', 'model': 'T5F', 'mode': 'A · 5CH · 16 бит', 'builtin': True, 'travel': 12, 'vmax': 40, 'ch': [
         {'name': 'Подъём', 'role': 'pos_hi'}, {'name': 'Подъём fine', 'role': 'pos_lo'},
         {'name': 'Тормоз и скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0},
         {'name': 'Скорость и Reset', 'role': 'mode', 'opts': [['Медленно', 230], ['Средне', 153], ['Быстро', 77]],
@@ -104,7 +104,7 @@ BUILTIN_FIXTURES = [
         {'name': 'Наклон', 'role': 'tilt', 'level': 128, 'lmin': 128, 'lmax': 1, 'rmin': 128, 'rmax': 255, 'deg': 25}]},
     # VDF T5F, 6 каналов (инструкция пользователя, A-режим): CH5 — наклон ВЛЕВО 0 ровно, 1–255 = 1–40°;
     # CH6 — наклон ВПРАВО 0 ровно, 1–255 = 1–40°. Наклон в программе один (−100…+100 %), раскладывается на два канала.
-    {'id': 'vdf-t5f-6', 'maker': 'VDF', 'model': 'T5F', 'mode': '6CH · наклон L/R', 'builtin': True, 'travel': 12, 'ch': [
+    {'id': 'vdf-t5f-6', 'maker': 'VDF', 'model': 'T5F', 'mode': '6CH · наклон L/R', 'builtin': True, 'travel': 12, 'vmax': 40, 'ch': [
         {'name': 'Подъём', 'role': 'pos_hi'}, {'name': 'Подъём fine', 'role': 'pos_lo'},
         {'name': 'Тормоз и скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0},
         {'name': 'Скорость и Reset', 'role': 'mode', 'opts': [['Медленно', 230], ['Средне', 153], ['Быстро', 77]],
@@ -256,6 +256,8 @@ def norm_fixture(f, i):
          'ch': ch or [{'name': 'Позиция', 'role': 'pos8'}]}
     if fnum(f.get('travel')) > 0:     # ход троса прибора, м (весь диапазон позиции) — для показа в метрах и шага в см
         x['travel'] = round(clamp(fnum(f.get('travel')), 0.5, 100), 3)
+    if fnum(f.get('vmax')) > 0:       # скорость при «Скорость» 100 %, см/с — для расчёта времени в Программаторе
+        x['vmax'] = round(clamp(fnum(f.get('vmax')), 1, 500), 1)
     return x
 
 
@@ -2911,7 +2913,9 @@ function tabProg(){
   <div class="pgrow"><span>Положение</span><input type="range" id="pgpos" min="0" max="100" step="0.1"><input type="number" class="num" id="pgposd" min="0" max="${pmx}" step="1" title="DMX-значение позиции"></div>
   <div class="pgsub">DMX 0–${pmx}${w0&&posBits(w0)===16?' (16 бит: грубо + fine)':''} · 0 = верх${w0&&w0.invert?' (инверсия)':''}</div>
   ${w0?`<div class="pgrow"><span>Высота</span><span class="pgm" id="pgmeter" title="Опускание от верха, м">—</span><input type="number" class="num" id="pgmv" min="0" max="${TRVw(w0).toFixed(2)}" step="0.01" title="Вбейте метры от верха и Enter"></div>
-  <div class="pgsub">м от верха · ход ${TRVw(w0).toFixed(2)} м${fixOf(w0).travel?' (прибор)':' (общий, «⚙ Размеры» в 3D)'} · Shift + колесо — 1 см</div>`:''}
+  <div class="pgsub">м от верха · ход ${TRVw(w0).toFixed(2)} м${fixOf(w0).travel?' (прибор)':' (общий, «⚙ Размеры» в 3D)'} · Shift + колесо — 1 см</div>
+  ${fixOf(w0).vmax?`<div class="pgrow"><span>Скорость</span><span class="pgm" id="pgvel">—</span><span class="hint" id="pgvt"></span></div>
+  <div class="pgsub" id="pgeta">до ${fixOf(w0).vmax} см/с при «Скорость» 100% · общий множитель вверху тоже учитывается</div>`:''}`:''}
   <div class="pgrow"><span>Скорость</span><input type="range" id="pgspd" min="1" max="100" step="1"><input type="number" class="num" id="pgspdd" min="0" max="255" step="1" title="DMX-значение скорости"></div>
   <div class="pgsub">${sc?`DMX ${sc.fast} = быстро · ${sc.slow} = медленно`:'у прибора нет канала скорости'}</div>
   ${(()=>{const mw=I.map(wById).find(w=>modeCh(w));if(!mw)return'';const c=modeCh(mw);return`<div class="pgrow"><span>Режим</span><div class="seg pgseg" id="pgmode">${c.opts.map((o,i)=>`<button data-md="${i}">${esc(o[0])}</button>`).join('')}</div></div>
@@ -2982,7 +2986,10 @@ function liveProg(){const I=ids(),f=document.activeElement;
   const sf=$('#pgsaf');if(sf){const ws=I.map(wById).filter(Boolean),n=ws.filter(w=>w.enabled).length;sf.textContent=!ws.length?'':n===ws.length?'все вкл':n?`вкл ${n} из ${ws.length}`:'все СТОП';$('#pgen').classList.toggle('tglon',!!ws.length&&n===ws.length);$('#pgdis').classList.toggle('stopon',!!ws.length&&n===0)}
   if(I.length){const w0=wById(I[0]),ps=I.map(i=>st.pos[i]??0),av=ps.reduce((a,b)=>a+b,0)/ps.length,sp=st.spd[I[0]]??60;
     if(f!==$('#pgpos'))$('#pgpos').value=av;
-    if($('#pgmeter')){const pm=st.pos[I[0]]??0,mm=posM(w0,pm);$('#pgmeter').textContent=fmtM(mm)+(I.length>1?' (лебёдка '+w0.name+')':'');if(f!==$('#pgmv'))$('#pgmv').value=mm.toFixed(2)}if(f!==$('#pgposd'))$('#pgposd').value=pos2dmx(w0,st.pos[I[0]]??0);
+    if($('#pgmeter')){const pm=st.pos[I[0]]??0,mm=posM(w0,pm);$('#pgmeter').textContent=fmtM(mm)+(I.length>1?' (лебёдка '+w0.name+')':'');if(f!==$('#pgmv'))$('#pgmv').value=mm.toFixed(2)
+      if($('#pgvel')){const v=vNow(w0);$('#pgvel').textContent=v?Math.round(v)+' см/с':'стоп';$('#pgvt').textContent=v?'1 м за '+fmtT(100/v):'';
+        const mv=$('#pgmv'),tm=+mv.value;if(f===mv&&v&&isFinite(tm)){const dd=Math.abs(tm-mm);$('#pgeta').textContent=`до ${tm.toFixed(2)} м: ${dd.toFixed(2)} м ≈ ${fmtT(dd*100/v)} (без разгона и торможения)`}
+        else if(v)$('#pgeta').textContent=`до ${fixOf(w0).vmax} см/с при «Скорость» 100% · вниз до конца (${fmtM(TRVw(w0)-mm)}) ≈ ${fmtT((TRVw(w0)-mm)*100/v)}, вверх (${fmtM(mm)}) ≈ ${fmtT(mm*100/v)}`}}if(f!==$('#pgposd'))$('#pgposd').value=pos2dmx(w0,st.pos[I[0]]??0);
     if(f!==$('#pgspd'))$('#pgspd').value=sp;const sd=spd2dmx(w0,sp);if(f!==$('#pgspdd'))$('#pgspdd').value=sd??'';
     const tw=I.map(wById).filter(w=>tiltCh(w));if(tw.length&&$('#pgtiltv')&&f!==$('#pgtiltv')){const tv=Math.round(tw.reduce((a,w)=>a+tiltOf(w),0)/tw.length);$('#pgtiltv').value=tv}
     if(tw.length&&$('#pgtmodel')){const w=tw[0],t=Math.round(tiltOf(w)),dg=Math.abs(tiltOf(w)/100*tiltCh(w).deg),lab=t<0?`◀ влево ${dg.toFixed(1)}° · ${t}%`:t>0?`вправо ${dg.toFixed(1)}° ▶ · +${t}%`:'ровно · 0°',key=t+'|'+tiltDeg(w).toFixed(1);
@@ -3244,6 +3251,9 @@ const TRV=()=>+(show.layout.v3d?.travel??6);
 const TRVw=w=>(w&&+fixOf(w).travel)||TRV();
 const posM=(w,p)=>(p/100*TRVw(w));
 const fmtM=m=>m.toFixed(2)+' м';
+// скорость лебёдки, см/с: скорость прибора (T5F 40 см/с) × «Скорость» лебёдки × общий множитель
+const vNow=w=>{const vm=+fixOf(w).vmax;if(!vm||!st)return 0;return vm*clamp((st.spd?.[w.id]??60),0,100)/100*clamp(+(st.master??1),0,1)};
+const fmtT=s=>s<60?s.toFixed(1)+' с':Math.floor(s/60)+' мин '+Math.round(s%60)+' с';
 function tabLim(){
   const el=$('#tab'),on=!!(st&&st.teach.length);
   el.innerHTML=`<h4>Пределы по выставленной лебёдке</h4>
@@ -3557,7 +3567,7 @@ const FWT={
   es5:{maker:'EastSun',model:'ES-L32',bits:16,saf:[1,130,0],spd:[1,1,255],rst:[1,248,0],fix:[],order:['safety','pos_hi','pos_lo','speed','reset']},
   es4:{maker:'EastSun',model:'ES-L32',bits:8,saf:[1,130,0],spd:[1,1,255],rst:[1,248,0],fix:[],order:['safety','pos8','speed','reset']},
   vdf3:{maker:'VDF',model:'Kinetic H2',bits:16,saf:[0,130,0],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[],mod:[1,[['Медленно',38],['Средне',116],['Быстро',192]],1,null,[240,8]],order:['pos_hi','pos_lo','speed','mode']},
-  vdf5:{maker:'VDF',model:'T5F',trv:12,bits:16,saf:[0,130,0],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[],mod:[1,[['Медленно',230],['Средне',153],['Быстро',77]],1,0,[252,8],1],tlt:[1,128,128,1,128,255,25,0],order:['pos_hi','pos_lo','speed','mode','tilt']},
+  vdf5:{maker:'VDF',model:'T5F',trv:12,vmx:40,bits:16,saf:[0,130,0],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[],mod:[1,[['Медленно',230],['Средне',153],['Быстро',77]],1,0,[252,8],1],tlt:[1,128,128,1,128,255,25,0],order:['pos_hi','pos_lo','speed','mode','tilt']},
   zero:{maker:'',model:'',bits:16,saf:[0,255,0],spd:[1,255,0],rst:[0,255,0],fix:[],order:['pos_hi','pos_lo','speed']},
   roll:{maker:'Gerriets',model:'RollUp',bits:0,saf:[0,255,0],spd:[1,255,0],rst:[0,255,0],fix:[],cmd:{cmd_up:[1,255,0],cmd_down:[1,255,0],cmd_p1:[1,255,0],cmd_p2:[1,255,0],cmd_p3:[1,255,0]},order:['cmd_up','cmd_down','speed','cmd_p1','cmd_p2','cmd_p3']}};
 const FWCK=['cmd_up','cmd_down','cmd_p1','cmd_p2','cmd_p3'];
@@ -3571,7 +3581,7 @@ let FW=null,fwFix=0,fwDrag=null,fwDelOn=false;
 const fwUse=id=>show.winches.filter(w=>w.fixture===id).length;
 const b8=v=>Math.max(0,Math.min(255,Math.round(+v||0)));
 // прибор из библиотеки → состояние окна; null — если не укладывается в простую схему (тогда старый подробный редактор)
-function fwFrom(f){const F={trv:+f.travel||'',maker:f.maker||'',model:f.model||'',bits:16,saf:[0,130,0],spd:[0,255,0],rst:[0,248,0],fix:[],order:[],nm:{},cmd:fwCmd0(),mod:fwM0(),tlt:fwT0()},seen={};
+function fwFrom(f){const F={trv:+f.travel||'',vmx:+f.vmax||'',maker:f.maker||'',model:f.model||'',bits:16,saf:[0,130,0],spd:[0,255,0],rst:[0,248,0],fix:[],order:[],nm:{},cmd:fwCmd0(),mod:fwM0(),tlt:fwT0()},seen={};
   for(const c of f.ch){let k=c.role;
     if(k==='fixed'){k='fix'+(++fwFix);F.fix.push({k,n:c.name||'Канал',v:b8(c.val)})}
     else{if(seen[k]||!FWN[k])return null;seen[k]=1;
@@ -3609,7 +3619,8 @@ function fwRender(){const F=FW,num=(id,v)=>`<input class="num" type="number" min
   <fieldset class="fwfs"${F.ro?' disabled':''}>
   <div class="fwr"><label class="f">Производитель<input id="fw_mk" value="${esc(F.maker)}" placeholder="например, EastSun"></label><label class="f">Модель<input id="fw_md" value="${esc(F.model)}" placeholder="например, ES-L32"></label></div>
   <div class="fwg">
-  ${card('pos_hi','Позиция мотора',null,`<div class="seg"><button data-b="16"${F.bits===16?' class="on"':''}>16 бит · 2 канала</button><button data-b="8"${F.bits===8?' class="on"':''}>8 бит · 1 канал</button><button data-b="0"${F.bits===0?' class="on"':''}>Нет — только команды</button></div>${F.bits?`<div class="v" style="margin-top:6px"><span>Ход троса <input class="num" type="number" min="0" max="100" step="0.1" id="fw_trv" value="${F.trv||''}" placeholder="общий"> м</span><span class="hint" id="fw_trvh">${F.trv?'1 м ≈ DMX '+(256/F.trv).toFixed(1)+' (грубо)':'пусто — «Ход лебёдки» из «⚙ Размеры»'}</span></div>`:''}`,F.bits?'16 бит — плавнее: канал «грубо» и канал «точно» (fine). Смотрите режим в инструкции лебёдки.':'Прибор без канала позиции — едет по командам (как рулонный подъём RollUp): пульт держит значение команды, пока она действует.')}
+  ${card('pos_hi','Позиция мотора',null,`<div class="seg"><button data-b="16"${F.bits===16?' class="on"':''}>16 бит · 2 канала</button><button data-b="8"${F.bits===8?' class="on"':''}>8 бит · 1 канал</button><button data-b="0"${F.bits===0?' class="on"':''}>Нет — только команды</button></div>${F.bits?`<div class="v" style="margin-top:6px"><span>Ход троса <input class="num" type="number" min="0" max="100" step="0.1" id="fw_trv" value="${F.trv||''}" placeholder="общий"> м</span><span class="hint" id="fw_trvh">${F.trv?'1 м ≈ DMX '+(256/F.trv).toFixed(1)+' (грубо)':'пусто — «Ход лебёдки» из «⚙ Размеры»'}</span></div>
+    <div class="v"><span>Скорость <input class="num" type="number" min="0" max="500" step="1" id="fw_vmx" value="${F.vmx||''}" placeholder="—"> см/с</span><span class="hint">при «Скорость» 100% — для расчёта времени</span></div>`:''}`,F.bits?'16 бит — плавнее: канал «грубо» и канал «точно» (fine). Смотрите режим в инструкции лебёдки.':'Прибор без канала позиции — едет по командам (как рулонный подъём RollUp): пульт держит значение команды, пока она действует.')}
   ${F.bits?'':card('cmd','Команды',null,'<div class="fwcr fwch"><span></span><span>вкл</span><span>выкл</span></div>'+FWCK.map(k=>{const c=fwCmd()[k];return`<div class="fwcr"><label><input type="checkbox" data-ck="${k}"${c[0]?' checked':''}> ${FWN[k]}</label>${c[0]?`<input class="num" type="number" min="0" max="255" data-con="${k}" value="${c[1]}" title="Значение, пока команда действует"><input class="num" type="number" min="0" max="255" data-coff="${k}" value="${c[2]}" title="Значение без команды">`:'<i></i><i></i>'}</div>`}).join(''),'Отметьте команды, для которых у прибора есть свой DMX-канал. У Gerriets RollUp: вкл 255, выкл 0; позиции 1–3 записываются на самом блоке RollUp.')}
   ${card('safety','Safety — включение мотора',F.saf[0],`<div class="v"><span>Вкл ${num('fw_s1',F.saf[1])}</span><span>Выкл ${num('fw_s2',F.saf[2])}</span></div><div class="v"><span><label><input type="checkbox" id="fw_sr"${F.srst?' checked':''}> Reset здесь же</label></span>${F.srst?`<span>${num('fw_srv',F.srst[0])}</span><span>держать <input class="num" type="number" min="0.5" max="30" step="0.5" id="fw_srh" value="${F.srst[1]}"> с</span>`:''}</div>`,'У EastSun: вкл 130, выкл 0. У VDF с наклоном: вкл 153 (77 / 153 / 230 — медленно / средне / быстро), выкл 0, Reset 252 на 8 с.')}
   ${card('speed','Скорость',F.spd[0],`<div class="v"><span>Быстро ${num('fw_v1',F.spd[1])}</span><span>Медленно ${num('fw_v2',F.spd[2])}</span></div><div class="v"><span><label><input type="checkbox" id="fw_brk"${F.brk!=null?' checked':''}> Тормоз здесь же</label></span>${F.brk!=null?'<span>'+num('fw_bv',F.brk)+'</span>':''}</div>`,'У EastSun наоборот: 1 — быстро, 255 — медленно. У VDF: 0 — тормоз, пока моторы выключены; 1 — медленно, 255 — быстро.')}
@@ -3661,6 +3672,7 @@ function fwRender(){const F=FW,num=(id,v)=>`<input class="num" type="number" min
   $('#fw_moff')&&($('#fw_moff').oninput=e=>{fwM()[3]=b8(e.target.value);fwStrip()});
   $('#fw_mr')&&($('#fw_mr').onchange=e=>{fwM()[4]=e.target.checked?[255,8]:null;fwRender()});
   $('#fw_mrv')&&($('#fw_mrv').oninput=e=>{fwM()[4][0]=b8(e.target.value);fwStrip()});
+  $('#fw_vmx')&&($('#fw_vmx').oninput=e=>{F.vmx=+e.target.value||''});
   $('#fw_trv')&&($('#fw_trv').oninput=e=>{F.trv=+e.target.value||'';$('#fw_trvh').textContent=F.trv?'1 м ≈ DMX '+(256/F.trv).toFixed(1)+' (грубо)':'пусто — «Ход лебёдки» из «⚙ Размеры»'});
   $('#fw_mkick')&&($('#fw_mkick').onchange=e=>{fwM()[5]=e.target.checked?1:0});
   $('#fw_mrh')&&($('#fw_mrh').oninput=e=>{fwM()[4][1]=Math.max(0.5,Math.min(30,+e.target.value||2))});
@@ -3680,7 +3692,7 @@ function fwSave(){const F=FW;if(!F.maker.trim()&&!F.model.trim()){toast('Впи�
   const ch=fwKeys().map(k=>k==='mode'?(M=>({name:fwName(k),role:'mode',opts:M[1].map(o=>[o[0]||'Режим',o[1]]),def:M[2],...(M[3]!=null?{off:M[3]}:{}),...(M[4]?{reset:M[4][0],hold:M[4][1]}:{}),...(M[5]?{kick:true}:{})}))(fwM()):k==='tilt'?(T=>({name:fwName(k),role:'tilt',level:T[1],lmin:T[2],lmax:T[3],rmin:T[7]?T[1]:T[4],rmax:T[7]?T[1]:T[5],deg:T[6]}))(fwT())
     :k==='tilt2'?(T=>({name:fwName(k),role:'tilt2',level:T[1],lmin:T[1],lmax:T[1],rmin:T[4],rmax:T[5],deg:T[6]}))(fwT()):k.startsWith('cmd_')?{name:fwName(k),role:k,on:fwCmd()[k][1],off:fwCmd()[k][2]}:k==='safety'?{name:fwName(k),role:'safety',on:F.saf[1],off:F.saf[2],...(F.srst?{reset:F.srst[0],hold:F.srst[1]}:{})}:k==='speed'?{name:fwName(k),role:'speed',fast:F.spd[1],slow:F.spd[2],...(F.brk!=null?{brake:F.brk}:{})}:k==='reset'?{name:fwName(k),role:'reset',val:F.rst[1],idle:F.rst[2]}
     :FWN[k]?{name:fwName(k),role:k}:(f=>({name:f.n||'Канал',role:'fixed',val:f.v}))(F.fix.find(x=>x.k===k)));
-  const f={id:F.id||'u'+Date.now().toString(36),maker:F.maker.trim(),model:F.model.trim(),mode:fwMode(),ch,...(+F.trv>0&&F.bits?{travel:+F.trv}:{})};
+  const f={id:F.id||'u'+Date.now().toString(36),maker:F.maker.trim(),model:F.model.trim(),mode:fwMode(),ch,...(+F.trv>0&&F.bits?{travel:+F.trv}:{}),...(+F.vmx>0&&F.bits?{vmax:+F.vmx}:{})};
   const lib=F.id?show.library.map(x=>x.id===F.id?f:x):[...show.library,f],n=F.id?fwUse(F.id):0,moved=n&&F.src&&F.src.ch.length!==ch.length;
   saveCfg({library:lib}).then(r=>{if(!r.ok)return;fwClose();
     toast(F.id?'Прибор «'+fixLabel(f)+'» сохранён'+(moved?' — число каналов изменилось, проверьте адреса в патче':''):'Прибор «'+fixLabel(f)+'» создан — выберите его в патче',!!moved)})}
