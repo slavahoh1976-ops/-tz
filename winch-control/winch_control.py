@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Кинетика 1.23 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
+Кинетика 1.24 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
 
 Запуск:
     python winch_control.py            — откроется пульт в браузере
@@ -15,7 +15,7 @@ import argparse, base64, json, math, os, random, socket, struct, subprocess, sys
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-VERSION = '1.23'
+VERSION = '1.24'
 EXE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
 
 
@@ -845,7 +845,7 @@ class Engine:
             ids.add(w['id'])
             if w['id'] not in self.rt:
                 self.rt[w['id']] = {'pos': w['home'], 'fade': None, 'fx': None, 'speed': float(dv['speed']),
-                                    'reset_until': 0.0, 'out': [], 'cmd': None, 'tilt': 0.0, 'tfade': None, 'tout': None, 'mode': None}
+                                    'reset_until': 0.0, 'out': [], 'cmd': None, 'tilt': 0.0, 'tfade': None, 'tout': None, 'mode': None, 'ovr': {}}
         for k in list(self.rt):
             if k not in ids:
                 del self.rt[k]
@@ -1070,6 +1070,7 @@ class Engine:
         for r in self.rt.values():
             r['fade'], r['fx'], r['cmd'] = None, None, None
             r['tfade'] = None
+            r['ovr'] = {}
 
     def api_teach(self, b, now):
         self.teach = set(self.ids(b.get('ids'))) if b.get('on') else set()
@@ -1079,6 +1080,7 @@ class Engine:
         if not self.armed:                       # после выключения моторов команды не возобновляются сами
             for r in self.rt.values():
                 r['cmd'] = None
+                r['ovr'] = {}                    # и ручной тест каналов снимается
 
     def api_align(self, b, now):
         """Запомнить выравнивание: лебёдки экрана выставлены так, что экран (ферма) висит ровно.
@@ -1162,6 +1164,24 @@ class Engine:
                 n += 1
         if not n:
             raise ValueError('У выделенных лебёдок нет канала «Режим движения»')
+
+    def api_override(self, b, now):
+        """Ручной тест каналов: держать на канале ch (1…) лебёдки id значение value (0–255); value null — снять;
+        clear — снять все. Действует только при включённых моторах; «Стоп» и выключение моторов снимают тест."""
+        if b.get('clear'):
+            for r in self.rt.values():
+                r['ovr'] = {}
+            return
+        m = int(fnum(b.get('id'), -1))
+        if m not in self.rt:
+            raise ValueError('Нет такой лебёдки')
+        ch = int(fnum(b.get('ch'), 0))
+        if ch < 1 or ch > 32:
+            raise ValueError('Номер канала 1…32')
+        if b.get('value') is None:
+            self.rt[m]['ovr'].pop(ch, None)
+        else:
+            self.rt[m]['ovr'][ch] = b255(b.get('value'), 0)
 
     def api_tilt(self, b, now):
         """Наклон лебёдок с каналом «Наклон»: tilt −100 (влево) … 0 (ровно) … +100 (вправо), или abs {id: значение}."""
@@ -1643,6 +1663,10 @@ class Engine:
                     out.append(to[role])
                 else:
                     out.append(c['val'])
+            if r['ovr'] and self.armed:            # ручной тест каналов (вкладка «Каналы») — поверх всего
+                for ch, v in r['ovr'].items():
+                    if ch <= len(out):
+                        out[ch - 1] = v
             r['out'] = out
             buf = unis.get(w['universe'])
             if buf is None:
@@ -1744,6 +1768,7 @@ class Engine:
                 'cmd': {w: r['cmd'] for w, r in self.rt.items() if r.get('cmd')},
                 'tilt': {w: round(r['tilt'], 2) for w, r in self.rt.items() if r['tilt'] or r['tfade']},
                 'mode': {w: r['mode'] for w, r in self.rt.items() if r['mode'] is not None},
+                'ovr': {w: r['ovr'] for w, r in self.rt.items() if r['ovr']},
                 'seq': sq, 'lastPreset': self.last_preset,
                 'tc': tcs, 'teach': sorted(self.teach),
                 'stats': dict(self.stats), 'ifaces': self.ifaces,
@@ -2246,6 +2271,7 @@ main:not(.pright) aside{order:-1;border-left:0;border-right:1px solid var(--ln)}
 .pgseg{display:flex;grid-column:2 / 4;flex-wrap:wrap;height:auto}#pgmode button{flex:1 1 auto;padding:6px 6px;white-space:nowrap}
 .tinvl{display:inline-flex;align-items:center;gap:1px;margin-left:4px;font-size:11px;color:var(--mu);white-space:nowrap}
 .tiltctl{grid-column:2 / 4;display:flex;gap:4px;align-items:stretch}.tiltctl button{padding:6px 9px;min-width:38px;font-size:13px;touch-action:none;user-select:none}.tiltctl input{flex:1;min-width:0;text-align:center;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.tiltsub{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.tiltsub button{padding:2px 9px;font-size:12px}
+.ovrt{border-collapse:collapse;font-size:12px;margin:6px 0}.ovrt td{padding:2px 6px}.ovrt .num{width:64px}.dmx td.ov{background:#ffb02040;color:var(--ac);font-weight:600}
 .fdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle;flex:none;box-shadow:0 0 0 1px #0006}
 .cell.fx .ball{background:radial-gradient(circle at 35% 30%,#fff,#8ff3ea 30%,#13a395 80%);box-shadow:0 0 14px #3dd6c655}
 .cell.fx .cable{background:var(--ac2)}
@@ -3245,7 +3271,17 @@ function tabCh(){
   <h4>DMX выход</h4>
   <div style="overflow-x:auto"><table class="dmx"><thead><tr><th>Лб</th><th>U.Адр</th>${[...Array(maxc)].map((_,i)=>`<th class="n">${i+1}</th>`).join('')}</tr></thead><tbody>
   ${show.winches.map(w=>{const fx=fixOf(w);return`<tr data-id="${w.id}"${sel.has(w.id)?' class="cur"':''} title="${esc(fixLabel(fx))}"><td>${esc(w.name)}</td><td>${w.universe}.${w.address}</td>${[...Array(maxc)].map((_,i)=>`<td class="n"${fx.ch[i]?` title="${esc(fx.ch[i].name)}"`:''}>${fx.ch[i]?'–':''}</td>`).join('')}</tr>`}).join('')}</tbody></table></div>
-  <p class="hint">Наведите на ячейку — название канала прибора.</p>`;
+  <p class="hint">Наведите на ячейку — название канала прибора. Жёлтые ячейки — ручной тест.</p>
+  ${(()=>{const w=wById(f);if(!w)return'<h4>Ручной тест каналов</h4><p class="hint">Выделите одну лебёдку — здесь можно вручную задать любой её канал (проверка прибора на площадке).</p>';const fx=fixOf(w),ov=(st&&st.ovr&&st.ovr[w.id])||{};
+   return`<h4>Ручной тест каналов — ${esc(w.name)}</h4><p class="hint">Значение уходит в канал как есть, поверх программы, пока включены моторы. «Стоп» и «Моторы выкл» снимают тест. Пример для T5F: CH3 255 (скорость макс), CH4 230 (быстро), CH5 130 (наклон).</p>
+   <table class="ovrt">${fx.ch.map((c,i)=>`<tr><td class="n">CH${i+1}</td><td>${esc(c.name)}</td><td><input class="num" type="number" min="0" max="255" data-ovc="${i+1}" value="${ov[i+1]??''}" placeholder="—"></td><td><button class="ghost" data-ovx="${i+1}" title="Снять">✕</button></td></tr>`).join('')}</table>
+   <div class="row"><button id="ovclr">Снять ручной тест со всех</button></div>`})()}`;
+  const ovw=wById(f);
+  $$('#tab [data-ovc]').forEach(x=>{const go=()=>{if(x.value===''){api('/api/override',{id:ovw.id,ch:+x.dataset.ovc,value:null});return}
+    if(!st.armed)toast('Тест действует при включённых моторах',true);api('/api/override',{id:ovw.id,ch:+x.dataset.ovc,value:clamp(Math.round(+x.value),0,255)})};
+    x.onchange=go;x.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go()}}});
+  $$('#tab [data-ovx]').forEach(b=>b.onclick=()=>{const x=$(`#tab [data-ovc="${b.dataset.ovx}"]`);if(x)x.value='';api('/api/override',{id:ovw.id,ch:+b.dataset.ovx,value:null})});
+  $('#ovclr')&&($('#ovclr').onclick=()=>api('/api/override',{clear:true}).then(()=>{toast('Ручной тест снят');renderTab()}));
   const sendSpd=throttle(v=>api('/api/speed',{ids:ids(),value:v}),60);
   bindRng(el,()=>{if(sel.size)sendSpd(O.chp.spd)});
   const en=v=>{if(!sel.size)return toast('Выделите лебёдки',true);saveCfg({winches:show.winches.map(w=>sel.has(w.id)?{...w,enabled:v}:w)})};
@@ -3254,7 +3290,7 @@ function tabCh(){
   $('#cen').onclick=()=>en(true);$('#cdis').onclick=()=>en(false);
   $('#crst').onclick=askReset;
 }
-function liveCh(){$$('.dmx tr[data-id]').forEach(tr=>{const o=st.out[tr.dataset.id]||[];[...tr.children].slice(2).forEach((td,i)=>td.textContent=o[i]??'')})}
+function liveCh(){$$('.dmx tr[data-id]').forEach(tr=>{const o=st.out[tr.dataset.id]||[],ov=(st.ovr&&st.ovr[tr.dataset.id])||{};[...tr.children].slice(2).forEach((td,i)=>{td.textContent=o[i]??'';td.classList.toggle('ov',ov[i+1]!=null)})})}
 
 /* Поиск Art-Net гейтов (ArtPoll) */
 let pollLast=null;
