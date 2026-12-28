@@ -1,19 +1,19 @@
 {
- "version": "4.7.4",
- "notes": "«ПК в синхронизации»: убрать ПК из списка можно только с кодом администратора.",
+ "version": "4.7.5",
+ "notes": "Режим администратора в Настройках: удалять ПК из синхронизации и проекты из «Последних» можно только с паролем администратора.",
  "mac": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Mac.zip",
-  "sha256": "5d288cea6a646bef3dc5e3ed5578dd98cb95efc6137d1d6bc42d065ba7d1f794"
+  "sha256": "c8a767fe55bf5f9fd80283317b055d9fd7b1bf904fca55801fb25742d0353757"
  },
  "windows": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/desktop-latest/LED-Pixel-Mask-Generator-Windows.exe",
-  "sha256": "c22d8301a346fb798169959450afadb3b2757076eb368a478cd182e35bb10a9b"
+  "sha256": "9e54c9ac06069f1bd36d559a2fcedc1a7cf03f40ef988df23b1159ff4242f76d"
  },
  "android": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/android-latest/LED-Mask-Android.apk"
  },
  "windows_setup": {
   "url": "https://github.com/slavahoh1976-ops/-tz/releases/download/windows-setup-latest/LED-Pixel-Mask-Generator-Setup.exe",
-  "sha256": "ec86143a9d5ffcd2e9f2d0da6c9f54470674bfee8c8ee01947115ab49ce60918"
+  "sha256": "c30b3bd08bf9aa9daeb851cf58467e11e5a482685784eaa86ba9b55be737579d"
  }
 }
