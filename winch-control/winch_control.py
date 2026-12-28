@@ -2623,7 +2623,10 @@ $$('.move [data-p]').forEach(b=>b.onclick=()=>{if(!sel.size)return toast('Выд
 
 /* ---------- верхняя панель ---------- */
 $('#arm').onclick=async()=>{if(!st)return;if(!st.armed&&!await ask('Включить моторы (Safety)?\nЛебёдки поедут к текущим позициям на пульте.'))return;api('/api/arm',{on:!st.armed})};
-const askReset=async()=>{const n=sel.size?sel.size:'ВСЕ';if(await ask(`Отправить Reset на ${n} лебёдк(и) на ${show.device.reset_time} с?\nЗначение Reset берётся из прибора в библиотеке.`))api('/api/reset',{ids:ids()})};
+const askReset=async()=>{const ws=sel.size?show.winches.filter(w=>sel.has(w.id)):show.winches;if(!ws.length)return toast('Нет лебёдок',true);
+  const hold=w=>Math.max(+show.device.reset_time||0,...fixOf(w).ch.filter(c=>c.role==='safety'&&c.reset!=null).map(c=>+c.hold||0)),hs=[...new Set(ws.map(hold))].sort((a,b)=>a-b);
+  const who=sel.size?(ws.length<=8?'лебёдки '+ws.map(w=>w.name).join(', '):ws.length+' выделенных лебёдок'):'ВСЕ лебёдки ('+ws.length+')';
+  if(await ask(`Reset на ${who}?\nСигнал сброса держится ${hs.join(' / ')} с, значение — из прибора в библиотеке.${sel.size?'':'\n\nНичего не выделено — сброс уйдёт на все.'}`))api('/api/reset',{ids:ws.map(w=>w.id)}).then(r=>r.ok&&toast('Reset: '+(sel.size?ws.map(w=>w.name).slice(0,8).join(', ')+(ws.length>8?'…':''):'все')))};
 $('#hrst').onclick=()=>askReset();
 $('#home').onclick=()=>api('/api/home',{ids:sel.size?ids():null,fade:fadeVal()});
 $('#stop').onclick=()=>{api('/api/stop');toast('СТОП — всё замерло на месте')};
