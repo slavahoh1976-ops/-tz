@@ -2302,6 +2302,7 @@ main:not(.pright) aside{order:-1;border-left:0;border-right:1px solid var(--ln)}
 .tinvl{display:inline-flex;align-items:center;gap:1px;margin-left:4px;font-size:11px;color:var(--mu);white-space:nowrap}
 .tiltctl{grid-column:2 / 4;display:flex;gap:4px;align-items:stretch}.tiltctl button{padding:6px 9px;min-width:38px;font-size:13px;touch-action:none;user-select:none}.tiltctl input{flex:1;min-width:0;text-align:center;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.tiltsub{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.tiltsub button{padding:2px 9px;font-size:12px}
 .ovrt{border-collapse:collapse;font-size:12px;margin:6px 0}.ovrt td{padding:2px 6px}.ovrt .num{width:64px}.dmx td.ov{background:#ffb02040;color:var(--ac);font-weight:600}
+.tiltmodel{margin:2px 0 4px 86px;max-width:260px}.tiltsvg{width:100%;height:auto;display:block}.tiltsvg .tb{fill:var(--p3);stroke:var(--ln)}.tiltsvg .tc{stroke:#aab4c3;stroke-width:1.5}.tiltsvg .tbar{stroke:#7bd88f;stroke-width:6;stroke-linecap:round}.tiltsvg .tlev{stroke:var(--mu);stroke-width:1;stroke-dasharray:3 4;opacity:.5}.tiltsvg .tt{fill:var(--tx);font-size:12px;text-anchor:middle;font-variant-numeric:tabular-nums}
 .fdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle;flex:none;box-shadow:0 0 0 1px #0006}
 .cell.fx .ball{background:radial-gradient(circle at 35% 30%,#fff,#8ff3ea 30%,#13a395 80%);box-shadow:0 0 14px #3dd6c655}
 .cell.fx .cable{background:var(--ac2)}
@@ -2622,10 +2623,10 @@ function draw3d(){
     for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4];if(a&&b)items.push({z:(a[2]+b[2])/2+1,f:()=>line(a,b,'rgba(90,101,116,.55)',Math.max(1.5,0.08*F/((a[2]+b[2])/2)))})}}
   const inObj={};show.objects.forEach((o,oi)=>o.members.forEach(m=>inObj[m]=oi));
   v3pick=[];
-  for(const wv of show.winches){const o=G[wv.id];if(!o)continue;const top=P(o.x,o.y,o.z),hk=P(o.x,hook(wv.id),o.z);if(!top||!hk)continue;{const tc=tiltCh(wv);if(tc){const a=tiltOf(wv)/100*tc.deg*Math.PI/180,L=0.45,hy=hook(wv.id),e1=P(o.x-L*Math.cos(a),hy+L*Math.sin(a),o.z),e2=P(o.x+L*Math.cos(a),hy-L*Math.sin(a),o.z);if(e1&&e2)items.push({z:hk[2]-0.02,f:()=>{g.strokeStyle=fixColor(wv.fixture);g.lineCap='round';g.lineWidth=Math.max(2,0.05*F/hk[2]);g.beginPath();g.moveTo(e1[0],e1[1]);g.lineTo(e2[0],e2[1]);g.stroke()}})}}const fxOn=!!st?.fxOf?.[wv.id],sl=sel.has(wv.id);
+  for(const wv of show.winches){const o=G[wv.id];if(!o)continue;const top=P(o.x,o.y,o.z),hk=P(o.x,hook(wv.id),o.z);if(!top||!hk)continue;const tc=tiltCh(wv);if(tc){const a=tiltDeg(wv)*Math.PI/180,hy=hook(wv.id),B=sv=>P(o.x+sv*Math.cos(a),hy-sv*Math.sin(a),o.z),e1=B(-0.5),e2=B(0.5),k1=B(-0.25),k2=B(0.25),t1=P(o.x-0.25,o.y,o.z),t2=P(o.x+0.25,o.y,o.z);if(e1&&e2&&k1&&k2&&t1&&t2){const fxOn0=!!st?.fxOf?.[wv.id];items.push({z:(top[2]+hk[2])/2,f:()=>{const lw=Math.max(1,0.012*F/hk[2]),cc=fxOn0?'rgba(61,214,198,.9)':'rgba(170,180,195,.75)';line(t1,k1,cc,lw);line(t2,k2,cc,lw)}});items.push({z:hk[2]-0.02,f:()=>{g.strokeStyle=fixColor(wv.fixture);g.lineCap='round';g.lineWidth=Math.max(2,0.05*F/hk[2]);g.beginPath();g.moveTo(e1[0],e1[1]);g.lineTo(e2[0],e2[1]);g.stroke()}})}}const fxOn=!!st?.fxOf?.[wv.id],sl=sel.has(wv.id);
     if(v3arr){const fl0=P(o.x,0,o.z);if(fl0)items.push({z:fl0[2]+0.2,f:()=>{line(hk,fl0,sl?'rgba(255,176,32,.5)':'rgba(255,255,255,.12)',1,[3,4]);g.fillStyle=sl?'#ffb020':'rgba(255,255,255,.35)';g.beginPath();g.arc(fl0[0],fl0[1],sl?4:2.5,0,7);g.fill();
       if(sl&&wv.id===Math.min(...sel)){g.font='10px system-ui';g.fillText(`x ${o.x.toFixed(2)}  z ${o.z.toFixed(2)}  y ${o.y.toFixed(2)}`,fl0[0]+6,fl0[1]+12)}}})}
-    items.push({z:(top[2]+hk[2])/2,f:()=>{line(top,hk,fxOn?'rgba(61,214,198,.9)':'rgba(170,180,195,.75)',Math.max(1,0.012*F/hk[2]));const b=Math.max(2.5,0.09*F/top[2]);g.fillStyle=sl?'#ffb020':'#8a94a3';g.fillRect(top[0]-b,top[1]-b*0.6,b*2,b*1.2)}});
+    items.push({z:(top[2]+hk[2])/2,f:()=>{if(!tc)line(top,hk,fxOn?'rgba(61,214,198,.9)':'rgba(170,180,195,.75)',Math.max(1,0.012*F/hk[2]));const b=Math.max(2.5,0.09*F/top[2]);g.fillStyle=sl?'#ffb020':'#8a94a3';g.fillRect(top[0]-b,top[1]-b*0.6,b*2,b*1.2)}});
     if(inObj[wv.id]==null){const r=Math.max(3,0.17*F/hk[2]);items.push({z:hk[2]-0.01,f:()=>{const gr=g.createRadialGradient(hk[0]-r*.35,hk[1]-r*.35,r*.1,hk[0],hk[1],r);gr.addColorStop(0,'#fff');const wc=fixColor(wv.fixture);gr.addColorStop(.35,fxOn?'#8ff3ea':mixW(wc,.45));gr.addColorStop(1,fxOn?'#13a395':darkC(wc,.2));g.fillStyle=gr;g.beginPath();g.arc(hk[0],hk[1],r,0,7);g.fill();if(sl){g.strokeStyle='#fff';g.lineWidth=2;g.stroke()}}});
       v3pick.push({ids:[wv.id],x:hk[0],y:hk[1],r:Math.max(10,r+4),z:hk[2]},{ids:[wv.id],x:top[0],y:top[1],r:9,z:top[2]})}
     if(F/hk[2]>16){const lb=P(o.x,o.y+0.25,o.z);if(lb)items.push({z:lb[2]-1,f:()=>{g.fillStyle=sl?'#ffb020':'rgba(231,234,239,.8)';g.font=`600 ${Math.min(13,Math.max(9,0.22*F/lb[2]))}px system-ui`;g.textAlign='center';g.fillText(wv.name,lb[0],lb[1]);g.textAlign='left'}})}}
@@ -2845,7 +2846,7 @@ function live(){
   const arm=$('#arm');arm.className=st.armed?'on':'';arm.textContent=st.armed?'● МОТОРЫ ВКЛ':'МОТОРЫ ВЫКЛ';
   if(document.activeElement!==$('#master')){$('#master').value=Math.round(st.master*100);$('#masterv').textContent=Math.round(st.master*100)+'%'}
   const CM=st.cmd||{};
-  for(const id in cells){const c=cells[id],p=st.pos[id]??0,tc=tiltCh(wById(+id));c.el.classList.toggle('tl',!!tc);if(tc)c.el.style.setProperty('--tilt',(tiltOf(wById(+id))/100*tc.deg).toFixed(1)+'deg');c.ball.style.top=p+'%';c.cable.style.height=p+'%';c.val.textContent=isCmdW(wById(+id))?(CMDS[CM[id]]||'■'):(Math.abs(p-Math.round(p))<0.05?Math.round(p):p.toFixed(1))+'%';c.el.classList.toggle('fx',!!st.fxOf[id]);c.el.classList.toggle('pg',PG.ids.has(+id))}
+  for(const id in cells){const c=cells[id],p=st.pos[id]??0,tc=tiltCh(wById(+id));c.el.classList.toggle('tl',!!tc);if(tc)c.el.style.setProperty('--tilt',tiltDeg(wById(+id)).toFixed(1)+'deg');c.ball.style.top=p+'%';c.cable.style.height=p+'%';c.val.textContent=isCmdW(wById(+id))?(CMDS[CM[id]]||'■'):(Math.abs(p-Math.round(p))<0.05?Math.round(p):p.toFixed(1))+'%';c.el.classList.toggle('fx',!!st.fxOf[id]);c.el.classList.toggle('pg',PG.ids.has(+id))}
   syncMpos();
   if($('#tab .cmdbox')){const cw=ids().find(i=>isCmdW(wById(i))),cur=cw!=null?(CM[cw]||''):null;$$('#tab [data-cmd]').forEach(b=>b.classList.toggle('on',b.dataset.cmd===cur&&cur!==''))}
   const tp=$('#tcpill');if(st.tc&&st.tc.en){tp.hidden=false;tp.textContent='TC '+fmtTC(st.tc.t,show.timecode.fps)}else tp.hidden=true;
@@ -2881,6 +2882,14 @@ const tiltOf=w=>(st&&st.tilt&&st.tilt[w.id])||0;
 const TREP={tm:null,iv:null},TACC={};
 function tiltStop(){clearTimeout(TREP.tm);clearInterval(TREP.iv);TREP.tm=TREP.iv=null}
 ['pointerup','pointercancel','blur'].forEach(ev=>window.addEventListener(ev,tiltStop));
+// угол наклона для картинки, градусы: знак подобран по лебёдке (в 1.27 картинка шла в обратную сторону)
+const TILT_VIS=-1;
+const tiltDeg=w=>{const tc=tiltCh(w);return tc?TILT_VIS*tiltOf(w)/100*tc.deg:0};
+// мини-модель T5F: корпус, два троса (0,5 м), перекладина 1 м под углом
+function tiltSvg(deg,label){const a=deg*Math.PI/180,cx=120,cy=66,h=62,d=32,ca=Math.cos(a),sa=Math.sin(a),P=s=>[cx+s*ca,cy+s*sa];
+  const [l1,l2]=[P(-d),P(d)],[b1,b2]=[P(-h),P(h)];
+  return`<svg viewBox="0 0 240 96" class="tiltsvg"><rect x="${cx-48}" y="4" width="96" height="16" rx="3" class="tb"/><line x1="${cx-d}" y1="20" x2="${l1[0].toFixed(1)}" y2="${l1[1].toFixed(1)}" class="tc"/><line x1="${cx+d}" y1="20" x2="${l2[0].toFixed(1)}" y2="${l2[1].toFixed(1)}" class="tc"/>
+  <line x1="${b1[0].toFixed(1)}" y1="${b1[1].toFixed(1)}" x2="${b2[0].toFixed(1)}" y2="${b2[1].toFixed(1)}" class="tbar"/><line x1="${cx-h}" y1="${cy}" x2="${cx+h}" y2="${cy}" class="tlev"/><text x="${cx}" y="92" class="tt">${label}</text></svg>`}
 function apiTilt(b){pgAdd(b.abs?Object.keys(b.abs):(b.ids||[]));return api('/api/tilt',b)}
 function apiMode(b){pgAdd(b.ids||[]);return api('/api/mode',b)}
 const safTxt=w=>{const c=safCh(w);return w.enabled?(c?c.on+' вкл':'вкл'):(c?c.off+' стоп':'стоп')};
@@ -2902,6 +2911,7 @@ function tabProg(){
   <div class="pgsub">характер движения · DMX ${c.opts.map(o=>o[1]).join(' / ')}${I.some(i=>!modeCh(wById(i)))?' · только у лебёдок с этим каналом':''}</div>`})()}
   ${(()=>{const tw=I.map(wById).filter(w=>tiltCh(w));if(!tw.length)return'';const ni=tw.filter(w=>w.tinv).length;
    return`<div class="pgrow"><span>Наклон</span><div class="tiltctl"><button data-tst="-10" title="Влево на 10 % (держите — непрерывно)">◀◀</button><button data-tst="-1" title="Влево на 1 %">◀</button><input type="number" id="pgtiltv" min="-100" max="100" step="1" title="−100 влево … 0 ровно … +100 вправо, %. Впишите и Enter"><button data-tst="1" title="Вправо на 1 %">▶</button><button data-tst="10" title="Вправо на 10 % (держите — непрерывно)">▶▶</button></div></div>
+  <div class="tiltmodel" id="pgtmodel"></div>
   <div class="pgsub tiltsub"><button id="pgtlev">0 — ровно</button><button id="pgtinv" class="${ni===tw.length?'tglon':''}" title="Лебёдка висит развёрнутой — поменять влево/вправо у выделенных">⇄ Инверт${ni&&ni<tw.length?' ('+ni+' из '+tw.length+')':ni?' вкл':''}</button><span>% · − влево, + вправо · уходит сразу, скорость наклона = «Скорость» и «Режим» · Ctrl + колесо</span></div>
   ${tw.some(w=>{const c=modeCh(w);return c&&c.kick})?(()=>{const k=show.device.tkick||{m:'mode',d:0.1,t:0.3};return`<div class="pgrow"><span>Толчок</span><select id="pgkm" style="grid-column:2 / 4" title="Что делать при каждом новом наклоне, чтобы лебёдка взяла скорость заново">
     ${[['mode','Сменой режима (Быстро → Средне → назад)'],['brake','Через тормоз (CH4 → 0 → назад)'],['nudge','Сдвиг CH4 на 1–2'],['speed','Скоростью (CH3 на 1–2)'],['off','Выкл']].map(([v,n])=>`<option value="${v}"${k.m===v?' selected':''}>${n}</option>`).join('')}</select></div>
@@ -2965,6 +2975,8 @@ function liveProg(){const I=ids(),f=document.activeElement;
     if(f!==$('#pgpos'))$('#pgpos').value=av;if(f!==$('#pgposd'))$('#pgposd').value=pos2dmx(w0,st.pos[I[0]]??0);
     if(f!==$('#pgspd'))$('#pgspd').value=sp;const sd=spd2dmx(w0,sp);if(f!==$('#pgspdd'))$('#pgspdd').value=sd??'';
     const tw=I.map(wById).filter(w=>tiltCh(w));if(tw.length&&$('#pgtiltv')&&f!==$('#pgtiltv')){const tv=Math.round(tw.reduce((a,w)=>a+tiltOf(w),0)/tw.length);$('#pgtiltv').value=tv}
+    if(tw.length&&$('#pgtmodel')){const w=tw[0],t=Math.round(tiltOf(w)),dg=Math.abs(tiltOf(w)/100*tiltCh(w).deg),lab=t<0?`◀ влево ${dg.toFixed(1)}° · ${t}%`:t>0?`вправо ${dg.toFixed(1)}° ▶ · +${t}%`:'ровно · 0°',key=t+'|'+tiltDeg(w).toFixed(1);
+      const m=$('#pgtmodel');if(m.dataset.k!==key){m.dataset.k=key;m.innerHTML=tiltSvg(tiltDeg(w),lab+(tw.length>1?` · ${w.name}`:''))}}
     const mw=I.map(wById).filter(w=>modeCh(w));if(mw.length)$$('#pgmode [data-md]').forEach(b=>b.classList.toggle('on',mw.every(w=>modeOf(w)===+b.dataset.md)))}
   $$('#pgtab tr[data-id]').forEach(tr=>{const id=tr.dataset.id,w=wById(id);if(!w)return;const p=st.pos[id]??0,sp=st.spd[id]??60;
     tr.querySelector('[data-c=p]').textContent=p.toFixed(1);const pd=tr.querySelector('[data-c=pd]'),sd=tr.querySelector('[data-c=sd]');
