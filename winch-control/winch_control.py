@@ -2118,6 +2118,7 @@ main:not(.pright) aside{order:-1;border-left:0;border-right:1px solid var(--ln)}
 .cell .lbl{border-bottom:2px solid var(--wc,transparent);padding-bottom:1px}
 .polltab{width:100%;border-collapse:collapse;margin:8px 0;font-size:12px}.polltab th{text-align:left;color:var(--mu);font-weight:500;padding:3px 4px}.polltab td{padding:5px 4px;border-top:1px solid var(--ln);vertical-align:top}.polltab tr.dim{opacity:.5}.polltab button{padding:3px 8px;font-size:12px}
 .uchip{display:inline-block;padding:1px 5px;border-radius:4px;background:var(--p3);color:var(--mu);font-size:11px;margin:1px}.uchip.on{background:#ffb02033;color:var(--ac);font-weight:600}
+.nudgetip{position:fixed;z-index:60;pointer-events:none;background:var(--p1);border:1px solid var(--ac);color:var(--tx);font-size:12px;padding:3px 8px;border-radius:6px;box-shadow:0 4px 14px #0008;font-variant-numeric:tabular-nums}.nudgetip[hidden]{display:none}
 .fdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle;flex:none;box-shadow:0 0 0 1px #0006}
 .cell.fx .ball{background:radial-gradient(circle at 35% 30%,#fff,#8ff3ea 30%,#13a395 80%);box-shadow:0 0 14px #3dd6c655}
 .cell.fx .cable{background:var(--ac2)}
@@ -2601,6 +2602,16 @@ function renderStage(){
   fitStage();markSel();
 }
 let cwPref=(()=>{try{return localStorage.getItem('cellW')||'auto'}catch(e){return'auto'}})();
+/* колесо мыши над лебёдкой в 2D — точная подстройка её высоты (экран — целиком, если не включён выбор отдельных) */
+const nudge={};let nudgeTip=null;
+$('#stage').addEventListener('wheel',e=>{const c=e.target.closest('.cell');if(!c||!st)return;e.preventDefault();
+  const id=+c.dataset.id,w=wById(id);if(!w||isCmdW(w))return;const d=e.deltaY||e.deltaX;if(!d)return;
+  const step=e.altKey?2:e.shiftKey?0.1:0.5,dir=d>0?1:-1,now=Date.now(),grp=expand([id]).filter(i=>!isCmdW(wById(i)));
+  const abs={};grp.forEach(i=>{const n=nudge[i],base=n&&now-n.t<1500?n.v:(st.pos[i]??0);const v=Math.round(clamp(base+dir*step,0,100)*100)/100;nudge[i]={v,t:now};abs[i]=v});
+  api('/api/move',{abs,fade:0});
+  const v=abs[id];c.title='';if(!nudgeTip){nudgeTip=document.createElement('div');nudgeTip.className='nudgetip';document.body.appendChild(nudgeTip)}
+  nudgeTip.textContent=`${w.name}${grp.length>1?' (экран, '+grp.length+')':''}: ${v.toFixed(step<0.5?1:1)}%  · шаг ${step}%`;nudgeTip.style.left=(e.clientX+14)+'px';nudgeTip.style.top=(e.clientY+12)+'px';nudgeTip.hidden=false;
+  clearTimeout(nudgeTip.tm);nudgeTip.tm=setTimeout(()=>nudgeTip.hidden=true,1200)},{passive:false});
 function fitStage(){if(!show)return;const s=$('#stage'),n=show.winches.length||1,cols=Math.min(show.layout.cols,n),rows=Math.ceil(n/cols);
   const auto=clamp(Math.floor((s.clientWidth-24-(cols-1)*4)/cols),24,64),cw=cwPref==='auto'?auto:+cwPref;
   s.style.setProperty('--cw',cw+'px');s.classList.toggle('narrow',cw<36);s.style.setProperty('--th',clamp((s.clientHeight-28)/rows-70,70,380)+'px');
@@ -2644,7 +2655,7 @@ function live(){
   const arm=$('#arm');arm.className=st.armed?'on':'';arm.textContent=st.armed?'● МОТОРЫ ВКЛ':'МОТОРЫ ВЫКЛ';
   if(document.activeElement!==$('#master')){$('#master').value=Math.round(st.master*100);$('#masterv').textContent=Math.round(st.master*100)+'%'}
   const CM=st.cmd||{};
-  for(const id in cells){const c=cells[id],p=st.pos[id]??0;c.ball.style.top=p+'%';c.cable.style.height=p+'%';c.val.textContent=isCmdW(wById(+id))?(CMDS[CM[id]]||'■'):Math.round(p)+'%';c.el.classList.toggle('fx',!!st.fxOf[id]);c.el.classList.toggle('pg',PG.ids.has(+id))}
+  for(const id in cells){const c=cells[id],p=st.pos[id]??0;c.ball.style.top=p+'%';c.cable.style.height=p+'%';c.val.textContent=isCmdW(wById(+id))?(CMDS[CM[id]]||'■'):(Math.abs(p-Math.round(p))<0.05?Math.round(p):p.toFixed(1))+'%';c.el.classList.toggle('fx',!!st.fxOf[id]);c.el.classList.toggle('pg',PG.ids.has(+id))}
   syncMpos();
   if($('#tab .cmdbox')){const cw=ids().find(i=>isCmdW(wById(i))),cur=cw!=null?(CM[cw]||''):null;$$('#tab [data-cmd]').forEach(b=>b.classList.toggle('on',b.dataset.cmd===cur&&cur!==''))}
   const tp=$('#tcpill');if(st.tc&&st.tc.en){tp.hidden=false;tp.textContent='TC '+fmtTC(st.tc.t,show.timecode.fps)}else tp.hidden=true;
