@@ -94,8 +94,8 @@ BUILTIN_FIXTURES = [
     # VDF Kinetic T5F — одна лебёдка, два барабана на перекладине 1 м; наклон = разница высот концов, его скорость
     # задают те же CH3 (скорость) и CH4 (режим). Проверено на лебёдке: CH5 128 — ровно, 1 — влево до упора, 255 — вправо
     # до упора (даташит писал 0–5 / 6–130 / 131–255 — на деле не так); CH4: 77 — быстро, 153 — средне, 230 — медленно.
-    # весь ход DMX 0–255 = 12 м (1 м ≈ CH1 21,3 = 256/12, по пользователю)
-    {'id': 'vdf-a5', 'maker': 'VDF', 'model': 'T5F', 'mode': 'A · 5CH · 16 бит', 'builtin': True, 'travel': 12, 'vmax': 40, 'hang': 12, 'ch': [
+    # весь ход DMX 0–65535 = 11,28 м: замер пользователя — при ходе 12 м «1 м» дал 94 см → 12 × 0,94 (1 м ≈ CH1 22,7)
+    {'id': 'vdf-a5', 'maker': 'VDF', 'model': 'T5F', 'mode': 'A · 5CH · 16 бит', 'builtin': True, 'travel': 11.28, 'vmax': 40, 'hang': 12, 'ch': [
         {'name': 'Подъём', 'role': 'pos_hi'}, {'name': 'Подъём fine', 'role': 'pos_lo'},
         {'name': 'Тормоз и скорость', 'role': 'speed', 'fast': 255, 'slow': 1, 'brake': 0},
         {'name': 'Скорость и Reset', 'role': 'mode', 'opts': [['Медленно', 230], ['Средне', 153], ['Быстро', 77]],
@@ -3250,7 +3250,7 @@ function jogStart(dir,fast){jogStop();if(!sel.size)return toast('Выделит�
   jog.timer=setInterval(()=>{const dt=(performance.now()-jog.t0)/1000-0.25;if(dt<=0)return;const t={};for(const i in jog.base)t[i]=clamp(jog.base[i]+jog.dir*jog.rate*dt,0,100);jog.moved=true;apiMove({abs:t,fade:0})},40)}
 function jogStop(){if(!jog)return;clearInterval(jog.timer);if(!jog.moved){const t={};for(const i in jog.base)t[i]=clamp(jog.base[i]+jog.dir*0.1,0,100);apiMove({abs:t,fade:0})}jog=null}
 const TRV=()=>+(show.layout.v3d?.travel??6);
-// ход конкретной лебёдки, м: свой у прибора (T5F: 12 м на весь DMX, 1 м ≈ CH1 21,3) или общий «Ход лебёдки» из «⚙ Размеры»
+// ход конкретной лебёдки, м: свой у прибора (T5F: 11,28 м на весь DMX по замеру, 1 м ≈ CH1 22,7) или общий «Ход лебёдки» из «⚙ Размеры»
 const TRVw=w=>(w&&+fixOf(w).travel)||TRV();
 const posM=(w,p)=>(p/100*TRVw(w));
 const fmtM=m=>m.toFixed(2)+' м';
@@ -3570,7 +3570,7 @@ const FWT={
   es5:{maker:'EastSun',model:'ES-L32',bits:16,saf:[1,130,0],spd:[1,1,255],rst:[1,248,0],fix:[],order:['safety','pos_hi','pos_lo','speed','reset']},
   es4:{maker:'EastSun',model:'ES-L32',bits:8,saf:[1,130,0],spd:[1,1,255],rst:[1,248,0],fix:[],order:['safety','pos8','speed','reset']},
   vdf3:{maker:'VDF',model:'Kinetic H2',bits:16,saf:[0,130,0],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[],mod:[1,[['Медленно',230],['Средне',153],['Быстро',77]],1,0,[252,8],0],order:['pos_hi','pos_lo','speed','mode']},
-  vdf5:{maker:'VDF',model:'T5F',trv:12,vmx:40,hang:12,bits:16,saf:[0,130,0],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[],mod:[1,[['Медленно',230],['Средне',153],['Быстро',77]],1,0,[252,8],1],tlt:[1,128,128,1,128,255,25,0],order:['pos_hi','pos_lo','speed','mode','tilt']},
+  vdf5:{maker:'VDF',model:'T5F',trv:11.28,vmx:40,hang:12,bits:16,saf:[0,130,0],spd:[1,255,1],brk:0,rst:[0,255,0],fix:[],mod:[1,[['Медленно',230],['Средне',153],['Быстро',77]],1,0,[252,8],1],tlt:[1,128,128,1,128,255,25,0],order:['pos_hi','pos_lo','speed','mode','tilt']},
   zero:{maker:'',model:'',bits:16,saf:[0,255,0],spd:[1,255,0],rst:[0,255,0],fix:[],order:['pos_hi','pos_lo','speed']},
   roll:{maker:'Gerriets',model:'RollUp',bits:0,saf:[0,255,0],spd:[1,255,0],rst:[0,255,0],fix:[],cmd:{cmd_up:[1,255,0],cmd_down:[1,255,0],cmd_p1:[1,255,0],cmd_p2:[1,255,0],cmd_p3:[1,255,0]},order:['cmd_up','cmd_down','speed','cmd_p1','cmd_p2','cmd_p3']}};
 const FWCK=['cmd_up','cmd_down','cmd_p1','cmd_p2','cmd_p3'];
