@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Кинетика 1.25 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
+Кинетика 1.26 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
 
 Запуск:
     python winch_control.py            — откроется пульт в браузере
@@ -15,7 +15,7 @@ import argparse, base64, json, math, os, random, socket, struct, subprocess, sys
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-VERSION = '1.25'
+VERSION = '1.26'
 EXE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
 
 
@@ -292,6 +292,10 @@ def normalize(s):
     fix_ids = BUILTIN_IDS | lids
     dv['reset_time'] = clamp(fnum(dv['reset_time'], 2), 0.2, 10)
     dv['speed'] = clamp(fnum(dv['speed'], 60), 1, 100)
+    # «подталкивание» при наклоне (VDF T5F берёт скорость наклона только при смене CH4): способ, задержка, длительность, с
+    tk = dv.get('tkick') if isinstance(dv.get('tkick'), dict) else {}
+    dv['tkick'] = {'m': tk.get('m') if tk.get('m') in ('mode', 'brake', 'nudge', 'speed', 'off') else 'mode',
+                   'd': round(clamp(fnum(tk.get('d'), 0.1), 0, 2), 2), 't': round(clamp(fnum(tk.get('t'), 0.3), 0.05, 2), 2)}
     s['layout']['cols'] = int(clamp(fnum(s['layout']['cols'], 8), 1, 64))
     v3 = s['layout'].get('v3d')
     if v3 is not None:
@@ -849,7 +853,7 @@ class Engine:
             ids.add(w['id'])
             if w['id'] not in self.rt:
                 self.rt[w['id']] = {'pos': w['home'], 'fade': None, 'fx': None, 'speed': float(dv['speed']),
-                                    'reset_until': 0.0, 'out': [], 'cmd': None, 'tilt': 0.0, 'tfade': None, 'tout': None, 'mode': None, 'ovr': {}, 'kick_until': 0.0, 'kick_n': 0}
+                                    'reset_until': 0.0, 'out': [], 'cmd': None, 'tilt': 0.0, 'tfade': None, 'tout': None, 'mode': None, 'ovr': {}, 'kick_at': 0.0, 'kick_until': 0.0, 'kick_n': 0}
         for k in list(self.rt):
             if k not in ids:
                 del self.rt[k]
@@ -1146,7 +1150,9 @@ class Engine:
             return False
         t = clamp(fnum(t), -100, 100)
         if abs(t - (r['tfade']['to'] if r['tfade'] else r['tilt'])) >= 0.5:
-            r['kick_until'], r['kick_n'] = now + 0.3, r['kick_n'] + 1
+            tk = self.show['device']['tkick']
+            r['kick_at'] = now + tk['d']
+            r['kick_until'], r['kick_n'] = r['kick_at'] + tk['t'], r['kick_n'] + 1
         if fade <= 0:
             r['tilt'], r['tfade'] = t, None
         else:
@@ -1630,7 +1636,11 @@ class Engine:
             v16 = int(round(raw * 65535))
             sp = clamp(r['speed'] * self.master, 0, 100)
             out = []
-            for c in fixmap.get(w['fixture'], BUILTIN_FIXTURES[0])['ch']:
+            chs = fixmap.get(w['fixture'], BUILTIN_FIXTURES[0])['ch']
+            km = self.show['device']['tkick']['m']
+            kick = (km != 'off' and r['kick_at'] <= now < r['kick_until'] and self.armed and w['enabled']
+                    and any(c['role'] == 'mode' and c.get('kick') for c in chs))
+            for c in chs:
                 role = c['role']
                 if role == 'safety':
                     if 'reset' in c and now < r['reset_until']:
@@ -1646,7 +1656,11 @@ class Engine:
                 elif role == 'speed' and 'brake' in c and not (self.armed and w['enabled']):
                     out.append(c['brake'])      # моторы выключены — тормоз (VDF «Brake & speed»)
                 elif role == 'speed':   # ES-L32: fast=1, slow=255 (инверсия)
-                    out.append(c['slow'] if sp <= 0 else int(round(c['slow'] + (c['fast'] - c['slow']) * sp / 100)))
+                    v = c['slow'] if sp <= 0 else int(round(c['slow'] + (c['fast'] - c['slow']) * sp / 100))
+                    if kick and km == 'speed':
+                        d = 1 + r['kick_n'] % 2
+                        v = v - d if v > d else v + d
+                    out.append(v)
                 elif role == 'reset':
                     out.append(c['val'] if now < r['reset_until'] else c['idle'])
                 elif role in CMD_ROLES:
@@ -1660,9 +1674,14 @@ class Engine:
                     else:
                         mi = c['def'] if r['mode'] is None else min(r['mode'], len(c['opts']) - 1)
                         v = c['opts'][mi][1]
-                        if c.get('kick') and now < r['kick_until']:
-                            d = 1 + r['kick_n'] % 2       # каждый новый шаг — другое значение (229 / 228 при 230)
-                            v = v - d if v >= d else v + d
+                        if kick and c.get('kick'):
+                            if km == 'mode' and len(c['opts']) > 1:      # соседний режим (Быстро → Средне) и обратно
+                                v = c['opts'][mi - 1 if mi > 0 else mi + 1][1]
+                            elif km == 'brake':                           # на миг тормоз (0)
+                                v = c.get('off', 0)
+                            elif km == 'nudge':                           # сдвиг на 1–2, режим тот же
+                                d = 1 + r['kick_n'] % 2
+                                v = v - d if v >= d else v + d
                         out.append(v)
                 elif role in ('tilt', 'tilt2'):
                     # при выключенных моторах наклон держит последнее отправленное значение (не дёргается сам)
@@ -2882,7 +2901,10 @@ function tabProg(){
   <div class="pgsub">характер движения · DMX ${c.opts.map(o=>o[1]).join(' / ')}${I.some(i=>!modeCh(wById(i)))?' · только у лебёдок с этим каналом':''}</div>`})()}
   ${(()=>{const tw=I.map(wById).filter(w=>tiltCh(w));if(!tw.length)return'';const ni=tw.filter(w=>w.tinv).length;
    return`<div class="pgrow"><span>Наклон</span><div class="tiltctl"><button data-tst="-10" title="Влево на 10 % (держите — непрерывно)">◀◀</button><button data-tst="-1" title="Влево на 1 %">◀</button><input type="number" id="pgtiltv" min="-100" max="100" step="1" title="−100 влево … 0 ровно … +100 вправо, %. Впишите и Enter"><button data-tst="1" title="Вправо на 1 %">▶</button><button data-tst="10" title="Вправо на 10 % (держите — непрерывно)">▶▶</button></div></div>
-  <div class="pgsub tiltsub"><button id="pgtlev">0 — ровно</button><button id="pgtinv" class="${ni===tw.length?'tglon':''}" title="Лебёдка висит развёрнутой — поменять влево/вправо у выделенных">⇄ Инверт${ni&&ni<tw.length?' ('+ni+' из '+tw.length+')':ni?' вкл':''}</button><span>% · − влево, + вправо · уходит сразу, скорость наклона = «Скорость» и «Режим» · Ctrl + колесо</span></div>`})()}
+  <div class="pgsub tiltsub"><button id="pgtlev">0 — ровно</button><button id="pgtinv" class="${ni===tw.length?'tglon':''}" title="Лебёдка висит развёрнутой — поменять влево/вправо у выделенных">⇄ Инверт${ni&&ni<tw.length?' ('+ni+' из '+tw.length+')':ni?' вкл':''}</button><span>% · − влево, + вправо · уходит сразу, скорость наклона = «Скорость» и «Режим» · Ctrl + колесо</span></div>
+  ${tw.some(w=>{const c=modeCh(w);return c&&c.kick})?(()=>{const k=show.device.tkick||{m:'mode',d:0.1,t:0.3};return`<div class="pgrow"><span>Толчок</span><select id="pgkm" style="grid-column:2 / 4" title="Что делать при каждом новом наклоне, чтобы лебёдка взяла скорость заново">
+    ${[['mode','Сменой режима (Быстро → Средне → назад)'],['brake','Через тормоз (CH4 → 0 → назад)'],['nudge','Сдвиг CH4 на 1–2'],['speed','Скоростью (CH3 на 1–2)'],['off','Выкл']].map(([v,n])=>`<option value="${v}"${k.m===v?' selected':''}>${n}</option>`).join('')}</select></div>
+  <div class="pgsub tiltsub">задержка <input class="num" type="number" id="pgkd" min="0" max="2000" step="50" value="${Math.round(k.d*1000)}" style="width:62px"> мс · длительность <input class="num" type="number" id="pgkt" min="50" max="2000" step="50" value="${Math.round(k.t*1000)}" style="width:62px"> мс · для всех T5F шоу</div>`})():''}`})()}
   <div class="pgrow"><span>Мотор</span><div class="row" style="margin:0;gap:6px"><button id="pgen" title="Safety: мотор включён">▶ Вкл</button><button id="pgdis" class="pgstop" title="Safety: мотор выключен — лебёдка стоит, даже когда моторы включены">■ Стоп</button></div><span class="hint" id="pgsaf"></span></div>
   <div class="pgsub">Safety: ${w0&&safCh(w0)?`DMX ${safCh(w0).on} = вкл · ${safCh(w0).off} = стоп`:'у прибора нет канала Safety'}${st&&!st.armed?' · общая кнопка «МОТОРЫ» сейчас выключена':''}</div>
   <div class="pgrow"><span>Сброс</span><button id="pgrst" title="Reset выделенных лебёдок (значение из прибора)">⟲ Reset выделенных</button><span class="hint">поиск нуля / сброс мотора</span></div>
@@ -2910,6 +2932,9 @@ function tabProg(){
     // наклон уходит сразу: лебёдка сама едет к углу со скоростью CH3/CH4 (дробление на шаги её только тормозит)
     $('#pgtiltv').onchange=e=>{if(!need())return;const v=clamp(Math.round(+e.target.value||0),-100,100);e.target.value=v;apiTilt({ids:ids(),tilt:v,fade:0})};
     $('#pgtlev').onclick=()=>{if(!need())return;$('#pgtiltv').value=0;apiTilt({ids:ids(),tilt:0,fade:0})};
+    const kSave=()=>{const k={m:$('#pgkm').value,d:clamp((+$('#pgkd').value||0)/1000,0,2),t:clamp((+$('#pgkt').value||300)/1000,0.05,2)};
+      saveCfg({device:{...show.device,tkick:k}}).then(r=>r.ok&&toast('Толчок: '+$('#pgkm').selectedOptions[0].textContent+(k.m!=='off'?` · задержка ${Math.round(k.d*1000)} мс · ${Math.round(k.t*1000)} мс`:'')))};
+    if($('#pgkm')){$('#pgkm').onchange=kSave;$('#pgkd').onchange=kSave;$('#pgkt').onchange=kSave}
     $('#pgtinv').onclick=()=>{if(!need())return;const tw=tws(),on=!tw.every(w=>w.tinv),idset=new Set(tw.map(w=>w.id));
       saveCfg({winches:show.winches.map(w=>idset.has(w.id)?{...w,tinv:on}:w)}).then(r=>{if(r.ok){toast((on?'Инверт наклона включён: ':'Инверт наклона выключен: ')+tw.map(w=>w.name).join(', '));renderTab()}})}}
   $('#pgmid').onclick=()=>need()&&apiMove({ids:ids(),pos:50,fade:F()});
