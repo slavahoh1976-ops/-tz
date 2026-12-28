@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Кинетика 1.19 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
+Кинетика 1.20 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
 
 Запуск:
     python winch_control.py            — откроется пульт в браузере
@@ -15,7 +15,7 @@ import argparse, base64, json, math, os, random, socket, struct, subprocess, sys
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-VERSION = '1.19'
+VERSION = '1.20'
 EXE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
 
 
@@ -427,6 +427,104 @@ def artdmx(seq, uni, data):
             + struct.pack('<H', uni & 0x7FFF) + struct.pack('>H', len(data)) + bytes(data))
 
 
+def artpoll_packet():
+    # ArtPoll (Art-Net 4): флаги 0x02 — присылать ArtPollReply при изменениях, приоритет диагностики 0
+    return b'Art-Net\x00' + struct.pack('<H', 0x2000) + struct.pack('>H', 14) + bytes([0x02, 0x00])
+
+
+def parse_pollreply(data, src_ip):
+    """Разбор ArtPollReply → словарь узла (гейта) или None."""
+    if len(data) < 207 or data[:8] != b'Art-Net\x00' or struct.unpack('<H', data[8:10])[0] != 0x2100:
+        return None
+    txt = lambda b: b.split(b'\x00', 1)[0].decode('latin-1', 'replace').strip()
+    ip = '.'.join(str(x) for x in data[10:14])
+    if ip == '0.0.0.0':
+        ip = src_ip
+    net, sub = data[18] & 0x7F, data[19] & 0x0F
+    nports = min(4, data[173])
+    outs, ins = [], []
+    for i in range(nports):
+        pt = data[174 + i]
+        if pt & 0x80:
+            outs.append((net << 8) | (sub << 4) | (data[190 + i] & 0x0F))
+        if pt & 0x40:
+            ins.append((net << 8) | (sub << 4) | (data[186 + i] & 0x0F))
+    mac = ':'.join('%02X' % x for x in data[201:207]) if len(data) >= 207 else ''
+    bind_index = data[211] if len(data) > 211 else 0
+    return {'ip': ip, 'from': src_ip, 'short': txt(data[26:44]), 'long': txt(data[44:108]),
+            'report': txt(data[108:172]), 'outs': outs, 'ins': ins, 'mac': mac,
+            'oem': '%04X' % struct.unpack('>H', data[20:22])[0], 'bi': bind_index}
+
+
+def poll_targets(bind=''):
+    """Куда слать ArtPoll: общий broadcast и broadcast каждой сети компьютера (2.x / 10.x — класс A, остальные /24)."""
+    t = ['255.255.255.255']
+    for ip in ([bind] if bind else local_ips()):
+        a = ip.split('.')
+        if len(a) != 4:
+            continue
+        t.append(a[0] + '.255.255.255' if a[0] in ('2', '10') else '.'.join(a[:3]) + '.255')
+    return list(dict.fromkeys(t))
+
+
+def artpoll_discover(bind='', wait=2.5):
+    """Найти Art-Net узлы в сети. Ответы ловим своим сокетом на 6454 и приёмником таймкода, если он занял порт."""
+    found, errs = {}, []
+
+    def add(d, src):
+        n = parse_pollreply(d, src)
+        if n:
+            found[(n['ip'], n['bi'])] = n
+
+    if ENGINE is not None:
+        ENGINE.poll_sink = add
+    socks = []
+    try:
+        for port in (6454, 0):      # 6454 — по стандарту гейты отвечают сюда; 0 — запасной, если порт занят
+            try:
+                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                s.bind((bind or '', port))
+                s.settimeout(0.15)
+                socks.append(s)
+                break
+            except OSError as e:
+                errs.append(str(e))
+        if not socks:
+            raise OSError('не удалось открыть сетевой порт: ' + '; '.join(errs))
+        pkt = artpoll_packet()
+        sent = 0
+        for rep in range(2):                     # два захода — UDP может потеряться
+            for t in poll_targets(bind):
+                try:
+                    socks[0].sendto(pkt, (t, 6454))
+                    sent += 1
+                except OSError as e:
+                    errs.append('%s: %s' % (t, e))
+            end = time.monotonic() + wait / 2
+            while time.monotonic() < end:
+                try:
+                    d, a = socks[0].recvfrom(2048)
+                    add(d, a[0])
+                except socket.timeout:
+                    pass
+                except OSError:
+                    time.sleep(0.05)
+        if not sent:
+            raise OSError('ArtPoll не отправлен: ' + '; '.join(errs[-3:]))
+    finally:
+        if ENGINE is not None:
+            ENGINE.poll_sink = None
+        for s in socks:
+            s.close()
+    mine = set(local_ips())
+    nodes = sorted(found.values(), key=lambda n: tuple(int(x) for x in n['ip'].split('.')) + (n['bi'],))
+    for n in nodes:
+        n['self'] = n['ip'] in mine
+    return {'nodes': nodes, 'targets': poll_targets(bind)}
+
+
 def local_ips():
     ips = set()
     try:
@@ -459,6 +557,7 @@ class Engine:
         self.tc = {'rx': None, 'rx_at': 0.0, 'rx_fps': 25, 'err': '', 'prev': None, 'last': None,
                    'run': False, 'base': self.show['timecode']['offset'], 'start': 0.0}
         self.rx_sock, self.rx_port = None, None
+        self.poll_sink = None   # пока идёт поиск гейтов — сюда же отдаются ArtPollReply, пойманные приёмником таймкода
         self.teach = set()          # лебёдки в режиме настройки пределов (пределы временно не действуют)
         self.sync()
 
@@ -1215,6 +1314,13 @@ class Engine:
             except OSError:
                 time.sleep(0.2)
                 continue
+            sink = self.poll_sink
+            if sink and len(data) > 10 and data[:8] == b'Art-Net\x00' and struct.unpack('<H', data[8:10])[0] == 0x2100:
+                try:
+                    sink(data, _[0])
+                except Exception:
+                    pass
+                continue
             if len(data) >= 19 and data[:8] == b'Art-Net\x00' and struct.unpack('<H', data[8:10])[0] == 0x9700 \
                     and self.show['timecode']['source'] == 'artnet':
                 fr, se, mi, ho, ty = data[14], data[15], data[16], data[17], data[18]
@@ -1662,6 +1768,8 @@ class Handler(BaseHTTPRequestHandler):
                 res = update_check()
             elif path == '/api/update_run':
                 res = update_run()
+            elif path == '/api/artpoll':
+                res = artpoll_discover(str(body.get('bind') or '').strip())
             else:
                 res = ENGINE.handle(path, body)
             out = {'ok': True}
@@ -1932,6 +2040,8 @@ main:not(.pright) aside{order:-1;border-left:0;border-right:1px solid var(--ln)}
 .cable{position:absolute;left:50%;top:0;width:1px;background:#7d8796}
 .ball{position:absolute;left:50%;top:0;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,var(--wl,#ffcf6a) 30%,var(--wd,#d98a00) 80%);transform:translate(-50%,-50%);box-shadow:0 0 14px var(--wg,#ffb02055)}
 .cell .lbl{border-bottom:2px solid var(--wc,transparent);padding-bottom:1px}
+.polltab{width:100%;border-collapse:collapse;margin:8px 0;font-size:12px}.polltab th{text-align:left;color:var(--mu);font-weight:500;padding:3px 4px}.polltab td{padding:5px 4px;border-top:1px solid var(--ln);vertical-align:top}.polltab tr.dim{opacity:.5}.polltab button{padding:3px 8px;font-size:12px}
+.uchip{display:inline-block;padding:1px 5px;border-radius:4px;background:var(--p3);color:var(--mu);font-size:11px;margin:1px}.uchip.on{background:#ffb02033;color:var(--ac);font-weight:600}
 .fdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle;flex:none;box-shadow:0 0 0 1px #0006}
 .cell.fx .ball{background:radial-gradient(circle at 35% 30%,#fff,#8ff3ea 30%,#13a395 80%);box-shadow:0 0 14px #3dd6c655}
 .cell.fx .cable{background:var(--ac2)}
@@ -2892,6 +3002,31 @@ function tabCh(){
 }
 function liveCh(){$$('.dmx tr[data-id]').forEach(tr=>{const o=st.out[tr.dataset.id]||[];[...tr.children].slice(2).forEach((td,i)=>td.textContent=o[i]??'')})}
 
+/* Поиск Art-Net гейтов (ArtPoll) */
+let pollLast=null;
+const DEMO_NODES={nodes:[{ip:'2.0.0.21',short:'DMX Gate 1',long:'Пример: 4-портовый гейт (в браузере сеть недоступна)',outs:[0,1,2,3],ins:[],mac:'00:1A:2B:3C:4D:01',bi:1},
+  {ip:'2.0.0.22',short:'DMX Gate 2',long:'Пример: 2-портовый гейт',outs:[4,5],ins:[],mac:'00:1A:2B:3C:4D:02',bi:1},
+  {ip:'2.0.0.50',short:'Resolume',long:'Пример: программа без DMX-выходов',outs:[],ins:[],mac:'',bi:1}],targets:['255.255.255.255','2.255.255.255'],demo:true};
+function bcastOf(ip){const a=ip.split('.');return a[0]==='2'||a[0]==='10'?a[0]+'.255.255.255':a.slice(0,3).join('.')+'.255'}
+function ifaceFor(ip){const a=ip.split('.'),cls=a[0]==='2'||a[0]==='10'?1:3;return (show_state_ifaces||[]).find(i=>i.split('.').slice(0,cls).join('.')===a.slice(0,cls).join('.'))||''}
+let show_state_ifaces=[];
+async function artPoll(){const b=$('#apoll'),box=$('#pollres');b.disabled=true;b.textContent='Ищу… 3 с';box.innerHTML='<p class="hint">Рассылаю ArtPoll по всем сетям компьютера…</p>';
+  let r;try{r=window.WC_DEMO?(await new Promise(z=>setTimeout(z,700)),{ok:true,...DEMO_NODES}):await api('/api/artpoll',{bind:$('#abind').value})}catch(e){r={ok:false,error:String(e)}}
+  b.disabled=false;b.textContent='🔍 Найти Art-Net гейты';if(!r.ok){box.innerHTML=`<p class="hint" style="color:var(--bad)">Поиск не удался: ${esc(r.error||'')}</p>`;return}
+  pollLast=r;renderPoll()}
+function renderPoll(){const box=$('#pollres'),r=pollLast;if(!box||!r)return;const used=[...new Set(show.winches.map(w=>w.universe))].sort((a,b)=>a-b),gates=r.nodes.filter(n=>n.outs.length&&!n.self);
+  const covered=new Set(gates.flatMap(n=>n.outs)),miss=used.filter(u=>!covered.has(u)),cur=$('#aip')?.value||'';
+  const uchip=u=>`<span class="uchip${used.includes(u)?' on':''}" title="${used.includes(u)?'Этот universe есть в патче':'В патче не используется'}">U${u}</span>`;
+  const bc=[...new Set(gates.map(n=>bcastOf(n.ip)))];
+  box.innerHTML=`${r.demo?'<p class="hint" style="color:var(--ac)">В браузере сеть недоступна — ниже пример. В установленной программе здесь будут ваши гейты.</p>':''}
+  ${r.nodes.length?`<table class="ptab polltab"><tr><th>Гейт</th><th>IP</th><th>Выходы DMX</th><th></th></tr>${r.nodes.map((n,i)=>`<tr${n.self?' class="dim"':''}><td><b>${esc(n.short||'—')}</b><div class="hint">${esc(n.long||'')}${n.mac?' · '+n.mac:''}</div></td><td>${n.ip}${n.self?'<div class="hint">этот компьютер</div>':''}</td><td>${n.outs.length?n.outs.map(uchip).join(' '):'<span class="hint">нет — программа или вход</span>'}</td><td>${n.outs.length&&!n.self?`<button data-pick="${i}"${cur===n.ip?' class="tglon"':''}>${cur===n.ip?'✓ выбран':'Выбрать'}</button>`:''}</td></tr>`).join('')}</table>`
+   :`<p class="hint">Никто не ответил. Проверьте: гейт включён и в той же сети (например, 2.x.x.x и маска 255.0.0.0), выбрана нужная сетевая карта, брандмауэр пропускает программу.</p>`}
+  ${gates.length>1&&bc.length===1?`<div class="row"><button data-bc="${bc[0]}"${cur===bc[0]?' class="tglon"':''}>Всем гейтам сразу — ${bc[0]}</button><span class="hint">Несколько гейтов: шлите broadcast в их сеть, тогда каждый возьмёт свои universe.</span></div>`:''}
+  ${used.length?`<p class="hint">В патче universe: ${used.map(u=>'U'+u).join(', ')}.${gates.length?(miss.length?` <b style="color:var(--bad)">Нет гейта с выходом: ${miss.map(u=>'U'+u).join(', ')}</b> — проверьте номера universe на гейте (Net/SubNet/Universe).`:' Все есть на найденных гейтах ✓'):''}</p>`:''}`;
+  $$('#pollres [data-pick]').forEach(b=>b.onclick=()=>pollUse(r.nodes[+b.dataset.pick].ip));
+  $$('#pollres [data-bc]').forEach(b=>b.onclick=()=>pollUse(b.dataset.bc))}
+function pollUse(ip){$('#aip').value=ip;const f=ip==='255.255.255.255'?'':ifaceFor(ip);if(f&&$('#abind'))$('#abind').value=f;
+  saveCfg({artnet:{ip,bind:$('#abind').value,port:+$('#aport').value,fps:+$('#afps').value,enabled:$('#aen').checked}}).then(r=>{if(r.ok){toast('Art-Net → '+ip+($('#abind').value?' через '+$('#abind').value:''));renderPoll()}})}
 /* Настройки */
 let patchFix=null,patchN=8;
 // следующий свободный DMX-адрес после всех стоящих лебёдок
@@ -2908,7 +3043,8 @@ function tabSet(){
   <div class="row"><span class="t" style="width:110px">IP / broadcast</span><input id="aip" list="iplist" value="${esc(a.ip)}"><datalist id="iplist"><option value="255.255.255.255"><option value="2.255.255.255"><option value="10.255.255.255"><option value="192.168.1.255"><option value="192.168.0.255"><option value="127.0.0.1"></datalist></div>
   <div class="row"><span class="t" style="width:110px">Сетевая карта</span><select id="abind" style="flex:1"><option value="">авто</option>${[...new Set([...st.ifaces,a.bind].filter(Boolean))].map(i=>`<option${i===a.bind?' selected':''}>${i}</option>`).join('')}</select></div>
   <div class="row"><span class="t">Порт</span><input class="num" id="aport" type="number" value="${a.port}"><span class="t">FPS</span><input class="num" id="afps" type="number" min="1" max="44" value="${a.fps}"><label class="chk"><input type="checkbox" id="aen"${a.enabled?' checked':''}> отправлять</label></div>
-  <button class="pri" id="asave">Сохранить Art-Net</button>
+  <div class="row"><button class="pri" id="asave">Сохранить Art-Net</button><button id="apoll" title="Разослать ArtPoll и показать, кто ответил">🔍 Найти Art-Net гейты</button></div>
+  <div id="pollres"></div>
   <h4>Общее для лебёдок</h4>
   <div class="row"><span class="t">Reset держать</span><input class="num" id="drt" type="number" min="0.2" step="0.1" value="${d.reset_time}"><span class="t">с</span><span class="t" style="margin-left:10px">Скорость новых</span><input class="num" id="dspd" type="number" min="1" max="100" value="${d.speed}"><span class="t">%</span><button class="pri" id="dsave">Сохранить</button></div>
   <h4>Библиотека приборов</h4>
@@ -2934,6 +3070,7 @@ function tabSet(){
   <h4>Файл шоу</h4>
   <div class="row"><button id="fmenu" class="pri">📁 Шоу: новое, открыть, сохранить…</button></div>
   <p class="hint">Каждое шоу — отдельный файл в папке Shows рядом с программой. Открытое шоу сохраняется автоматически.</p>`;
+  show_state_ifaces=st.ifaces||[];$('#apoll').onclick=()=>artPoll();renderPoll();
   $('#asave').onclick=()=>saveCfg({artnet:{ip:$('#aip').value,bind:$('#abind').value,port:+$('#aport').value,fps:+$('#afps').value,enabled:$('#aen').checked}}).then(r=>r.ok&&toast('Art-Net сохранён'));
   $('#dsave').onclick=()=>saveCfg({device:{reset_time:+$('#drt').value,speed:+$('#dspd').value}}).then(r=>r.ok&&toast('Сохранено'));
   bindLib();
