@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Кинетика 1.30 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
+Кинетика 1.31 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
 
 Запуск:
     python winch_control.py            — откроется пульт в браузере
@@ -15,7 +15,7 @@ import argparse, base64, json, math, os, random, socket, struct, subprocess, sys
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-VERSION = '1.30'
+VERSION = '1.31'
 EXE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
 
 
@@ -2329,7 +2329,10 @@ main:not(.pright) aside{order:-1;border-left:0;border-right:1px solid var(--ln)}
 .ordmenu{position:fixed;z-index:60;width:300px;padding:6px;border-radius:10px;background:var(--p2,#171b21);border:1px solid var(--ln,#2a2f37);box-shadow:0 10px 30px rgba(0,0,0,.5)}.ordmenu button{display:block;width:100%;text-align:left;margin:0 0 4px;padding:8px 10px}.ordmenu small{display:block;color:var(--mu);font-size:11px;margin-top:2px;white-space:normal}.ordmenu p{margin:4px 6px 2px;font-size:11px;color:var(--mu)}
 #stage .cell.odrag{opacity:.4}#stage .cell.odl{box-shadow:inset 3px 0 0 var(--ac)}#stage .cell.odr{box-shadow:inset -3px 0 0 var(--ac)}#stage .cell .lbl{cursor:grab}
 .pgsec{margin:14px 0 6px;padding-top:8px;border-top:1px solid var(--ln,#2a2f37);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);font-weight:600}.pgsec:first-of-type{border-top:0;padding-top:0;margin-top:4px}
-.pgvbox{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:baseline;margin:2px 0 8px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.03)}.pgvbox .pgsub{grid-column:1/-1;margin:0}
+.calc{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 8px;padding:10px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid var(--ln,#2a2f37)}.calch{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:12px;font-weight:600}.calch .hint{font-weight:400}
+.cf{display:flex;flex-direction:column;gap:3px;min-width:0}.cf>span{font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}.cf small{font-size:10.5px;color:var(--mu)}
+.cin{display:flex;align-items:center;gap:4px}.cin input{width:100%;min-width:0;font:600 18px/1.2 ui-monospace,Menlo,Consolas,monospace;padding:6px 8px;color:var(--ac)}.cin b{font-size:12px;color:var(--mu);font-weight:500;white-space:nowrap}.cin input::-webkit-outer-spin-button,.cin input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}.cin input{-moz-appearance:textfield}
+.cgo{grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.calc .pgsub{grid-column:1/-1;margin:0}
 .tinvl{display:inline-flex;align-items:center;gap:1px;margin-left:4px;font-size:11px;color:var(--mu);white-space:nowrap}
 .tiltctl{grid-column:2 / 4;display:flex;gap:4px;align-items:stretch}.tiltctl button{padding:6px 9px;min-width:38px;font-size:13px;touch-action:none;user-select:none}.tiltctl input{flex:1;min-width:0;text-align:center;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.tiltsub{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.tiltsub button{padding:2px 9px;font-size:12px}
 .ovrt{border-collapse:collapse;font-size:12px;margin:6px 0}.ovrt td{padding:2px 6px}.ovrt .num{width:64px}.dmx td.ov{background:#ffb02040;color:var(--ac);font-weight:600}
@@ -2980,7 +2983,12 @@ function tabProg(){
 `:''}
   <div class="pgrow"><span>Скорость ↕</span><input type="range" id="pgspd" min="1" max="100" step="1" title="Скорость подъёма и опускания"><input type="number" class="num" id="pgspdd" min="0" max="255" step="1" title="DMX-значение скорости подъёма"></div>
   <div class="pgsub">${sc?`подъём и опускание · DMX ${sc.fast} = быстро · ${sc.slow} = медленно`:'у прибора нет канала скорости'}</div>
-  ${w0&&fixOf(w0).vmax?`<div class="pgvbox"><span class="pgm" id="pgvel">—</span><span class="hint" id="pgvt"></span><div class="pgsub" id="pgeta">до ${fixOf(w0).vmax} см/с при «Скорость ↕» 100% · общий множитель вверху тоже учитывается</div></div>`:''}
+  ${w0&&fixOf(w0).vmax?`<div class="calc" id="pgcalc"><div class="calch">Расстояние · скорость · время<span class="hint">связаны: вбейте любое — остальное посчитается</span></div>
+   <label class="cf"><span>Расстояние</span><div class="cin"><input type="number" id="cdist" step="0.01" title="− вверх · + вниз, м. Enter — поехать"><b>м</b></div><small>− вверх · + вниз</small></label>
+   <label class="cf"><span>Скорость</span><div class="cin"><input type="number" id="cvel" step="1" min="0" max="${fixOf(w0).vmax}" title="Скорость подъёма/опускания, см/с — меняет «Скорость ↕»"><b>см/с</b></div><small>до ${fixOf(w0).vmax} см/с</small></label>
+   <label class="cf"><span>Время</span><div class="cin"><input type="number" id="ctime" step="0.1" min="0" title="За сколько секунд проехать — скорость подберётся сама"><b>с</b></div><small id="ctmin">—</small></label>
+   <div class="cgo"><button class="pri" id="cgo" title="Проехать расстояние с этой скоростью">▶ Поехать</button><span class="hint" id="cinfo">без учёта разгона и торможения</span></div>
+   <div class="pgsub" id="pgeta"></div></div>`:''}
   ${(()=>{const mws=I.map(wById).filter(w=>modeCh(w));if(!mws.length||mws.every(w=>tiltCh(w)))return'';const mw=mws[0];const c=modeCh(mw);return`<div class="pgrow"><span>Режим</span><div class="seg pgseg" id="pgmode">${c.opts.map((o,i)=>`<button data-md="${i}">${esc(o[0])}</button>`).join('')}</div></div>
   <div class="pgsub">характер движения · DMX ${c.opts.map(o=>o[1]).join(' / ')}${I.some(i=>!modeCh(wById(i)))?' · только у лебёдок с этим каналом':''}</div>`})()}
   ${(()=>{const tw=I.map(wById).filter(w=>tiltCh(w));if(!tw.length)return'';const ni=tw.filter(w=>w.tinv).length;
@@ -3034,6 +3042,19 @@ function tabProg(){
     ids().forEach(i=>{const w=wById(i);if(w&&!isCmdW(w))t[i]=clamp(m/TRVw(w)*100,0,100)});apiMove({abs:t,fade:F()})});
   $('#pgposd').onchange=e=>{if(!need())return;const d=+e.target.value,t={};ids().forEach(i=>{const w=wById(i);t[i]=dmx2pos(w,d*posMax(w)/pmx)});apiMove({abs:t,fade:F()})};
   const ss=throttle(v=>{pgAdd(ids());api('/api/speed',{ids:ids(),value:v})},60);
+  if($('#pgcalc')){const w0=wById(ids()[0]),vm=+fixOf(w0).vmax,vmaxNow=()=>vm*clamp(+(st.master??1),0,1);
+    const setV=v=>{const mx=vmaxNow();if(!mx){toast('Общая скорость вверху на 0 — лебёдки стоят',true);return false}
+      const sp=clamp(v/mx*100,1,100);pgAdd(ids());api('/api/speed',{ids:ids(),value:+sp.toFixed(3)});CALC.vset=mx*sp/100;CALC.vt=Date.now();return true};
+    const ent=e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();if(e.target.id==='cdist')setTimeout(()=>$('#cgo').click(),0)}};
+    ['cdist','cvel','ctime'].forEach(i=>$('#'+i).onkeydown=ent);
+    $('#cdist').onchange=e=>{const d=+e.target.value;if(!isFinite(d))return;CALC.d=d;CALC.w=w0.id;CALC.tick=0};
+    $('#cvel').onchange=e=>{if(!need())return;const v=+e.target.value;if(!(v>0))return toast('Скорость больше 0',true);const mx=vmaxNow();if(v>mx)toast(`Быстрее ${Math.round(mx)} см/с не может`,true);setV(Math.min(v,mx))};
+    $('#ctime').onchange=e=>{if(!need())return;const t=+e.target.value,d=Math.abs(CALC.d||0);if(!d)return toast('Сначала задайте расстояние',true);if(!(t>0))return;
+      let v=d*100/t;const mx=vmaxNow();if(v>mx){toast(`Так быстро нельзя: ${fmtM(d)} — не быстрее ${fmtT(d*100/mx)} (${Math.round(mx)} см/с)`,true);v=mx}setV(v)};
+    $('#cgo').onclick=()=>{if(!need())return;const d=+$('#cdist').value;if(!d)return toast('Задайте расстояние: − вверх, + вниз',true);CALC.d=d;
+      const t={};let cut=0;ids().forEach(i=>{const w=wById(i);if(!w||isCmdW(w))return;const p0=st.pos[i]??0,p=p0+d/TRVw(w)*100,pc=clamp(p,0,100);if(Math.abs(pc-p)>0.01)cut++;t[i]=pc});
+      CALC.go=Date.now();apiMove({abs:t,fade:0});const v=vNow(w0);toast(`Поехали: ${d>0?'▼ вниз':'▲ вверх'} ${fmtM(Math.abs(d))}${v?' ≈ '+fmtT(Math.abs(d)*100/v):''}${cut?' · '+cut+' упрётся в край хода':''}`)};
+  }
   $('#pgspd').oninput=e=>{if(need())ss(+e.target.value)};
   $('#pgspdd').onchange=e=>{if(!need())return;const d=+e.target.value,by={};ids().forEach(i=>{const v=+dmx2spd(wById(i),d).toFixed(3);(by[v]=by[v]||[]).push(i)});pgAdd(ids());for(const v in by)api('/api/speed',{ids:by[v],value:+v})};
   $('#pgclr').onclick=()=>{PG.ids.clear();PG.edit=null;renderTab()};
@@ -3049,14 +3070,21 @@ function tabProg(){
   $('#pgstore').onclick=()=>store(null);
   if(ed){$('#pgupd').onclick=()=>store(ed.id);$('#pgcancel').onclick=()=>{PG.edit=null;PG.ids.clear();renderTab()}}
 }
+const CALC={d:0};
 function liveProg(){const I=ids(),f=document.activeElement;
   const sf=$('#pgsaf');if(sf){const ws=I.map(wById).filter(Boolean),n=ws.filter(w=>w.enabled).length;sf.textContent=!ws.length?'':n===ws.length?'все вкл':n?`вкл ${n} из ${ws.length}`:'все СТОП';$('#pgen').classList.toggle('tglon',!!ws.length&&n===ws.length);$('#pgdis').classList.toggle('stopon',!!ws.length&&n===0)}
   if(I.length){const w0=wById(I[0]),ps=I.map(i=>st.pos[i]??0),av=ps.reduce((a,b)=>a+b,0)/ps.length,sp=st.spd[I[0]]??60;
     if(f!==$('#pgpos'))$('#pgpos').value=av;
     if($('#pgmeter')){const pm=st.pos[I[0]]??0,mm=posM(w0,pm);$('#pgmeter').textContent=fmtM(mm)+(I.length>1?' (лебёдка '+w0.name+')':'');if(f!==$('#pgmv'))$('#pgmv').value=mm.toFixed(2)
-      if($('#pgvel')){const v=vNow(w0);$('#pgvel').textContent=v?Math.round(v)+' см/с':'стоп';$('#pgvt').textContent=v?'1 м за '+fmtT(100/v):'';
-        const mv=$('#pgmv'),tm=+mv.value;if(f===mv&&v&&isFinite(tm)){const dd=Math.abs(tm-mm);$('#pgeta').textContent=`до ${tm.toFixed(2)} м: ${dd.toFixed(2)} м ≈ ${fmtT(dd*100/v)} (без разгона и торможения)`}
-        else if(v)$('#pgeta').textContent=`до ${fixOf(w0).vmax} см/с при «Скорость ↕» 100% · вниз до конца (${fmtM(TRVw(w0)-mm)}) ≈ ${fmtT((TRVw(w0)-mm)*100/v)}, вверх (${fmtM(mm)}) ≈ ${fmtT(mm*100/v)}`}}if(f!==$('#pgposd'))$('#pgposd').value=pos2dmx(w0,st.pos[I[0]]??0);
+      if($('#pgcalc')){const v=Date.now()-(CALC.vt||0)<700&&CALC.vset!=null?CALC.vset:vNow(w0),now=Date.now();
+        // расстояние — последнее перемещение этой лебёдки (ползунок, колесо, высота, пресет…), пока не вбито вручную
+        if(CALC.w!==w0.id){CALC.w=w0.id;CALC.p=pm;CALC.d=CALC.d??0}
+        if(Math.abs(pm-CALC.p)>1e-6){if(now-(CALC.tick||0)>1200)CALC.p0=CALC.p;CALC.tick=now;CALC.d=+(posM(w0,pm)-posM(w0,CALC.p0)).toFixed(3);CALC.p=pm}
+        const d=CALC.d||0;if(f!==$('#cdist'))$('#cdist').value=d?d.toFixed(2):'0';
+        if(f!==$('#cvel'))$('#cvel').value=v?(v<10?v.toFixed(1):Math.round(v)):0;
+        if(f!==$('#ctime'))$('#ctime').value=v&&d?(Math.abs(d)*100/v).toFixed(1):'';
+        const mx=+fixOf(w0).vmax*clamp(+(st.master??1),0,1);$('#ctmin').textContent=d&&mx?'не быстрее '+fmtT(Math.abs(d)*100/mx):'—';
+        if(v)$('#pgeta').textContent=`сейчас ${fmtM(mm)} · вниз до конца (${fmtM(TRVw(w0)-mm)}) ≈ ${fmtT((TRVw(w0)-mm)*100/v)} · вверх (${fmtM(mm)}) ≈ ${fmtT(mm*100/v)}`;else $('#pgeta').textContent='скорость 0 — лебёдка стоит'}}if(f!==$('#pgposd'))$('#pgposd').value=pos2dmx(w0,st.pos[I[0]]??0);
     if(f!==$('#pgspd'))$('#pgspd').value=sp;const sd=spd2dmx(w0,sp);if(f!==$('#pgspdd'))$('#pgspdd').value=sd??'';
     const tw=I.map(wById).filter(w=>tiltCh(w));if(tw.length&&$('#pgtiltv')&&f!==$('#pgtiltv')){const tv=Math.round(tw.reduce((a,w)=>a+tiltOf(w),0)/tw.length);$('#pgtiltv').value=tv}
     if(tw.length&&$('#pgtmodel')){const w=tw[0],t=Math.round(tiltOf(w)),dg=Math.abs(tiltOf(w)/100*tiltCh(w).deg),lab=t<0?`◀ влево ${dg.toFixed(1)}° · ${t}%`:t>0?`вправо ${dg.toFixed(1)}° ▶ · +${t}%`:'ровно · 0°',key=t+'|'+tiltDeg(w).toFixed(1);
