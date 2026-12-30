@@ -2951,7 +2951,7 @@ const TREP={tm:null,iv:null},TACC={};
 function tiltStop(){clearTimeout(TREP.tm);clearInterval(TREP.iv);TREP.tm=TREP.iv=null}
 ['pointerup','pointercancel','blur'].forEach(ev=>window.addEventListener(ev,tiltStop));
 // угол наклона для картинки, градусы: знак подобран по лебёдке (в 1.27 картинка шла в обратную сторону)
-const TILT_VIS=-1;
+const TILT_VIS=1;   // 1.30: «▶ вправо» — правый конец перекладины опускается (по пользователю)
 // с 1.30 инверт наклона виден и на картинке: лебёдка развёрнута — наклон рисуется в обратную сторону, как поедет на деле
 const tiltDeg=w=>{const tc=tiltCh(w);return tc?TILT_VIS*(w.tinv?-1:1)*tiltOf(w)/100*tc.deg:0};
 // мини-модель T5F: корпус, два троса (0,5 м), перекладина 1 м под углом
