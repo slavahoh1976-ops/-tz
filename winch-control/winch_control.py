@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Кинетика 1.31 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
+Кинетика 1.32 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
 
 Запуск:
     python winch_control.py            — откроется пульт в браузере
@@ -15,7 +15,7 @@ import argparse, base64, json, math, os, random, socket, struct, subprocess, sys
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-VERSION = '1.31'
+VERSION = '1.32'
 EXE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
 
 
@@ -864,7 +864,7 @@ class Engine:
         for w in self.show['winches']:
             ids.add(w['id'])
             if w['id'] not in self.rt:
-                self.rt[w['id']] = {'pos': w['home'], 'fade': None, 'fx': None, 'speed': float(dv['speed']),
+                self.rt[w['id']] = {'pos': w['home'], 'est': w['home'], 'fade': None, 'fx': None, 'speed': float(dv['speed']),
                                     'reset_until': 0.0, 'out': [], 'cmd': None, 'tilt': 0.0, 'tfade': None, 'tout': None, 'mode': None, 'ovr': {}, 'kick_at': 0.0, 'kick_until': 0.0, 'kick_n': 0}
         for k in list(self.rt):
             if k not in ids:
@@ -1650,6 +1650,21 @@ class Engine:
                     p = min(tgt, p + step) if tgt > p else max(tgt, p - step)
             p = clamp(p, *lim[w['id']])
             r['pos'] = p
+            # 1.32: где лебёдка на самом деле (примерно) — догоняет цель со своей скоростью vmax (см/с) × «Скорость» × общий
+            vm = fnum(fxc.get('vmax'), 0)
+            e = r.get('est')
+            if vm > 0 and not iscmd:
+                if e is None:
+                    e = p
+                if self.armed and w['enabled']:
+                    trv = fnum(fxc.get('travel')) or fnum((sh['layout'].get('v3d') or {}).get('travel'), 6) or 6
+                    step = vm * clamp(r['speed'] * self.master, 0, 100) / 100.0 / trv * dt    # %/тик
+                    e = p if abs(p - e) <= step else e + (step if p > e else -step)
+                r['est'], r['estv'] = e, True
+                if f:                  # эффект: DMX не обгоняет лебёдку — шлём то, что она реально успевает
+                    p = e
+            else:
+                r['est'], r['estv'] = p, False      # скорость неизвестна — считаем, что лебёдка там, куда послали
             if r['tfade']:
                 td = r['tfade']
                 k = (now - td['t0']) / td['dur'] if td['dur'] > 0 else 1
@@ -1818,6 +1833,7 @@ class Engine:
             return {
                 'version': VERSION, 'show': show_name(self.show_path), 'rev': self.rev, 'armed': self.armed, 'master': self.master,
                 'pos': {w: round(r['pos'], 4) for w, r in self.rt.items()},
+                'est': {w: round(r['est'], 3) for w, r in self.rt.items() if r.get('estv')},
                 'spd': {w: round(r['speed'], 3) for w, r in self.rt.items()},
                 'out': {w: r['out'] for w, r in self.rt.items()},
                 'fx': [{'id': f['id'], 'members': f['members'], 'params': f['params']} for f in self.fx.values()],
@@ -2319,6 +2335,7 @@ main:not(.pright) aside{order:-1;border-left:0;border-right:1px solid var(--ln)}
 .track::before{content:"";position:absolute;left:14%;right:14%;top:-3px;height:3px;background:#3a424e;border-radius:2px}
 .lim{position:absolute;left:28%;right:28%;background:repeating-linear-gradient(45deg,#4a1f22 0 4px,transparent 4px 8px)}
 .cable{position:absolute;left:50%;top:0;width:1px;background:#7d8796}
+.track .tgt{position:absolute;left:14%;right:14%;height:0;border-top:2px dashed var(--ac);opacity:.75;pointer-events:none;transform:translateY(-1px)}.track .tgt::after{content:'цель';position:absolute;right:0;top:-13px;font-size:9px;color:var(--ac);font-style:normal}
 .ball{position:absolute;left:50%;top:0;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,var(--wl,#ffcf6a) 30%,var(--wd,#d98a00) 80%);transform:translate(-50%,-50%);box-shadow:0 0 14px var(--wg,#ffb02055)}
 .cell .lbl{border-bottom:2px solid var(--wc,transparent);padding-bottom:1px}
 .polltab{width:100%;border-collapse:collapse;margin:8px 0;font-size:12px}.polltab th{text-align:left;color:var(--mu);font-weight:500;padding:3px 4px}.polltab td{padding:5px 4px;border-top:1px solid var(--ln);vertical-align:top}.polltab tr.dim{opacity:.5}.polltab button{padding:3px 8px;font-size:12px}
@@ -2328,6 +2345,8 @@ main:not(.pright) aside{order:-1;border-left:0;border-right:1px solid var(--ln)}
 .pgseg{display:flex;grid-column:2 / 4;flex-wrap:wrap;height:auto}#pgmode button{flex:1 1 auto;padding:6px 6px;white-space:nowrap}
 .ordmenu{position:fixed;z-index:60;width:300px;padding:6px;border-radius:10px;background:var(--p2,#171b21);border:1px solid var(--ln,#2a2f37);box-shadow:0 10px 30px rgba(0,0,0,.5)}.ordmenu button{display:block;width:100%;text-align:left;margin:0 0 4px;padding:8px 10px}.ordmenu small{display:block;color:var(--mu);font-size:11px;margin-top:2px;white-space:normal}.ordmenu p{margin:4px 6px 2px;font-size:11px;color:var(--mu)}
 #stage .cell.odrag{opacity:.4}#stage .cell.odl{box-shadow:inset 3px 0 0 var(--ac)}#stage .cell.odr{box-shadow:inset -3px 0 0 var(--ac)}#stage .cell .lbl{cursor:grab}
+.fxlag{margin:8px 0;padding:8px 10px;border-radius:8px;background:#3a2410;border:1px solid #a8621c;color:#ffcf8a;font-size:12px;line-height:1.4}
+.fwpass{margin:6px 0 10px;padding:10px 12px;border-radius:10px;border:1px solid var(--ac);background:rgba(255,176,32,.06)}.fwpass.empty{border-style:dashed}.fwpt{font-weight:600;margin-bottom:6px}.fwpv{display:flex;gap:8px;align-items:center;margin-bottom:4px}.fwpv input{width:110px;font:600 18px ui-monospace,Menlo,Consolas,monospace}
 .pgsec{margin:14px 0 6px;padding-top:8px;border-top:1px solid var(--ln,#2a2f37);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);font-weight:600}.pgsec:first-of-type{border-top:0;padding-top:0;margin-top:4px}
 .calc{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 8px;padding:10px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid var(--ln,#2a2f37)}.calch{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:12px;font-weight:600}.calch .hint{font-weight:400}
 .cf{display:flex;flex-direction:column;gap:3px;min-width:0}.cf>span{font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}.cf small{font-size:10.5px;color:var(--mu)}
@@ -2427,7 +2446,7 @@ tr.next td:first-child{box-shadow:inset 3px 0 0 var(--ac)}
 .sh-it{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--ln);border-radius:8px;margin-bottom:5px;background:var(--p2);cursor:pointer}
 .sh-it:hover{border-color:#4a5462}.sh-it.cur{border-color:var(--ac);cursor:default}.sh-it b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .sh-it .hint{white-space:nowrap}.sh-it button{padding:3px 8px}
-.cell.pg .lbl{color:var(--ac2)}.cell.pg .lbl::after{content:'';display:block;height:2px;margin:1px 2px 0;background:var(--ac2);border-radius:1px}
+.cell.pg .lbl{color:var(--ac2)}.cell.pg .lbl{position:relative}.cell.pg .lbl::after{content:'';position:absolute;left:2px;right:2px;bottom:-4px;height:2px;background:var(--ac2);border-radius:1px}
 .pgbig{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}.pgbig button{padding:12px 0;font-size:14px;font-weight:600}
 .pgrow{display:grid;grid-template-columns:78px 1fr 84px;gap:8px;align-items:center;margin:8px 0}.pgrow span{color:var(--mu)}.pgrow input.num{width:84px}
 .pgsub{font-size:11px;color:var(--mu);margin:-4px 0 6px 86px}
@@ -2656,7 +2675,7 @@ function draw3d(){
   // человек 1.8 м для масштаба
   const hz=GE.z1+1.6,hx=GE.x0-1.2,hd=P(hx,1.62,hz),ft=P(hx,0,hz);if(hd&&ft&&(ft[1]-hd[1])/1.62>3){const sc=(ft[1]-hd[1])/1.62;g.strokeStyle='rgba(138,148,163,.55)';g.lineWidth=Math.max(1,sc*0.09);g.beginPath();g.moveTo(ft[0]-sc*.18,ft[1]);g.lineTo(ft[0],ft[1]-sc*.85);g.lineTo(ft[0]+sc*.18,ft[1]);g.moveTo(ft[0],ft[1]-sc*.85);g.lineTo(ft[0],ft[1]-sc*1.42);g.moveTo(ft[0]-sc*.25,ft[1]-sc*1.05);g.lineTo(ft[0],ft[1]-sc*1.32);g.lineTo(ft[0]+sc*.25,ft[1]-sc*1.05);g.stroke();g.fillStyle='rgba(138,148,163,.55)';g.beginPath();g.arc(hd[0],hd[1]-sc*.02,sc*.13,0,7);g.fill();g.font='10px system-ui';g.fillText('1,8 м',ft[0]+sc*.3,ft[1]-sc*.9)}
   const items=[],k=0.3;
-  for(const wv of show.winches){const t=st?.pos?.[wv.id]??0;v3disp[wv.id]=v3disp[wv.id]==null?t:v3disp[wv.id]+(t-v3disp[wv.id])*k}
+  for(const wv of show.winches){const t=st?.est?.[wv.id]??st?.pos?.[wv.id]??0;v3disp[wv.id]=v3disp[wv.id]==null?t:v3disp[wv.id]+(t-v3disp[wv.id])*k}
   const hook=id=>Math.max(0.05,(G[id]?G[id].y:C.H)-0.3-(v3disp[id]??0)/100*(+fixOf(wById(id)||{}).travel||C.T));
   // потолок: фермы по рядам (сетка) или контур подвеса (свободная расстановка)
   if(!GE.spatial){[...new Set(Object.values(G).map(o=>o.z))].forEach(z=>{const row=Object.values(G).filter(o=>o.z===z),ty=row.length?Math.max(...row.map(o=>o.y)):C.H,a=P(GE.x0-0.6,ty,z),b=P(GE.x1+0.6,ty,z);if(a&&b)items.push({z:(a[2]+b[2])/2+0.5,f:()=>{const lw=Math.max(2,0.16*F/((a[2]+b[2])/2));line(a,b,'#3d4652',lw);line(a,b,'#5a6574',Math.max(1,lw*0.35))}})})}
@@ -2778,7 +2797,7 @@ function liveArr(force){const U=arrUnits(true);if(U.length!==1||!V3)return;const
 
 /* ---------- выбор ---------- */
 function setSel(arr,add){if(!add)sel.clear();arr.forEach(i=>sel.add(i));markSel()}
-function markSel(){if(view3d&&v3arr)setTimeout(renderArr,0);if(tab==='prog')setTimeout(()=>{if(tab==='prog'&&!$('#tab').contains(document.activeElement))renderTab()},0);if(tab==='lim'&&st&&st.teach.length)api('/api/teach',{on:true,ids:ids()});Object.entries(cells).forEach(([id,c])=>c.el.classList.toggle('sel',sel.has(+id)));$('#selc').textContent=sel.size;$$('.nsel').forEach(e=>e.textContent=sel.size);syncMpos(true);if(tab==='ch')renderTab()}
+function markSel(){if(view3d&&v3arr)setTimeout(renderArr,0);if(tab==='prog')setTimeout(progResel,0);if(tab==='lim'&&st&&st.teach.length)api('/api/teach',{on:true,ids:ids()});Object.entries(cells).forEach(([id,c])=>c.el.classList.toggle('sel',sel.has(+id)));$('#selc').textContent=sel.size;$$('.nsel').forEach(e=>e.textContent=sel.size);syncMpos(true);if(tab==='ch')renderTab()}
 function renderSelBar(){
   $('#selbar').innerHTML=`<span class="t">Выбор:</span><button data-s="all">Все <kbd>Ctrl+A</kbd></button><button data-s="none">Нет</button><button data-s="inv">Инверт</button><button data-s="odd">Нечёт</button><button data-s="even">Чёт</button>
   <span class="t" style="margin-left:10px">Группы:</span>${show.groups.map(g=>`<button class="chip" data-g="${g.id}" title="Shift — добавить к выделению">${esc(g.name)}<span class="x" data-del="${g.id}">✕</span></button>`).join('')}<button class="ghost" id="gadd">+ группа из выделенных</button>
@@ -2914,7 +2933,10 @@ function live(){
   const arm=$('#arm');arm.className=st.armed?'on':'';arm.textContent=st.armed?'● МОТОРЫ ВКЛ':'МОТОРЫ ВЫКЛ';
   if(document.activeElement!==$('#master')){$('#master').value=Math.round(st.master*100);$('#masterv').textContent=Math.round(st.master*100)+'%'}
   const CM=st.cmd||{};
-  for(const id in cells){const c=cells[id],p=st.pos[id]??0,tc=tiltCh(wById(+id));c.el.classList.toggle('tl',!!tc);if(tc)c.el.style.setProperty('--tilt',tiltDeg(wById(+id)).toFixed(1)+'deg');c.ball.style.top=p+'%';c.cable.style.height=p+'%';{const ww=wById(+id);c.val.textContent=isCmdW(ww)?(CMDS[CM[id]]||'■'):fixOf(ww).travel?posM(ww,p).toFixed(2)+'м':(Math.abs(p-Math.round(p))<0.05?Math.round(p):p.toFixed(1))+'%'}c.el.classList.toggle('fx',!!st.fxOf[id]);c.el.classList.toggle('pg',PG.ids.has(+id))}
+  for(const id in cells){const c=cells[id],tg=st.pos[id]??0,p=st.est?.[id]??tg,tc=tiltCh(wById(+id));c.el.classList.toggle('tl',!!tc);if(tc)c.el.style.setProperty('--tilt',tiltDeg(wById(+id)).toFixed(1)+'deg');c.ball.style.top=p+'%';c.cable.style.height=p+'%';
+    // 1.32: шарик — где лебёдка реально (едет со своей скоростью), пунктир — куда послали
+    if(!c.tgt){c.tgt=document.createElement('i');c.tgt.className='tgt';c.ball.parentElement.appendChild(c.tgt)}const mv=Math.abs(p-tg)>0.15;c.tgt.hidden=!mv;if(mv)c.tgt.style.top=tg+'%';c.el.classList.toggle('mov',mv);
+    {const ww=wById(+id);c.val.textContent=isCmdW(ww)?(CMDS[CM[id]]||'■'):fixOf(ww).travel?posM(ww,p).toFixed(2)+'м':(Math.abs(p-Math.round(p))<0.05?Math.round(p):p.toFixed(1))+'%'}c.el.classList.toggle('fx',!!st.fxOf[id]);c.el.classList.toggle('pg',PG.ids.has(+id))}
   syncMpos();
   if($('#tab .cmdbox')){const cw=ids().find(i=>isCmdW(wById(i))),cur=cw!=null?(CM[cw]||''):null;$$('#tab [data-cmd]').forEach(b=>b.classList.toggle('on',b.dataset.cmd===cur&&cur!==''))}
   {const T=st.tc,h=$('#tchdr');if(h&&T){const live=T.t!=null&&(T.src!=='internal'||T.run),src={ltc:'LTC',artnet:'Art-Net',internal:'Часы',mtc:'MTC'}[T.src]||String(T.src||'TC').toUpperCase();
@@ -3015,7 +3037,7 @@ function tabProg(){
   <div class="row"><input id="pgname" placeholder="Название нового пресета"><input id="pgpfade" type="number" class="num" value="3" min="0" step="0.5" title="Время перехода пресета, с"><button class="${ed?'':'pri'}" id="pgstore">● Записать новый</button></div>
   <label class="chk" title="Работающие эффекты на этих лебёдках тоже запишутся в пресет"><input type="checkbox" id="pgfx"> с эффектами</label>
   <p class="hint">В пресет записываются только лебёдки из программатора: их DMX-положение и скорость. Пустой программатор — запишутся все. Открыть пресет для правки: ⇥ на плитке во вкладке «Пресеты».</p>`;
-  pgSig='';
+  pgSig=ids().join(',');
   const F=()=>Math.max(0,+$('#pgfade').value||0),need=()=>{if(!sel.size){toast('Выделите лебёдки на сцене',true);return false}return true};
   $('#pgtop').onclick=()=>need()&&apiMove({ids:ids(),pos:0,fade:F()});
   $('#pgrst').onclick=()=>need()&&askReset();
@@ -3071,7 +3093,13 @@ function tabProg(){
   if(ed){$('#pgupd').onclick=()=>store(ed.id);$('#pgcancel').onclick=()=>{PG.edit=null;PG.ids.clear();renderTab()}}
 }
 const CALC={d:0};
-function liveProg(){const I=ids(),f=document.activeElement;
+// 1.32: Программатор «залипал» на прежнем типе лебёдок — после любого нажатия кнопки фокус оставался внутри
+// и перерисовка при смене выделения пропускалась. Теперь ждём только, пока вбивают число/текст, и дорисовываем после.
+const pgEditing=()=>{const a=document.activeElement;return !!(a&&$('#tab').contains(a)&&(a.tagName==='TEXTAREA'||a.tagName==='SELECT'||(a.tagName==='INPUT'&&!['button','checkbox','radio','range','submit'].includes(a.type))))};
+function progResel(){if(tab!=='prog'||ids().join(',')===pgSig)return;
+  if(pgEditing()){const a=document.activeElement;if(!a._resel){a._resel=1;a.addEventListener('blur',()=>{a._resel=0;setTimeout(progResel,0)},{once:true})}return}
+  const a=document.activeElement;if(a&&$('#tab').contains(a))a.blur();renderTab()}
+function liveProg(){if(ids().join(',')!==pgSig){progResel();if(ids().join(',')!==pgSig)return}const I=ids(),f=document.activeElement;
   const sf=$('#pgsaf');if(sf){const ws=I.map(wById).filter(Boolean),n=ws.filter(w=>w.enabled).length;sf.textContent=!ws.length?'':n===ws.length?'все вкл':n?`вкл ${n} из ${ws.length}`:'все СТОП';$('#pgen').classList.toggle('tglon',!!ws.length&&n===ws.length);$('#pgdis').classList.toggle('stopon',!!ws.length&&n===0)}
   if(I.length){const w0=wById(I[0]),ps=I.map(i=>st.pos[i]??0),av=ps.reduce((a,b)=>a+b,0)/ps.length,sp=st.spd[I[0]]??60;
     if(f!==$('#pgpos'))$('#pgpos').value=av;
@@ -3084,7 +3112,7 @@ function liveProg(){const I=ids(),f=document.activeElement;
         if(f!==$('#cvel'))$('#cvel').value=v?(v<10?v.toFixed(1):Math.round(v)):0;
         if(f!==$('#ctime'))$('#ctime').value=v&&d?(Math.abs(d)*100/v).toFixed(1):'';
         const mx=+fixOf(w0).vmax*clamp(+(st.master??1),0,1);$('#ctmin').textContent=d&&mx?'не быстрее '+fmtT(Math.abs(d)*100/mx):'—';
-        if(v)$('#pgeta').textContent=`сейчас ${fmtM(mm)} · вниз до конца (${fmtM(TRVw(w0)-mm)}) ≈ ${fmtT((TRVw(w0)-mm)*100/v)} · вверх (${fmtM(mm)}) ≈ ${fmtT(mm*100/v)}`;else $('#pgeta').textContent='скорость 0 — лебёдка стоит'}}if(f!==$('#pgposd'))$('#pgposd').value=pos2dmx(w0,st.pos[I[0]]??0);
+        const ev=st.est?.[I[0]];if(v&&ev!=null&&Math.abs(ev-pm)>0.15){const rm=Math.abs(posM(w0,pm)-posM(w0,ev));$('#pgeta').textContent=`едет ${pm>ev?'▼':'▲'} сейчас ≈ ${fmtM(posM(w0,ev))} → цель ${fmtM(mm)} · осталось ${fmtM(rm)} ≈ ${fmtT(rm*100/v)}`}else if(v)$('#pgeta').textContent=`сейчас ${fmtM(mm)} · вниз до конца (${fmtM(TRVw(w0)-mm)}) ≈ ${fmtT((TRVw(w0)-mm)*100/v)} · вверх (${fmtM(mm)}) ≈ ${fmtT(mm*100/v)}`;else $('#pgeta').textContent='скорость 0 — лебёдка стоит'}}if(f!==$('#pgposd'))$('#pgposd').value=pos2dmx(w0,st.pos[I[0]]??0);
     if(f!==$('#pgspd'))$('#pgspd').value=sp;const sd=spd2dmx(w0,sp);if(f!==$('#pgspdd'))$('#pgspdd').value=sd??'';
     const tw=I.map(wById).filter(w=>tiltCh(w));if(tw.length&&$('#pgtiltv')&&f!==$('#pgtiltv')){const tv=Math.round(tw.reduce((a,w)=>a+tiltOf(w),0)/tw.length);$('#pgtiltv').value=tv}
     if(tw.length&&$('#pgtmodel')){const w=tw[0],t=Math.round(tiltOf(w)),dg=Math.abs(tiltOf(w)/100*tiltCh(w).deg),lab=t<0?`◀ влево ${dg.toFixed(1)}° · ${t}%`:t>0?`вправо ${dg.toFixed(1)}° ▶ · +${t}%`:'ровно · 0°',key=t+'|'+tiltDeg(w).toFixed(1);
@@ -3138,7 +3166,7 @@ function tabFx(){
   <div class="row">${ordSel('ford',p.order)}<label class="chk"><input type="checkbox" id="frev"${p.reverse?' checked':''}> реверс</label></div>
   ${show.objects.length?`<div class="row"><label class="chk"><input type="checkbox" id="flink"${p.linked!==false?' checked':''}> экраны движутся целиком (${show.objects.length} шт.)</label></div>`:''}
   <div class="row"><button class="pri" id="fgo">▶ Запустить на выделенных (<span class="nsel">${sel.size}</span>)</button><button id="fnew" title="Следующие изменения не трогают запущенный эффект">Новый</button></div>
-  <div class="hint" id="fedit"></div>
+  <div class="hint" id="fedit"></div><div class="fxlag" id="fxlag" hidden></div>
   <h4>Работают сейчас<span class="sp"></span><button class="ghost" id="fstopall" style="padding:2px 8px">■ Стоп все</button></h4><div class="list" id="flist"></div>`;
   fxSig='';
   const fxInfo=()=>{const c=O.fxp.period*100/O.fxp.rate;$('#fcyc').textContent='Один цикл ≈ '+(c<10?c.toFixed(1):Math.round(c))+' с';
@@ -3157,6 +3185,8 @@ function liveFx(){
   if(editFx&&!st.fx.some(f=>f.id===editFx))editFx=null;
   const sig=JSON.stringify([editFx,st.fx.map(f=>[f.id,f.members.length,f.params.type,f.params.rel])]);
   $('#fedit').textContent=editFx?`✎ Правка эффекта #${editFx} — ползунки меняют его вживую`:'Настройте и запустите на выделенных лебёдках';
+  {const lag=$('#fxlag');if(lag){let mx=0,nm=[];for(const f of st.fx)for(const m of f.members){const e=st.est?.[m];if(e==null)continue;const w=wById(m),d=Math.abs(posM(w,(st.pos[m]??0))-posM(w,e));if(d>0.08){nm.push(w.name);mx=Math.max(mx,d)}}
+    lag.hidden=!nm.length;if(nm.length)lag.textContent=`⚠ Лебёдки не успевают за эффектом с их реальной скоростью (отстают до ${fmtM(mx)}): ${[...new Set(nm)].slice(0,8).join(', ')}${nm.length>8?'…':''}. На лебёдки уходит то, что они успевают — эффект будет мельче и медленнее. Увеличьте период, уменьшите амплитуду или поднимите «Скорость».`}}
   if(sig===fxSig)return;fxSig=sig;
   $('#flist').innerHTML=st.fx.map(f=>`<div class="it${f.id===editFx?' on':''}" data-id="${f.id}"><b>#${f.id} ${FXN[f.params.type]}${f.params.rel&&f.params.rel!=='off'?' <span class="hint">· от опорных</span>':''}</b><span class="hint">${f.members.length} лб</span><button data-a="sel" title="Выделить его лебёдки">◎</button><button data-a="ed" title="Править">✎</button><button data-a="st" title="Остановить">■</button></div>`).join('')||'<p class="hint">Нет активных эффектов.</p>';
   $$('#flist .it').forEach(it=>{const f=st.fx.find(x=>x.id===+it.dataset.id);it.querySelectorAll('button').forEach(b=>b.onclick=()=>{
@@ -3719,9 +3749,11 @@ function fwRender(){const F=FW,num=(id,v)=>`<input class="num" type="number" min
   ${F.mode==='edit'&&fwUse(F.id)?`<p class="hint" style="margin:0">Прибор стоит у ${fwUse(F.id)} лебёдок в патче — изменения применятся к ним сразу.</p>`:''}
   <fieldset class="fwfs"${F.ro?' disabled':''}>
   <div class="fwr"><label class="f">Производитель<input id="fw_mk" value="${esc(F.maker)}" placeholder="например, EastSun"></label><label class="f">Модель<input id="fw_md" value="${esc(F.model)}" placeholder="например, ES-L32"></label></div>
+  ${F.bits?`<div class="fwpass${+F.vmx>0?'':' empty'}"><div class="fwpt">Скорость по паспорту</div>
+   <div class="fwpv"><input class="num" type="number" min="0" step="${F.vmu==='m'?0.01:1}" id="fw_vmx" value="${+F.vmx>0?(F.vmu==='m'?+(F.vmx/100).toFixed(3):F.vmx):''}" placeholder="—"><div class="seg" id="fw_vmu"><button data-u="cm"${F.vmu!=='m'?' class="on"':''}>см/с</button><button data-u="m"${F.vmu==='m'?' class="on"':''}>м/с</button></div></div>
+   <div class="hint" id="fw_vmxh">${+F.vmx>0?`= ${F.vmx} см/с при «Скорость ↕» 100% · 1 м за ${(100/F.vmx).toFixed(1)} с`:'Максимальная скорость подъёма из паспорта лебёдки. По ней 2D и 3D показывают, как лебёдка реально едет, считаются время в Программаторе и эффекты. Пусто — расчётов не будет.'}</div></div>`:''}
   <div class="fwg">
   ${card('pos_hi','Позиция мотора',null,`<div class="seg"><button data-b="16"${F.bits===16?' class="on"':''}>16 бит · 2 канала</button><button data-b="8"${F.bits===8?' class="on"':''}>8 бит · 1 канал</button><button data-b="0"${F.bits===0?' class="on"':''}>Нет — только команды</button></div>${F.bits?`<div class="v" style="margin-top:6px"><span>Ход троса <input class="num" type="number" min="0" max="100" step="0.1" id="fw_trv" value="${F.trv||''}" placeholder="общий"> м</span><span class="hint" id="fw_trvh">${F.trv?'1 м ≈ DMX '+(256/F.trv).toFixed(1)+' (грубо)':'пусто — «Ход лебёдки» из «⚙ Размеры»'}</span></div>
-    <div class="v"><span>Скорость <input class="num" type="number" min="0" max="500" step="1" id="fw_vmx" value="${F.vmx||''}" placeholder="—"> см/с</span><span class="hint">при «Скорость ↕» 100% — для расчёта времени</span></div>
     <div class="v"><span>Висит на высоте <input class="num" type="number" min="0" max="100" step="0.5" id="fw_hang" value="${F.hang||''}" placeholder="общая"> м</span><span class="hint">от пола, в 3D</span></div>`:''}`,F.bits?'16 бит — плавнее: канал «грубо» и канал «точно» (fine). Смотрите режим в инструкции лебёдки.':'Прибор без канала позиции — едет по командам (как рулонный подъём RollUp): пульт держит значение команды, пока она действует.')}
   ${F.bits?'':card('cmd','Команды',null,'<div class="fwcr fwch"><span></span><span>вкл</span><span>выкл</span></div>'+FWCK.map(k=>{const c=fwCmd()[k];return`<div class="fwcr"><label><input type="checkbox" data-ck="${k}"${c[0]?' checked':''}> ${FWN[k]}</label>${c[0]?`<input class="num" type="number" min="0" max="255" data-con="${k}" value="${c[1]}" title="Значение, пока команда действует"><input class="num" type="number" min="0" max="255" data-coff="${k}" value="${c[2]}" title="Значение без команды">`:'<i></i><i></i>'}</div>`}).join(''),'Отметьте команды, для которых у прибора есть свой DMX-канал. У Gerriets RollUp: вкл 255, выкл 0; позиции 1–3 записываются на самом блоке RollUp.')}
   ${card('safety','Safety — включение мотора',F.saf[0],`<div class="v"><span>Вкл ${num('fw_s1',F.saf[1])}</span><span>Выкл ${num('fw_s2',F.saf[2])}</span></div><div class="v"><span><label><input type="checkbox" id="fw_sr"${F.srst?' checked':''}> Reset здесь же</label></span>${F.srst?`<span>${num('fw_srv',F.srst[0])}</span><span>держать <input class="num" type="number" min="0.5" max="30" step="0.5" id="fw_srh" value="${F.srst[1]}"> с</span>`:''}</div>`,'У EastSun: вкл 130, выкл 0. У VDF с наклоном: вкл 153 (77 / 153 / 230 — медленно / средне / быстро), выкл 0, Reset 252 на 8 с.')}
@@ -3776,7 +3808,8 @@ function fwRender(){const F=FW,num=(id,v)=>`<input class="num" type="number" min
   $('#fw_mr')&&($('#fw_mr').onchange=e=>{fwM()[4]=e.target.checked?[255,8]:null;fwRender()});
   $('#fw_mrv')&&($('#fw_mrv').oninput=e=>{fwM()[4][0]=b8(e.target.value);fwStrip()});
   $('#fw_hang')&&($('#fw_hang').oninput=e=>{F.hang=+e.target.value||''});
-  $('#fw_vmx')&&($('#fw_vmx').oninput=e=>{F.vmx=+e.target.value||''});
+  $('#fw_vmx')&&($('#fw_vmx').oninput=e=>{const v=+e.target.value;F.vmx=v>0?+(F.vmu==='m'?v*100:v).toFixed(1):'';const h=$('#fw_vmxh');if(h)h.textContent=F.vmx?`= ${F.vmx} см/с при «Скорость ↕» 100% · 1 м за ${(100/F.vmx).toFixed(1)} с`:'Пусто — расчётов не будет.';e.target.closest('.fwpass').classList.toggle('empty',!F.vmx)});
+  $$('#fw_vmu button').forEach(b=>b.onclick=()=>{F.vmu=b.dataset.u;$$('#fw_vmu button').forEach(x=>x.classList.toggle('on',x===b));const i=$('#fw_vmx');i.step=F.vmu==='m'?0.01:1;i.value=+F.vmx>0?(F.vmu==='m'?+(F.vmx/100).toFixed(3):F.vmx):''});
   $('#fw_trv')&&($('#fw_trv').oninput=e=>{F.trv=+e.target.value||'';$('#fw_trvh').textContent=F.trv?'1 м ≈ DMX '+(256/F.trv).toFixed(1)+' (грубо)':'пусто — «Ход лебёдки» из «⚙ Размеры»'});
   $('#fw_mkick')&&($('#fw_mkick').onchange=e=>{fwM()[5]=e.target.checked?1:0});
   $('#fw_mrh')&&($('#fw_mrh').oninput=e=>{fwM()[4][1]=Math.max(0.5,Math.min(30,+e.target.value||2))});
