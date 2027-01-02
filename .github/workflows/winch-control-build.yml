@@ -1,4 +1,4 @@
-name: Kinetika (Winch Control) — Windows installer
+name: Kinetika (Winch Control) — Windows installer + Mac (Intel, Apple Silicon)
 
 on:
   push:
@@ -13,10 +13,17 @@ jobs:
   build:
     runs-on: windows-latest
     env:
-      VER: "1.33"
+      VER: "1.34"
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
+
+      - name: Version files agree
+        shell: pwsh
+        run: |
+          $v = (Get-Content winch-control/VERSION -Raw).Trim()
+          if ($v -ne $env:VER) { throw "winch-control/VERSION ($v) != VER ($env:VER)" }
+          if (-not (Select-String -Path winch-control/winch_control.py -SimpleMatch "VERSION = '$env:VER'")) { throw "winch_control.py VERSION != $env:VER" }
 
       - uses: actions/setup-python@v5
         with:
@@ -154,8 +161,9 @@ jobs:
           name: Кинетика ${{ env.VER }}
           target_commitish: ${{ github.sha }}
           body: |
-            Кинетика ${{ env.VER }} (бывш. Winch Control) — установщик для Windows 10/11 (64-bit). Одно окно программы, без консоли.
-            Запустите Kinetika_Setup_${{ env.VER }}.exe. Шоу хранятся в «Документы\Кинетика\Shows».
+            Кинетика ${{ env.VER }} (бывш. Winch Control). Страница скачивания: https://slavahoh1976-ops.github.io/-tz/kinetika/
+            Windows 10/11 (64-bit): Kinetika_Setup_${{ env.VER }}.exe. Mac: Kinetika-Mac-Intel (Intel, macOS 10.14 Mojave и новее) и Kinetika-Mac-AppleSilicon (M1–M4).
+            Шоу хранятся в «Документы/Кинетика/Shows».
           files: |
             Kinetika_Setup_${{ env.VER }}.exe
             Kinetika_v${{ env.VER }}_source.zip
@@ -172,3 +180,105 @@ jobs:
           if ($names -notcontains "Kinetika_Setup_$env:VER.exe") { throw "Kinetika_Setup asset missing" }
           if ($names -notcontains "WinchControl_Setup_$env:VER.exe") { throw "WinchControl_Setup asset missing" }
           Write-Host "UPDATE CHECK OK: winch-v$env:VER visible, assets: $($names -join ', ')"
+
+  # ---------------- Mac: два файла — Intel (старые Mac, от 10.14 Mojave) и Apple Silicon (M1–M4) ----------------
+  mac:
+    needs: build
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    env:
+      VER: "1.34"
+      PY: /Library/Frameworks/Python.framework/Versions/3.11/bin/python3.11
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # Python с python.org (universal2): работает с macOS 10.9+, значит движок пойдёт и на Mojave, и на Apple Silicon
+      - name: Python 3.11 (python.org, universal2) и PyInstaller
+        run: |
+          curl -sSL -o py.pkg https://www.python.org/ftp/python/3.11.9/python-3.11.9-macos11.pkg
+          sudo installer -pkg py.pkg -target / >/dev/null
+          "$PY" -c "import sys, platform; print(sys.version, platform.machine())"
+          lipo -archs "$PY"
+          "$PY" -m pip install --upgrade pip pyinstaller==6.11.1
+
+      - name: Движок под обе архитектуры
+        working-directory: winch-control
+        run: |
+          for A in x86_64 arm64; do
+            "$PY" -m PyInstaller --noconfirm --clean --onedir --name KinetikaEngine --target-arch $A --distpath "dist-$A" --workpath "build-$A" winch_control.py
+            echo "$A: $(lipo -archs dist-$A/KinetikaEngine/KinetikaEngine)"
+            otool -l dist-$A/KinetikaEngine/KinetikaEngine | grep -A4 -E "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX" | grep -E "minos|version" | head -2
+          done
+
+      - name: Движок отвечает (Intel)
+        run: |
+          D=$(mktemp -d); cp -R winch-control/dist-x86_64/KinetikaEngine "$D/"; touch "$D/KinetikaEngine/portable.txt"
+          "$D/KinetikaEngine/KinetikaEngine" --no-browser --port 8770 &
+          PID=$!; OK=0
+          for i in $(seq 1 60); do sleep 0.5; V=$(curl -s -m 2 http://127.0.0.1:8770/api/state | "$PY" -c "import sys,json; print(json.load(sys.stdin).get('version',''))" 2>/dev/null) && [ "$V" = "$VER" ] && OK=1 && break; done
+          kill $PID 2>/dev/null || true
+          [ $OK = 1 ] || { echo "движок не ответил"; exit 1; }
+          echo "Mac engine OK v$VER"
+
+      # Electron 26 — последний, что работает на macOS 10.14 Mojave (как в ProStage Timer)
+      - name: Окно программы (Electron 26) — Intel и Apple Silicon
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm install --no-audit --no-fund
+          npm install --no-audit --no-fund --no-save electron@26
+          EV=$(node -p "require('electron/package.json').version"); echo "Electron $EV"
+          for A in x64 arm64; do
+            PA=$([ $A = x64 ] && echo x86_64 || echo arm64)
+            rm -rf ../winch-control/dist/KinetikaEngine && mkdir -p ../winch-control/dist && cp -R "../winch-control/dist-$PA/KinetikaEngine" ../winch-control/dist/
+            npx electron-builder --mac dir --$A --publish never -c.electronVersion="$EV"
+            OUT=$([ $A = x64 ] && echo dist/mac || echo dist/mac-arm64)
+            APP="$OUT/Kinetika.app"
+            [ -x "$APP/Contents/Resources/engine/KinetikaEngine" ] || { echo "движок не упакован ($A)"; ls -R "$OUT" | head -50; exit 1; }
+            # подпись ad-hoc: сначала движок (файлы внутри Resources), потом всё приложение — без неё Apple Silicon не запустит
+            find "$APP/Contents/Resources/engine" -type f | while read -r f; do file "$f" | grep -q "Mach-O" && codesign --force --sign - "$f"; done
+            codesign --force --deep --sign - "$APP"
+            codesign --verify --deep --strict "$APP" && echo "$A подпись OK"
+            echo "$A: $(lipo -archs "$APP/Contents/MacOS/Kinetika") · macOS от $(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")"
+            mkdir -p "../mac-$A" && rm -rf "../mac-$A/Kinetika.app" && cp -R "$APP" "../mac-$A/"
+          done
+
+      - name: Самотест (Intel) — окно запускает движок, убили окно — движок вышел
+        run: |
+          APP=mac-x64/Kinetika.app
+          "$APP/Contents/MacOS/Kinetika" &
+          PID=$!; OK=0
+          for i in $(seq 1 80); do sleep 0.5; V=$(curl -s -m 2 http://127.0.0.1:8765/api/state | "$PY" -c "import sys,json; print(json.load(sys.stdin).get('version',''))" 2>/dev/null) && [ "$V" = "$VER" ] && OK=1 && break; done
+          if [ $OK != 1 ]; then echo "--- main log"; cat "$TMPDIR"/kinetika-main.log 2>/dev/null; echo "--- engine log"; cat ~/Documents/Кинетика/kinetika_log.txt 2>/dev/null; exit 1; fi
+          curl -s http://127.0.0.1:8765/ | grep -q "$VER</title>" || { echo "UI version mismatch"; exit 1; }
+          kill -9 $PID
+          for i in $(seq 1 30); do pgrep -f "engine/KinetikaEngine" >/dev/null || break; sleep 1; done
+          pgrep -f "engine/KinetikaEngine" && { echo "движок остался после закрытия окна"; exit 1; }
+          echo "MAC SELFTEST OK v$VER"
+
+      - name: DMG (HFS+ — открывается на macOS 10.14 и новее)
+        run: |
+          mkdir -p out
+          for A in x64 arm64; do
+            N=$([ $A = x64 ] && echo Intel || echo AppleSilicon)
+            rm -rf stage && mkdir stage && cp -R "mac-$A/Kinetika.app" stage/ && ln -s /Applications stage/Applications
+            for n in 1 2 3 4 5; do
+              hdiutil create -volname "Kinetika" -srcfolder stage -fs HFS+ -format UDZO -ov "out/Kinetika-Mac-$N-$VER.dmg" && break
+              echo "hdiutil: попытка $n не удалась"; sleep $((n * 10)); [ "$n" = 5 ] && exit 1
+            done
+          done
+          ls -la out
+
+      - name: В выпуск winch-v${{ env.VER }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "winch-v$VER" out/*.dmg --clobber --repo "${{ github.repository }}"
+          sleep 5
+          N=$(curl -s "https://api.github.com/repos/${{ github.repository }}/releases/tags/winch-v$VER" | "$PY" -c "import sys,json; print(sum(1 for a in json.load(sys.stdin)['assets'] if a['name'].endswith('.dmg')))")
+          [ "$N" = 2 ] || { echo "в выпуске $N dmg вместо 2"; exit 1; }
+          echo "MAC RELEASE OK: 2 dmg в winch-v$VER"

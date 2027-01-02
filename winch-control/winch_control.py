@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Кинетика 1.33 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
+Кинетика 1.34 (бывш. Winch Control) — пульт для DMX-лебёдок (EastSun ES-L32 и другие) по Art-Net.
 
 Запуск:
     python winch_control.py            — откроется пульт в браузере
@@ -15,7 +15,7 @@ import argparse, base64, json, math, os, random, socket, struct, subprocess, sys
 import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-VERSION = '1.33'
+VERSION = '1.34'
 EXE_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
 
 
@@ -1865,6 +1865,7 @@ class Engine:
 # Сеть и скачивание — вне блокировки движка, чтобы Art-Net не притормаживал.
 UPDATE_REPO = 'slavahoh1976-ops/-tz'
 UPDATE_TAG = 'winch-v'
+DL_PAGE = 'https://slavahoh1976-ops.github.io/-tz/kinetika/'    # страница скачивания (Windows и Mac)
 UPD = {'info': None, 'prog': None, 'busy': False}
 
 
@@ -1902,7 +1903,7 @@ def update_check():
               and str(x.get('name', '')).lower().endswith('.exe')), None)
     notes = [x.strip() for x in str(j.get('body') or '').splitlines() if x.strip()][:6]
     dg = str((a or {}).get('digest') or '')
-    UPD['info'] = {'ver': v, 'notes': '\n'.join(notes)[:600], 'page': j.get('html_url', ''),
+    UPD['info'] = {'ver': v, 'notes': '\n'.join(notes)[:600], 'page': DL_PAGE if sys.platform == 'darwin' else j.get('html_url', ''),
                    'url': (a or {}).get('browser_download_url', ''), 'name': (a or {}).get('name', ''),
                    'size': (a or {}).get('size', 0), 'sha256': dg[7:] if dg.startswith('sha256:') else ''}
     i = UPD['info']
@@ -2061,7 +2062,7 @@ class Handler(BaseHTTPRequestHandler):
                 res = update_run()
             elif path == '/api/open_url':
                 u = str(body.get('url') or '')
-                if not u.startswith('https://github.com/'):
+                if not (u.startswith('https://github.com/') or u.startswith('https://slavahoh1976-ops.github.io/')):
                     raise ValueError('Открываю только страницы GitHub')
                 webbrowser.open(u)
                 res = {}
@@ -2156,8 +2157,11 @@ def watch_parent(pid):
             print('Сторож: слежу за окном программы, pid %d' % pid)
             k.WaitForSingleObject(h, 0xFFFFFFFF)               # INFINITE
         else:
+            print('Сторож: слежу за окном программы, pid %d' % pid)
             while True:
                 time.sleep(1)
+                if os.getppid() != pid:      # Mac: окно умерло — движок «усыновила» система (launchd)
+                    break
                 try:
                     os.kill(pid, 0)
                 except OSError:

@@ -1,7 +1,7 @@
 {
   "name": "kinetika",
   "productName": "Kinetika",
-  "version": "1.33.0",
+  "version": "1.34.0",
   "description": "Кинетика — пульт для DMX-лебёдок по Art-Net",
   "author": "VIDEO LAND",
   "license": "UNLICENSED",
@@ -19,10 +19,55 @@
     "appId": "io.github.slavahoh1976-ops.winch-control",
     "productName": "Kinetika",
     "copyright": "© 2026 VIDEO LAND",
-    "electronLanguages": ["ru", "en-US"],
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "package.json", "build/icon.ico"],
-    "extraResources": [{ "from": "../winch-control/dist/KinetikaEngine", "to": "engine" }],
-    "win": { "icon": "build/icon.ico", "executableName": "Kinetika", "target": [{ "target": "dir", "arch": ["x64"] }] }
+    "electronLanguages": [
+      "ru",
+      "en-US"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "build/icon.ico",
+      "build/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "../winch-control/dist/KinetikaEngine",
+        "to": "engine"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "executableName": "Kinetika",
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.utilities",
+      "minimumSystemVersion": "10.14",
+      "target": [
+        {
+          "target": "dir"
+        }
+      ],
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Кинетика слушает таймкод LTC со звуковой карты или микрофона.",
+        "NSLocalNetworkUsageDescription": "Кинетика управляет лебёдками по Art-Net в локальной сети."
+      }
+    }
   }
 }

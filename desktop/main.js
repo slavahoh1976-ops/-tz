@@ -7,7 +7,7 @@ const path = require("path"), fs = require("fs"), os = require("os"), http = req
 const { spawn } = require("child_process");
 
 const TITLE = "Кинетика";
-const ICON = path.join(__dirname, "build", "icon.ico");
+const ICON = path.join(__dirname, "build", process.platform === "win32" ? "icon.ico" : "icon.png");
 let win = null, eng = null, port = 0, quitting = false, engineGone = false;
 let out = null, outDisp = null;   // окно видеовыхода и его дисплей
 const PRELOAD = path.join(__dirname, "preload.js");
@@ -19,7 +19,7 @@ if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 function enginePath() {
-  const p = path.join(process.resourcesPath, "engine", "KinetikaEngine.exe");
+  const p = path.join(process.resourcesPath, "engine", process.platform === "win32" ? "KinetikaEngine.exe" : "KinetikaEngine");
   return fs.existsSync(p) ? p : null;
 }
 
@@ -36,7 +36,7 @@ function post(p) {
 function startEngine() {
   const exe = enginePath();
   mlog("engine path: " + exe + " resources=" + process.resourcesPath);
-  if (!exe) return Promise.reject(new Error("Не найден движок KinetikaEngine.exe — переустановите программу."));
+  if (!exe) return Promise.reject(new Error("Не найден движок KinetikaEngine — переустановите программу."));
   const pf = path.join(os.tmpdir(), "kinetika-port-" + process.pid + ".txt");
   try { fs.unlinkSync(pf); } catch (e) {}
   eng = spawn(exe, ["--no-browser", "--port", "8765", "--port-file", pf, "--parent-pid", String(process.pid)],
@@ -143,7 +143,13 @@ app.on("will-quit", () => { try { globalShortcut.unregisterAll(); } catch (e) {}
 
 mlog("start " + process.execPath + " v" + app.getVersion());
 app.whenReady().then(async () => {
-  Menu.setApplicationMenu(null);
+  // Mac: без меню не работают ⌘C / ⌘V / ⌘Q — даём обычное короткое меню; Windows — без меню, как раньше
+  Menu.setApplicationMenu(process.platform === "darwin" ? Menu.buildFromTemplate([
+    { label: TITLE, submenu: [{ role: "about", label: "О программе" }, { type: "separator" }, { role: "hide", label: "Скрыть" }, { role: "hideOthers", label: "Скрыть остальные" }, { type: "separator" }, { role: "quit", label: "Выйти из Кинетики" }] },
+    { label: "Правка", submenu: [{ role: "undo", label: "Отменить" }, { role: "redo", label: "Повторить" }, { type: "separator" }, { role: "cut", label: "Вырезать" }, { role: "copy", label: "Копировать" }, { role: "paste", label: "Вставить" }, { role: "selectAll", label: "Выбрать всё" }] },
+    { label: "Окно", submenu: [{ role: "minimize", label: "Свернуть" }, { role: "zoom", label: "Изменить масштаб" }, { role: "togglefullscreen", label: "Во весь экран" }] }
+  ]) : null);
+  // Mac: доступ к микрофону / звуковой карте для LTC macOS спросит сама при включении LTC (текст — в Info.plist)
   // подключили / отключили дисплей — сообщение в пульте; пропал дисплей выхода — выход убираем, чтобы он не упал на экран программы
   const notify = (kind, d) => { if (win && !win.isDestroyed()) win.webContents.send("kin-display-event", { kind, label: d ? (d.label || d.bounds.width + "×" + d.bounds.height) : "" }); };
   screen.on("display-removed", (e, d) => { if (outDisp !== null && !screen.getAllDisplays().some((x) => x.id === outDisp)) closeOutput(); notify("removed", d); });
