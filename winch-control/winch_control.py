@@ -2335,7 +2335,6 @@ main:not(.pright) aside{order:-1;border-left:0;border-right:1px solid var(--ln)}
 .track::before{content:"";position:absolute;left:14%;right:14%;top:-3px;height:3px;background:#3a424e;border-radius:2px}
 .lim{position:absolute;left:28%;right:28%;background:repeating-linear-gradient(45deg,#4a1f22 0 4px,transparent 4px 8px)}
 .cable{position:absolute;left:50%;top:0;width:1px;background:#7d8796}
-.track .tgt{position:absolute;left:14%;right:14%;height:0;border-top:2px dashed var(--ac);opacity:.75;pointer-events:none;transform:translateY(-1px)}.track .tgt::after{content:'цель';position:absolute;right:0;top:-13px;font-size:9px;color:var(--ac);font-style:normal}
 .ball{position:absolute;left:50%;top:0;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,var(--wl,#ffcf6a) 30%,var(--wd,#d98a00) 80%);transform:translate(-50%,-50%);box-shadow:0 0 14px var(--wg,#ffb02055)}
 .cell .lbl{border-bottom:2px solid var(--wc,transparent);padding-bottom:1px}
 .polltab{width:100%;border-collapse:collapse;margin:8px 0;font-size:12px}.polltab th{text-align:left;color:var(--mu);font-weight:500;padding:3px 4px}.polltab td{padding:5px 4px;border-top:1px solid var(--ln);vertical-align:top}.polltab tr.dim{opacity:.5}.polltab button{padding:3px 8px;font-size:12px}
@@ -2933,9 +2932,7 @@ function live(){
   const arm=$('#arm');arm.className=st.armed?'on':'';arm.textContent=st.armed?'● МОТОРЫ ВКЛ':'МОТОРЫ ВЫКЛ';
   if(document.activeElement!==$('#master')){$('#master').value=Math.round(st.master*100);$('#masterv').textContent=Math.round(st.master*100)+'%'}
   const CM=st.cmd||{};
-  for(const id in cells){const c=cells[id],tg=st.pos[id]??0,p=st.est?.[id]??tg,tc=tiltCh(wById(+id));c.el.classList.toggle('tl',!!tc);if(tc)c.el.style.setProperty('--tilt',tiltDeg(wById(+id)).toFixed(1)+'deg');c.ball.style.top=p+'%';c.cable.style.height=p+'%';
-    // 1.32: шарик — где лебёдка реально (едет со своей скоростью), пунктир — куда послали
-    if(!c.tgt){c.tgt=document.createElement('i');c.tgt.className='tgt';c.ball.parentElement.appendChild(c.tgt)}const mv=Math.abs(p-tg)>0.15;c.tgt.hidden=!mv;if(mv)c.tgt.style.top=tg+'%';c.el.classList.toggle('mov',mv);
+  for(const id in cells){const c=cells[id],p=st.pos[id]??0,tc=tiltCh(wById(+id));c.el.classList.toggle('tl',!!tc);if(tc)c.el.style.setProperty('--tilt',tiltDeg(wById(+id)).toFixed(1)+'deg');c.ball.style.top=p+'%';c.cable.style.height=p+'%';
     {const ww=wById(+id);c.val.textContent=isCmdW(ww)?(CMDS[CM[id]]||'■'):fixOf(ww).travel?posM(ww,p).toFixed(2)+'м':(Math.abs(p-Math.round(p))<0.05?Math.round(p):p.toFixed(1))+'%'}c.el.classList.toggle('fx',!!st.fxOf[id]);c.el.classList.toggle('pg',PG.ids.has(+id))}
   syncMpos();
   if($('#tab .cmdbox')){const cw=ids().find(i=>isCmdW(wById(i))),cur=cw!=null?(CM[cw]||''):null;$$('#tab [data-cmd]').forEach(b=>b.classList.toggle('on',b.dataset.cmd===cur&&cur!==''))}
@@ -3006,10 +3003,10 @@ function tabProg(){
   <div class="pgrow"><span>Скорость ↕</span><input type="range" id="pgspd" min="1" max="100" step="1" title="Скорость подъёма и опускания"><input type="number" class="num" id="pgspdd" min="0" max="255" step="1" title="DMX-значение скорости подъёма"></div>
   <div class="pgsub">${sc?`подъём и опускание · DMX ${sc.fast} = быстро · ${sc.slow} = медленно`:'у прибора нет канала скорости'}</div>
   ${w0&&fixOf(w0).vmax?`<div class="calc" id="pgcalc"><div class="calch">Расстояние · скорость · время<span class="hint">связаны: вбейте любое — остальное посчитается</span></div>
-   <label class="cf"><span>Расстояние</span><div class="cin"><input type="number" id="cdist" step="0.01" title="− вверх · + вниз, м. Enter — поехать"><b>м</b></div><small>− вверх · + вниз</small></label>
+   <label class="cf"><span>Расстояние</span><div class="cin"><input type="number" id="cdist" step="0.01" title="− вверх · + вниз, м — для расчёта времени"><b>м</b></div><small>− вверх · + вниз</small></label>
    <label class="cf"><span>Скорость</span><div class="cin"><input type="number" id="cvel" step="1" min="0" max="${fixOf(w0).vmax}" title="Скорость подъёма/опускания, см/с — меняет «Скорость ↕»"><b>см/с</b></div><small>до ${fixOf(w0).vmax} см/с</small></label>
    <label class="cf"><span>Время</span><div class="cin"><input type="number" id="ctime" step="0.1" min="0" title="За сколько секунд проехать — скорость подберётся сама"><b>с</b></div><small id="ctmin">—</small></label>
-   <div class="cgo"><button class="pri" id="cgo" title="Проехать расстояние с этой скоростью">▶ Поехать</button><span class="hint" id="cinfo">без учёта разгона и торможения</span></div>
+   <div class="cgo"><span class="hint" id="cinfo">расчёт без учёта разгона и торможения</span></div>
    <div class="pgsub" id="pgeta"></div></div>`:''}
   ${(()=>{const mws=I.map(wById).filter(w=>modeCh(w));if(!mws.length||mws.every(w=>tiltCh(w)))return'';const mw=mws[0];const c=modeCh(mw);return`<div class="pgrow"><span>Режим</span><div class="seg pgseg" id="pgmode">${c.opts.map((o,i)=>`<button data-md="${i}">${esc(o[0])}</button>`).join('')}</div></div>
   <div class="pgsub">характер движения · DMX ${c.opts.map(o=>o[1]).join(' / ')}${I.some(i=>!modeCh(wById(i)))?' · только у лебёдок с этим каналом':''}</div>`})()}
@@ -3067,15 +3064,12 @@ function tabProg(){
   if($('#pgcalc')){const w0=wById(ids()[0]),vm=+fixOf(w0).vmax,vmaxNow=()=>vm*clamp(+(st.master??1),0,1);
     const setV=v=>{const mx=vmaxNow();if(!mx){toast('Общая скорость вверху на 0 — лебёдки стоят',true);return false}
       const sp=clamp(v/mx*100,1,100);pgAdd(ids());api('/api/speed',{ids:ids(),value:+sp.toFixed(3)});CALC.vset=mx*sp/100;CALC.vt=Date.now();return true};
-    const ent=e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();if(e.target.id==='cdist')setTimeout(()=>$('#cgo').click(),0)}};
+    const ent=e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();}};
     ['cdist','cvel','ctime'].forEach(i=>$('#'+i).onkeydown=ent);
     $('#cdist').onchange=e=>{const d=+e.target.value;if(!isFinite(d))return;CALC.d=d;CALC.w=w0.id;CALC.tick=0};
     $('#cvel').onchange=e=>{if(!need())return;const v=+e.target.value;if(!(v>0))return toast('Скорость больше 0',true);const mx=vmaxNow();if(v>mx)toast(`Быстрее ${Math.round(mx)} см/с не может`,true);setV(Math.min(v,mx))};
     $('#ctime').onchange=e=>{if(!need())return;const t=+e.target.value,d=Math.abs(CALC.d||0);if(!d)return toast('Сначала задайте расстояние',true);if(!(t>0))return;
       let v=d*100/t;const mx=vmaxNow();if(v>mx){toast(`Так быстро нельзя: ${fmtM(d)} — не быстрее ${fmtT(d*100/mx)} (${Math.round(mx)} см/с)`,true);v=mx}setV(v)};
-    $('#cgo').onclick=()=>{if(!need())return;const d=+$('#cdist').value;if(!d)return toast('Задайте расстояние: − вверх, + вниз',true);CALC.d=d;
-      const t={};let cut=0;ids().forEach(i=>{const w=wById(i);if(!w||isCmdW(w))return;const p0=st.pos[i]??0,p=p0+d/TRVw(w)*100,pc=clamp(p,0,100);if(Math.abs(pc-p)>0.01)cut++;t[i]=pc});
-      CALC.go=Date.now();apiMove({abs:t,fade:0});const v=vNow(w0);toast(`Поехали: ${d>0?'▼ вниз':'▲ вверх'} ${fmtM(Math.abs(d))}${v?' ≈ '+fmtT(Math.abs(d)*100/v):''}${cut?' · '+cut+' упрётся в край хода':''}`)};
   }
   $('#pgspd').oninput=e=>{if(need())ss(+e.target.value)};
   $('#pgspdd').onchange=e=>{if(!need())return;const d=+e.target.value,by={};ids().forEach(i=>{const v=+dmx2spd(wById(i),d).toFixed(3);(by[v]=by[v]||[]).push(i)});pgAdd(ids());for(const v in by)api('/api/speed',{ids:by[v],value:+v})};
