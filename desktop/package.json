@@ -1,7 +1,7 @@
 {
   "name": "kinetika",
   "productName": "Kinetika",
-  "version": "1.32.0",
+  "version": "1.33.0",
   "description": "Кинетика — пульт для DMX-лебёдок по Art-Net",
   "author": "VIDEO LAND",
   "license": "UNLICENSED",
@@ -21,7 +21,7 @@
     "copyright": "© 2026 VIDEO LAND",
     "electronLanguages": ["ru", "en-US"],
     "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "package.json", "build/icon.ico"],
+    "files": ["main.js", "preload.js", "package.json", "build/icon.ico"],
     "extraResources": [{ "from": "../winch-control/dist/KinetikaEngine", "to": "engine" }],
     "win": { "icon": "build/icon.ico", "executableName": "Kinetika", "target": [{ "target": "dir", "arch": ["x64"] }] }
   }

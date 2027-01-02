@@ -2,13 +2,15 @@
 // Внутри работает невидимый движок KinetikaEngine.exe (Python): он шлёт Art-Net лебёдкам и отдаёт пульт по http://127.0.0.1.
 // Окно запускает движок, узнаёт его порт и показывает пульт. Закрыли окно — движок выключает моторы, сохраняет шоу и выходит.
 // Если окно упало — движок замечает это сам (--parent-pid) и тоже выключает моторы.
-const { app, BrowserWindow, Menu, session, dialog, shell } = require("electron");
+const { app, BrowserWindow, Menu, session, dialog, shell, screen, ipcMain, globalShortcut } = require("electron");
 const path = require("path"), fs = require("fs"), os = require("os"), http = require("http");
 const { spawn } = require("child_process");
 
 const TITLE = "Кинетика";
 const ICON = path.join(__dirname, "build", "icon.ico");
 let win = null, eng = null, port = 0, quitting = false, engineGone = false;
+let out = null, outDisp = null;   // окно видеовыхода и его дисплей
+const PRELOAD = path.join(__dirname, "preload.js");
 // журнал запуска окна (на случай, если что-то не стартует): %TEMP%\kinetika-main.log
 const MLOG = path.join(os.tmpdir(), "kinetika-main.log");
 const mlog = (m) => { try { fs.appendFileSync(MLOG, new Date().toISOString() + " " + m + "\n"); } catch (e) {} };
@@ -61,14 +63,67 @@ function startEngine() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1600, height: 950, minWidth: 900, minHeight: 600, backgroundColor: "#0c0e11", title: TITLE, icon: ICON, show: false,
-    autoHideMenuBar: true, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+    autoHideMenuBar: true, webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
   });
   win.once("ready-to-show", () => { win.maximize(); win.show(); });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: "deny" }; });
   win.on("page-title-updated", (e, t) => { if (!/Кинетика/.test(t)) e.preventDefault(); });
-  win.on("closed", () => { win = null; });
+  win.on("closed", () => { closeOutput(); win = null; });
   win.loadURL("http://127.0.0.1:" + port + "/");
 }
+
+// ВИДЕОВЫХОД — как в VLP и ProStage Timer: окно без рамки ровно по выбранному дисплею, поверх всего
+// (кроме экрана самой программы — туда можно Alt+Tab). Ctrl+Shift+D гасит выход, даже если он закрыл программу.
+function displaysInfo() {
+  const prim = screen.getPrimaryDisplay().id;
+  const mine = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()).id : prim;
+  return screen.getAllDisplays().map((d, i) => ({
+    id: String(d.id), index: i + 1, label: d.label || "Дисплей " + (i + 1),
+    w: Math.round(d.bounds.width * (d.scaleFactor || 1)), h: Math.round(d.bounds.height * (d.scaleFactor || 1)),
+    scale: d.scaleFactor || 1, hz: d.displayFrequency || 0, primary: d.id === prim, current: d.id === mine, busy: d.id === outDisp
+  }));
+}
+function sendOutState() {
+  if (win && !win.isDestroyed()) win.webContents.send("kin-output-state", { open: !!(out && !out.isDestroyed()), displayId: outDisp == null ? null : String(outDisp) });
+}
+function openOutput(displayId) {
+  const d = screen.getAllDisplays().find((x) => String(x.id) === String(displayId));
+  if (!d) return { ok: false, error: "Дисплей не найден — его отключили?" };
+  if (!port) return { ok: false, error: "Движок программы ещё не запущен" };
+  const toSelf = !!(win && !win.isDestroyed() && screen.getDisplayMatching(win.getBounds()).id === d.id);
+  if (out && !out.isDestroyed()) out.destroy();
+  const b = d.bounds;
+  const w = new BrowserWindow({
+    x: b.x, y: b.y, width: b.width, height: b.height, show: false, frame: false, resizable: false, movable: false,
+    minimizable: false, maximizable: false, fullscreenable: false, hasShadow: false, enableLargerThanScreen: true,
+    skipTaskbar: !toSelf, focusable: toSelf, alwaysOnTop: !toSelf, backgroundColor: "#000000", title: "Видеовыход — " + TITLE, icon: ICON,
+    webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false }
+  });
+  out = w; outDisp = d.id;
+  w.setMenuBarVisibility(false);
+  w.on("page-title-updated", (e) => e.preventDefault());
+  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  w.loadURL("http://127.0.0.1:" + port + "/?out=1");
+  w.once("ready-to-show", () => {
+    if (w.isDestroyed()) return;
+    if (!toSelf) w.setAlwaysOnTop(true, "screen-saver");
+    w.setBounds(b, false);
+    if (toSelf) { w.show(); w.focus(); } else w.showInactive();
+    setTimeout(() => { if (!w.isDestroyed()) w.setBounds(b, false); }, 150);   // Windows иногда подправляет окно при показе
+    if (!toSelf && win && !win.isDestroyed()) win.focus();
+  });
+  try { globalShortcut.unregister("CommandOrControl+Shift+D"); globalShortcut.register("CommandOrControl+Shift+D", () => closeOutput()); } catch (e) { /* занято другой программой */ }
+  w.on("closed", () => {
+    if (out === w) { out = null; outDisp = null; try { globalShortcut.unregister("CommandOrControl+Shift+D"); } catch (e) {} sendOutState(); }
+  });
+  mlog("output on display " + d.id + " " + b.width + "x" + b.height + (toSelf ? " (self)" : ""));
+  sendOutState();
+  return { ok: true };
+}
+function closeOutput() { if (out && !out.isDestroyed()) out.close(); }
+ipcMain.handle("kin-displays-info", () => displaysInfo());
+ipcMain.handle("kin-output-open", (e, id) => openOutput(id));
+ipcMain.on("kin-output-close", () => closeOutput());
 
 async function stopEngine() {
   if (!eng) return;
@@ -84,10 +139,15 @@ app.on("before-quit", (ev) => {
   stopEngine().finally(() => app.exit(0));
 });
 app.on("window-all-closed", () => app.quit());
+app.on("will-quit", () => { try { globalShortcut.unregisterAll(); } catch (e) {} });
 
 mlog("start " + process.execPath + " v" + app.getVersion());
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
+  // подключили / отключили дисплей — сообщение в пульте; пропал дисплей выхода — выход убираем, чтобы он не упал на экран программы
+  const notify = (kind, d) => { if (win && !win.isDestroyed()) win.webContents.send("kin-display-event", { kind, label: d ? (d.label || d.bounds.width + "×" + d.bounds.height) : "" }); };
+  screen.on("display-removed", (e, d) => { if (outDisp !== null && !screen.getAllDisplays().some((x) => x.id === outDisp)) closeOutput(); notify("removed", d); });
+  screen.on("display-added", (e, d) => notify("added", d));
   // микрофон / звуковая карта для LTC
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === "media" || perm === "fullscreen" || perm === "clipboard-sanitized-write"));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => perm === "media" || perm === "fullscreen" || perm === "clipboard-sanitized-write");
