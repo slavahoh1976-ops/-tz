@@ -13,7 +13,7 @@ jobs:
   build:
     runs-on: windows-latest
     env:
-      VER: "1.34"
+      VER: "1.35"
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
@@ -187,7 +187,7 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 45
     env:
-      VER: "1.34"
+      VER: "1.35"
       PY: /Library/Frameworks/Python.framework/Versions/3.11/bin/python3.11
     steps:
       - uses: actions/checkout@v4
@@ -239,10 +239,18 @@ jobs:
             OUT=$([ $A = x64 ] && echo dist/mac || echo dist/mac-arm64)
             APP="$OUT/Kinetika.app"
             [ -x "$APP/Contents/Resources/engine/KinetikaEngine" ] || { echo "движок не упакован ($A)"; ls -R "$OUT" | head -50; exit 1; }
-            # подпись ad-hoc: сначала движок (файлы внутри Resources), потом всё приложение — без неё Apple Silicon не запустит
-            find "$APP/Contents/Resources/engine" -type f | while read -r f; do file "$f" | grep -q "Mach-O" && codesign --force --sign - "$f"; done
-            codesign --force --deep --sign - "$APP"
-            codesign --verify --deep --strict "$APP" && echo "$A подпись OK"
+            xattr -cr "$APP" || true
+            if [ $A = arm64 ]; then
+              # Apple Silicon без подписи не запускает вообще — ad-hoc: сначала движок (файлы внутри Resources), потом приложение
+              find "$APP/Contents/Resources/engine" -type f | while read -r f; do file "$f" | grep -q "Mach-O" && codesign --force --sign - "$f"; done
+              codesign --force --deep --sign - "$APP"
+              codesign --verify --deep --strict "$APP" && echo "$A подпись OK"
+            else
+              # Intel (Mojave): как VLP и Медиасервер — БЕЗ нашей подписи. Ad-hoc-подпись с сервера на новой macOS Mojave
+              # считает «повреждённой» («Программа повреждена… переместите в Корзину»); без подписи — обычное
+              # «неизвестный разработчик», которое снимается правым кликом → «Открыть».
+              echo "$A: без подписи (как VLP для Mojave)"
+            fi
             echo "$A: $(lipo -archs "$APP/Contents/MacOS/Kinetika") · macOS от $(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")"
             mkdir -p "../mac-$A" && rm -rf "../mac-$A/Kinetika.app" && cp -R "$APP" "../mac-$A/"
           done
